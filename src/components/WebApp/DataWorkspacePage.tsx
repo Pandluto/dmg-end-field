@@ -115,7 +115,7 @@ export function DataWorkspacePage() {
   const [saveDialogScope, setSaveDialogScope] = useState<LocalDataScope | null>(null);
   const [savePackageName, setSavePackageName] = useState('');
   const [confirmation, setConfirmation] = useState<
-    'restore-default' | 'apply-package' | 'delete-package' | null
+    'update-official' | 'restore-default' | 'apply-package' | 'delete-package' | null
   >(null);
   const localImportRef = useRef<HTMLInputElement>(null);
   const shareImportRef = useRef<HTMLInputElement>(null);
@@ -158,6 +158,7 @@ export function DataWorkspacePage() {
     () => packages.find((item) => packageKey(item) === selectedPackageKey) || null,
     [packages, selectedPackageKey],
   );
+  const appliedPackage = packages.find((item) => item.active);
   const updateAvailable = useMemo(
     () => Boolean(
       (installed && available && installed.version !== available.version)
@@ -171,24 +172,37 @@ export function DataWorkspacePage() {
     setSelectedPackageKey(scopedPackages[0] ? packageKey(scopedPackages[0]) : '');
   }, [packageScope, scopedPackages, selectedPackage?.scope]);
 
-  const install = async () => {
+  const install = async (apply: boolean) => {
     setInstalling(true);
     setMessage('');
+    setProgress(null);
+    setImageProgress(null);
     try {
-      const next = await installDefaultResourcePackage(setProgress);
-      const latestImages = availableImages || await fetchImagePackageManifest();
+      const release = await fetchCurrentResourceRelease({ fresh: true });
+      const [latestData, latestImages] = await Promise.all([
+        fetchResourcePackageManifest(),
+        fetchImagePackageManifest(),
+      ]);
+      setAvailableSource(release.source);
+      setAvailable(latestData);
+      setAvailableImages(latestImages);
       const currentImages = await readInstalledImagePackage();
       const nextImages = (
         currentImages?.version === latestImages.version
         && currentImages.manifest.archive.sha256 === latestImages.archive.sha256
       )
         ? currentImages
-        : await installDefaultImagePackage(setImageProgress);
-      await ensureDefaultLocalDataPackage({ replace: true });
+        : await installDefaultImagePackage(setImageProgress, latestImages);
+      const next = await installDefaultResourcePackage(setProgress, latestData);
       setInstalled(next);
       setImages(nextImages);
+      if (apply) {
+        await restoreDefault(true);
+        return;
+      }
+      await ensureDefaultLocalDataPackage({ replace: true });
       await refreshPackages();
-      setMessage('基础资料已下载到 Share Data；Web 图片包已经校验。');
+      setMessage('基础资料已下载到 Share Data。点击「更新并应用官方资料」即可开始使用。');
       window.dispatchEvent(new Event('dmg-resource-status-changed'));
       void notify({
         dedupeKey: `install-result:${next.version}:${Date.now()}`,
@@ -204,13 +218,13 @@ export function DataWorkspacePage() {
     }
   };
 
-  const restoreDefault = async () => {
+  const restoreDefault = async (isUpdate = false) => {
     setDataBusy(true);
-    setMessage('正在备份并还原完整数据…');
+    setMessage(isUpdate ? '正在备份当前资料并应用更新…' : '正在备份并还原完整数据…');
     try {
       const result = await applyDefaultLocalDataPackage({ backup: true });
       setMessage(
-        `已还原 ${result.counts.operators} 位干员、${result.counts.weapons} 件武器、`
+        `${isUpdate ? '已更新' : '已还原'} ${result.counts.operators} 位干员、${result.counts.weapons} 件武器、`
         + `${result.counts.equipments} 件装备；正在刷新工作台。`,
       );
       window.dispatchEvent(new Event('dmg-resource-status-changed'));
@@ -368,7 +382,9 @@ export function DataWorkspacePage() {
   const runConfirmedAction = () => {
     const action = confirmation;
     setConfirmation(null);
-    if (action === 'restore-default') {
+    if (action === 'update-official') {
+      void install(true);
+    } else if (action === 'restore-default') {
       void restoreDefault();
     } else if (action === 'apply-package') {
       void applySelectedPackage();
@@ -440,14 +456,17 @@ export function DataWorkspacePage() {
               </p>
               <h2>完整数据与图片包</h2>
               <p>
-                下载内容会进入 Share Data；应用后才会替换浏览器中的干员、武器、
-                装备与 Buff。自定义图片随数据包保存，SQLite 排轴始终独立。
+                更新并应用官方资料后，工作台会使用新版干员、武器、装备与 Buff。
+                应用前会备份当前资料，SQLite 排轴独立保存。
               </p>
             </div>
           </div>
           <div className="data-package-actions">
-            <button className="dashboard-primary-button" type="button" onClick={install} disabled={installing || dataBusy}>
-              {installing ? '正在校验…' : updateAvailable ? '下载可用更新' : '重新校验并下载'}
+            <button className="dashboard-primary-button" type="button" onClick={() => setConfirmation('update-official')} disabled={installing || dataBusy}>
+              {installing ? '正在校验…' : '更新并应用官方资料'}
+            </button>
+            <button type="button" onClick={() => void install(false)} disabled={installing || dataBusy}>
+              {updateAvailable ? '仅下载可用更新' : '仅重新校验并下载'}
             </button>
             <button
               type="button"
@@ -474,8 +493,12 @@ export function DataWorkspacePage() {
         </div>
         <dl className="data-package-facts">
           <div>
-            <dt>资料清单版本</dt>
+            <dt>已下载资料版本</dt>
             <dd>{installed?.version || '—'}</dd>
+          </div>
+          <div>
+            <dt>当前应用</dt>
+            <dd>{appliedPackage?.dataVersion || appliedPackage?.name || '—'}</dd>
           </div>
           <div>
             <dt>数据包</dt>
@@ -692,14 +715,18 @@ export function DataWorkspacePage() {
           >
             <p>确认操作</p>
             <h3 id="data-confirm-dialog-title">
-              {confirmation === 'restore-default'
+              {confirmation === 'update-official'
+                ? '更新并应用官方资料'
+                : confirmation === 'restore-default'
                 ? '还原 Web LTS 基础数据'
                 : confirmation === 'apply-package'
                   ? `应用“${selectedPackage?.name || ''}”`
                   : `删除“${selectedPackage?.name || ''}”`}
             </h3>
             <span>
-              {confirmation === 'restore-default'
+              {confirmation === 'update-official'
+                ? '更新会下载并校验最新官方资料，先把当前资料备份到 Local Data，再应用新版。SQLite 排轴独立保存。'
+                : confirmation === 'restore-default'
                 ? '当前资料会先保存为 Local Data 备份，再应用基础数据；SQLite 排轴不会被覆盖。'
                 : confirmation === 'apply-package'
                   ? '系统会先保存 Local Data 备份，再恢复资料、共享存档和包内自定义图片；SQLite 排轴保持不变。'
@@ -712,7 +739,7 @@ export function DataWorkspacePage() {
                 type="button"
                 onClick={runConfirmedAction}
               >
-                {confirmation === 'delete-package' ? '删除数据包' : '确认继续'}
+                {confirmation === 'update-official' ? '确认更新并应用' : confirmation === 'delete-package' ? '删除数据包' : '确认继续'}
               </button>
             </div>
           </div>

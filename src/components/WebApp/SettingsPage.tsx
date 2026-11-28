@@ -233,6 +233,13 @@ export function SettingsPage() {
                         : '稍后自动重试'}
           </button>
         </div>
+        <div className="settings-action-row">
+          <div>
+            <strong>更新干员、装备与 Buff</strong>
+            <span>在数据页下载并应用最新官方资料。</span>
+          </div>
+          <button type="button" onClick={() => navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace)}>去数据页</button>
+        </div>
       </section>}
       <section className="settings-section">
         <div className="settings-section-heading">

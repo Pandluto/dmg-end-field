@@ -162,8 +162,9 @@ export async function verifyInstalledResourcePackageCache(
 
 export async function installDefaultResourcePackage(
   onProgress?: (progress: ResourceInstallProgress) => void,
+  verifiedManifest?: ResourcePackageManifest,
 ): Promise<InstalledResourcePackage> {
-  const manifest = await fetchResourcePackageManifest();
+  const manifest = verifiedManifest ?? await fetchResourcePackageManifest();
   const cache = await caches.open(RESOURCE_CACHE_NAME);
   let downloadedBytes = 0;
 

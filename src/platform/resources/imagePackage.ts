@@ -450,7 +450,7 @@ async function planIncrementalInstall(
 ): Promise<{ added: ImageEntry[]; reusedCacheVersions: Record<string, string> } | null> {
   const previous = installed.manifest.files;
   const addedByUrl = new Map(manifest.files.map((entry) => [absoluteImageCacheUrl(entry.path), entry]));
-  if (addedByUrl.size !== manifest.files.length || previous.length >= manifest.files.length) return null;
+  if (addedByUrl.size !== manifest.files.length || previous.length > manifest.files.length) return null;
 
   const reusedCacheVersions: Record<string, string> = {};
   for (const entry of previous) {
@@ -625,17 +625,20 @@ async function saveImagePackage(
 
 export async function installDefaultImagePackage(
   onProgress?: (progress: ImageInstallProgress) => void,
+  verifiedManifest?: ImagePackageManifest,
 ): Promise<InstalledImagePackage> {
   if (!('caches' in globalThis)) {
     throw new Error('浏览器图片缓存不可用。请关闭无痕模式或受限存储后重试。');
   }
-  const manifest = await fetchImagePackageManifest();
+  const manifest = verifiedManifest ?? await fetchImagePackageManifest();
   const cache = await caches.open(IMAGE_CACHE_NAME);
   const { base, installed } = await readImagePackageState();
   if (base && installed) {
     const incremental = await planIncrementalInstall(installed, manifest, cache);
     if (incremental) {
-      await cacheIncrementalImages(incremental.added, manifest, cache, onProgress);
+      if (incremental.added.length > 0) {
+        await cacheIncrementalImages(incremental.added, manifest, cache, onProgress);
+      }
       return saveImagePackage(manifest, {
         baseVersion: base.version,
         baseInstalledAt: base.installed_at,
