@@ -90,7 +90,10 @@ globalThis.fetch = async (input, options) => {
     && observed.filter(({ url: previous }) => previous.pathname === url.pathname).length === 1) {
     return Response.json({ version: 'bad cached body' });
   }
-  return new Response(new Uint8Array(bytes).buffer);
+  return new Response(new Uint8Array(bytes).buffer, {
+    // Fetch exposes a decoded response body even when transport headers differ.
+    headers: { 'Content-Encoding': 'gzip', 'Content-Length': '999999999' },
+  });
 };
 
 try {

@@ -39,12 +39,34 @@ async function responseBytes(
   maxBytes = 8 * 1024 * 1024,
 ): Promise<Uint8Array> {
   if (!response.ok) throw new Error(`${label}加载失败：HTTP ${response.status}`);
-  const declaredBytes = Number(response.headers.get('Content-Length'));
-  if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
-    throw new Error(`${label}体积超出限制。`);
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw new Error(`${label}体积超出限制。`);
+    return bytes;
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > maxBytes) throw new Error(`${label}体积超出限制。`);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error(`${label}体积超出限制。`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   return bytes;
 }
 
