@@ -1509,6 +1509,20 @@ test('candidate browser behavior regression', async ({ context, page }) => {
       await page.locator('.workbench-bottom-nav-button').filter({ hasText: '干员配置' }).click();
       await expect(page.locator('.operator-config-page-root')).toBeVisible();
 
+      await page.getByRole('button', { name: '选择配件', exact: true }).first().click();
+      const accessoryPicker = page.getByRole('dialog', { name: '选择配件', exact: true });
+      await accessoryPicker.getByRole('button', { name: '点剑', exact: true }).click();
+      const search = accessoryPicker.getByRole('searchbox', { name: '搜索装备' });
+      await search.fill('微型');
+      await expect(accessoryPicker.locator('.operator-config-page-picker-option-name')).toHaveText(['不选择装备', '点剑微型滤芯']);
+      await accessoryPicker.getByRole('button', { name: '关闭', exact: true }).click();
+      await page.getByRole('button', { name: '选择护手', exact: true }).click();
+      const glovePicker = page.getByRole('dialog', { name: '选择护手', exact: true });
+      await expect(glovePicker.getByRole('button', { name: '点剑', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(glovePicker.getByRole('searchbox')).toHaveValue('');
+      await glovePicker.getByRole('button', { name: '全部', exact: true }).click();
+      await glovePicker.getByRole('button', { name: '关闭', exact: true }).click();
+
       const selectEquipment = async (
         circleSelector: string,
         pickerHeading: string,
@@ -1790,6 +1804,27 @@ test('candidate browser behavior regression', async ({ context, page }) => {
   });
 
   expect(browserErrors, 'browser console/page errors').toEqual([]);
+});
+
+test('mobile equipment picker combines the gear set with the slot and search', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(BASE_URL + '/mobile');
+  await page.getByRole('button', { name: /艾尔黛拉/ }).first().click();
+  await page.getByRole('button', { name: /进入干员配置/ }).click();
+  await page.getByRole('button', { name: '选择配件 1', exact: true }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '点剑', exact: true }).click();
+  await dialog.getByRole('searchbox').fill('微型');
+  await expect(dialog.locator('.mobile-operator-config-picker-card:not(.is-empty) strong')).toHaveText(['点剑微型滤芯']);
+  await dialog.getByRole('button', { name: /点剑微型滤芯/ }).click();
+  await page.getByRole('button', { name: '选择护手', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: '点剑', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('searchbox')).toHaveValue('');
+  await dialog.getByRole('button', { name: '散件 / 无套装', exact: true }).click();
+  const results = dialog.locator('.mobile-operator-config-picker-card:not(.is-empty) strong');
+  await expect(results.first()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /点剑手甲/ })).toHaveCount(0);
 });
 
 test('new operator mechanics are usable from timeline skill details', async ({ page }) => {

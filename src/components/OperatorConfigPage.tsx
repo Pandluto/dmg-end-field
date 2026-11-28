@@ -35,6 +35,7 @@ import {
   type EquipmentThreePieceBuff,
 } from '../core/services/operatorEquipmentLibrary';
 import DeferredNumberInput from './DeferredNumberInput';
+import { EquipmentSetFilter, getEquipmentPickerChoices } from './EquipmentSetFilter';
 
 type AttributeItem = {
   label: string;
@@ -1199,6 +1200,8 @@ export function OperatorConfigPage() {
   const [equipmentLibrary, setEquipmentLibrary] = React.useState<EquipmentLibrary | null>(null);
   const [equipmentLibraryError, setEquipmentLibraryError] = React.useState<string | null>(null);
   const [equipmentPickerSlot, setEquipmentPickerSlot] = React.useState<EquipmentSlotKey | null>(null);
+  const [equipmentSetFilter, setEquipmentSetFilter] = React.useState('');
+  const [equipmentSearch, setEquipmentSearch] = React.useState('');
   const [weaponLibrary, setWeaponLibrary] = React.useState<Record<string, WeaponData & { id: string; imgUrl: string }>>({});
   const [weaponLibraryError, setWeaponLibraryError] = React.useState<string | null>(null);
   const [isWeaponPickerOpen, setIsWeaponPickerOpen] = React.useState(false);
@@ -1471,39 +1474,12 @@ export function OperatorConfigPage() {
     },
     [currentConfig]
   );
-  const equipmentOptionsByPart = React.useMemo<Record<EquipmentPart, EquipmentItem[]>>(() => {
-    const grouped: Record<EquipmentPart, EquipmentItem[]> = {
-      护甲: [],
-      护手: [],
-      配件: [],
-    };
-    if (!equipmentLibrary) return grouped;
-
-    Object.values(equipmentLibrary.gearSets).forEach((gearSet) => {
-      Object.values(gearSet.equipments).forEach((equipment) => {
-        grouped[equipment.part].push(equipment);
-      });
-    });
-
-    Object.values(grouped).forEach((items) => {
-      items.sort((left, right) => left.name.localeCompare(right.name, 'zh-CN'));
-    });
-
-    return grouped;
-  }, [equipmentLibrary]);
   const equipmentPickerMeta = equipmentPickerSlot
     ? EQUIPMENT_SLOT_METAS.find((item) => item.slotKey === equipmentPickerSlot) ?? null
     : null;
-  const equipmentPickerOptions = React.useMemo(() => {
-    if (!equipmentPickerMeta) return [];
-    const keyword = ctiInputValue.trim().toLowerCase();
-    const base = equipmentOptionsByPart[equipmentPickerMeta.part] ?? [];
-    if (!keyword) return base;
-    return base.filter((item) => {
-      const searchText = `${item.name} ${item.equipmentId} ${item.part}`.toLowerCase();
-      return searchText.includes(keyword);
-    });
-  }, [ctiInputValue, equipmentOptionsByPart, equipmentPickerMeta]);
+  const equipmentChoices = React.useMemo(() => getEquipmentPickerChoices(
+    equipmentLibrary, equipmentPickerMeta?.part, equipmentSetFilter, equipmentSearch,
+  ), [equipmentLibrary, equipmentPickerMeta?.part, equipmentSetFilter, equipmentSearch]);
   const weaponOptions = React.useMemo(() => {
     const allWeaponOptions = Object.keys(weaponLibrary).sort((left, right) => left.localeCompare(right, 'zh-CN'));
     if (!currentCharacterWeaponType) return allWeaponOptions;
@@ -1667,6 +1643,7 @@ export function OperatorConfigPage() {
                               className={`operator-config-page-equip-circle ${slotMeta.circleClass}`}
                               aria-label={`选择${slotMeta.part}`}
                               onClick={() => {
+                                setEquipmentSearch('');
                                 setEquipmentPickerSlot(slotMeta.slotKey);
                               }}
                             >
@@ -2208,6 +2185,9 @@ export function OperatorConfigPage() {
         <div className="operator-config-page-picker-backdrop" onClick={() => setEquipmentPickerSlot(null)}>
           <div
             className="operator-config-page-picker-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`选择${equipmentPickerMeta.part}`}
             onClick={(event) => {
               event.stopPropagation();
             }}
@@ -2218,14 +2198,16 @@ export function OperatorConfigPage() {
                 关闭
               </button>
             </div>
+            <EquipmentSetFilter options={equipmentChoices.options} selected={equipmentChoices.selected}
+              query={equipmentSearch} onSelect={setEquipmentSetFilter} onSearch={setEquipmentSearch} />
             <div className="operator-config-page-picker-body">
               {equipmentLibraryError ? (
                 <p className="operator-config-page-picker-message">{`装备数据读取失败：${equipmentLibraryError}`}</p>
               ) : null}
-              {!equipmentLibraryError && equipmentPickerOptions.length === 0 ? (
+              {!equipmentLibraryError && equipmentChoices.items.length === 0 ? (
                 <p className="operator-config-page-picker-message">未匹配到装备</p>
               ) : null}
-              {!equipmentLibraryError && equipmentPickerOptions.length > 0 ? (
+              {!equipmentLibraryError && equipmentChoices.items.length > 0 ? (
                 <div className="operator-config-page-picker-grid">
                   <button
                     type="button"
@@ -2244,7 +2226,7 @@ export function OperatorConfigPage() {
                       <span className="operator-config-page-picker-option-id">empty</span>
                     </div>
                   </button>
-                  {equipmentPickerOptions.map((item) => {
+                  {equipmentChoices.items.map((item) => {
                     const imageUrl = resolveStoredImageUrl(item.imgUrl);
                     return (
                       <button

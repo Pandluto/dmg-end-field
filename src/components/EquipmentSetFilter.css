@@ -1,0 +1,50 @@
+.equipment-set-filter {
+  padding: 10px 16px;
+  display: grid;
+  flex: 0 0 auto;
+  gap: 8px;
+  border-bottom: 1px solid var(--operator-config-line, var(--mobile-config-line));
+}
+
+.equipment-set-filter input,
+.equipment-set-filter-options button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--operator-config-line, var(--mobile-config-line));
+}
+
+.equipment-set-filter input {
+  width: 100%;
+  padding: 6px 10px;
+}
+
+.equipment-set-filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.equipment-set-filter-options button {
+  min-height: 28px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.equipment-set-filter-options button[aria-pressed="true"] {
+  background: var(--operator-config-ink, var(--mobile-config-ink));
+  border-color: transparent;
+  color: white;
+}
+
+.mobile-operator-config-picker-sheet .equipment-set-filter-options {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-block: 2px 5px;
+}
+
+.mobile-operator-config-picker-sheet .equipment-set-filter-options button {
+  flex-shrink: 0;
+  min-height: 36px;
+  border-radius: 5px;
+}
