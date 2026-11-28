@@ -905,6 +905,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await expect(page.getByText(userImageFileName, { exact: true })).toBeVisible();
 
     await openRoute(page, '/data/equipments', 'Sheet-Equipment');
+    await page.getByRole('button', { name: /^\[[+-]\] 潮涌 \d+$/ }).getByText('潮涌', { exact: true }).click();
     await page.getByRole('button', { name: '新建', exact: true }).click();
     const name = page.locator('input[value="新建装备"]');
     await expect(name).toHaveCount(1);
@@ -1797,4 +1798,57 @@ test('candidate browser behavior regression', async ({ context, page }) => {
   });
 
   expect(browserErrors, 'browser console/page errors').toEqual([]);
+});
+
+test('new operator mechanics are usable from timeline skill details', async ({ page }) => {
+  await page.goto(BASE_URL);
+  await page.getByRole('button', { name: '下载完整资料并开始', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '建立第一份排轴', exact: true })).toBeVisible({ timeout: 120_000 });
+  await openRoute(page, '/timeline', '选择干员');
+  for (const name of ['祀', '明河', '噗切娜', '小刻']) {
+    await page.locator('.selection-character-card').filter({ hasText: name }).click();
+  }
+  await page.getByRole('button', { name: '开始排轴', exact: true }).click();
+
+  const cases = [
+    { name: '祀', skill: '河山共影·直接伤害', panel: '笔意爆发', fields: { 笔意期间实际受伤: '10000' }, result: '固定伤害 1,000' },
+    {
+      name: '明河', skill: '裂天', panel: '殷雷引爆',
+      fields: { 引爆前殷雷层数: '2', 明河引爆时的攻击力: '1000', 明河引爆时的源石技艺: '100' },
+      result: '主目标基础伤害 10,560',
+    },
+    {
+      name: '噗切娜', skill: '不许干坏事！·炸弹', panel: '终结技礼盒',
+      fields: { 三个礼盒中的炸弹数: '2' }, checkbox: '开出特殊赠礼', result: '物理伤害倍率 1,080%',
+    },
+    {
+      name: '小刻', skill: '“很重地打”·基础伤害', panel: '热切天性',
+      fields: { 施放前已有层数: '2', 战技回收武器数: '3' }, result: '自然伤害倍率 480%',
+    },
+  ];
+  const canvas = page.locator('.canvas-container');
+  const buttons = canvas.locator('[data-skill-button-id]');
+  for (const [index, item] of cases.entries()) {
+    await test.step(item.name, async () => {
+      const previousIds = new Set(await buttons.evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('data-skill-button-id')),
+      ));
+      await page.locator('.sandbox-character-header').filter({ hasText: item.name }).click();
+      await page.locator('[title="' + item.name + ' - ' + item.skill + '"]').dragTo(canvas, {
+        targetPosition: { x: 320 + index * 110, y: 180 },
+      });
+      const candidates = await buttons.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-skill-button-id')));
+      const buttonId = candidates.find((id) => !previousIds.has(id));
+      expect(buttonId).toBeTruthy();
+      await canvas.locator('[data-skill-button-id="' + buttonId + '"]').dblclick();
+      const dialog = page.getByRole('dialog', { name: '技能排轴详情', exact: true });
+      await dialog.getByText(item.panel, { exact: true }).click();
+      for (const [label, value] of Object.entries(item.fields)) {
+        if (value !== undefined) await dialog.getByLabel(label, { exact: true }).fill(value);
+      }
+      if (item.checkbox) await dialog.getByLabel(item.checkbox, { exact: true }).check();
+      await expect(dialog.locator('.timeline-mechanic-panel output')).toContainText(item.result);
+      await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    });
+  }
 });
