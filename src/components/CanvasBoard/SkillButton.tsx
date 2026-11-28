@@ -1169,7 +1169,8 @@ export function SkillButtonComponent({
 
   useEffect(() => {
     setManuallyDisabledBuffIdsBySegmentKey((prev) => {
-      const nextEntries = Object.entries(prev).flatMap(([segmentKey, buffIds]) => {
+      const entries = Object.entries(prev);
+      const nextEntries = entries.flatMap(([segmentKey, buffIds]) => {
         const availableIds = manualBuffOptionIdsBySegmentKey[segmentKey];
         if (!availableIds) {
           return [];
@@ -1177,6 +1178,11 @@ export function SkillButtonComponent({
         const nextBuffIds = buffIds.filter((buffId) => availableIds.has(buffId));
         return nextBuffIds.length > 0 ? [[segmentKey, nextBuffIds] as const] : [];
       });
+      const unchanged = nextEntries.length === entries.length
+        && nextEntries.every(([segmentKey, buffIds]) => buffIds.length === prev[segmentKey].length);
+      if (unchanged) {
+        return prev;
+      }
       return Object.fromEntries(nextEntries);
     });
   }, [manualBuffOptionIdsBySegmentKey]);
