@@ -36,6 +36,7 @@ data/localdata/**
 !data/localdata/.gitkeep
 data/catalog/**
 data/staging/**
+data/ake-cache/
 data/user/**
 .codex-remote-attachments/
 !scripts/extract-akedb-raw-index.mjs

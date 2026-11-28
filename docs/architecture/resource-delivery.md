@@ -14,6 +14,8 @@
 
 ## 制作资源包
 
+从游戏原表更新资料时，先完成 [AKEData 下载、增量导入与审计](../guides/ake-data-sync.md)，再用已核对的 Share Data 和完整图库制作资源包。
+
 本机运行 `npm run dev` 后打开：
 
 `http://127.0.0.1:3030/#/settings/resource-packager`

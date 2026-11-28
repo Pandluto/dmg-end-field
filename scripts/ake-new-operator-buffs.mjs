@@ -1,214 +1,151 @@
-const attributes = {
-  3: ['Def', '防御'],
-  39: ['Str', '力量', 'strengthBoost', 'flat'],
-  40: ['Agi', '敏捷', 'agilityBoost', 'flat'],
-  41: ['Wisd', '智识', 'intelligenceBoost', 'flat'],
-  42: ['Will', '意志', 'willBoost', 'flat'],
-  54: ['NaturalDamageIncrease', '自然伤害', 'natureDmgBonus', 'percent'],
-  87: ['PhysicalAndSpellInflictionEnhance', '源石技艺', 'sourceSkillBoost', 'flat'],
+import { levels, mappedModifier, plainText, requiredText } from './lib/ake-import-rules.mjs';
+
+const attrs = {
+  3: ['Def', '防御'], 39: ['Str', '力量', 'strengthBoost', 'flat'],
+  40: ['Agi', '敏捷', 'agilityBoost', 'flat'], 41: ['Wisd', '智识', 'intelligenceBoost', 'flat'],
+  42: ['Will', '意志', 'willBoost', 'flat'], 54: ['NaturalDamageIncrease', '自然伤害', 'natureDmgBonus', 'percent'],
+  87: ['PhysicalAndSpellInflictionEnhance', '源石技艺强度', 'sourceSkillBoost', 'flat'],
 };
 
-function cleanNumber(value) {
-  if (!Number.isFinite(value)) throw new Error('Missing audited operator Buff value: ' + value);
-  return Number(value.toFixed(6));
+function displayValue(value, unit) {
+  return unit === 'percent' ? Number((value * 100).toFixed(5)) + '%' : String(value);
 }
 
-function effectValues(effect) {
-  const values = {};
-  for (const rule of effect.dataList) {
-    const bb = rule.skillBbModifier;
-    if (bb?.bbKey) values[bb.bbKey] = cleanNumber(bb.floatValue);
-    const param = rule.skillParamModifier;
-    if (param?.skillId && param.paramType === 1) values.costvalue = cleanNumber(param.paramValue);
-    if (param?.skillId && param.paramType === 2) values.coolDown = cleanNumber(param.paramValue);
-    const attribute = attributes[rule.attrModifier?.attrType];
-    if (attribute) values[attribute[0]] = cleanNumber(rule.attrModifier.attrValue);
-    for (const item of [...(rule.attachBuff?.blackboard || []), ...(rule.attachSkill?.blackboard || [])]) {
-      values[item.key] = cleanNumber(item.value);
+function descriptionWithValues(raw, values, missingValue) {
+  return plainText(raw).replace(/\{([^:}]+)(?::([^}]+))?\}/g, (full, expression, format = '') => {
+    const key = expression.trim();
+    const value = Object.hasOwn(values, key) ? values[key] : sumExpression(key, values);
+    if (!Number.isFinite(value)) {
+      missingValue(key);
+      return full;
     }
-  }
-  return values;
-}
-
-function renderDescription(raw, values) {
-  const expressions = {
-    '1-costvalue': 1 - values.costvalue,
-    'crush_damage+1': values.crush_damage + 1,
-    '1+crush_damage': 1 + values.crush_damage,
-  };
-  return raw.replace(/<[/#@][^>]*>/g, '').replace(/\{([^:}]+):([^}]+)\}/g, (_match, key, format) => {
-    const value = expressions[key] ?? values[key];
-    if (!Number.isFinite(value)) throw new Error('Missing source placeholder for operator Buff: ' + key);
-    const digits = format.split('.')[1]?.replace('%', '').length ?? 0;
-    return format.endsWith('%') ? (value * 100).toFixed(digits) + '%' : value.toFixed(digits);
+    const precision = format.split('.')[1]?.replace('%', '').length;
+    const text = format.endsWith('%') ? value * 100 : value;
+    return (precision === undefined ? String(Number(text.toFixed(6))) : text.toFixed(precision)) + (format.endsWith('%') ? '%' : '');
   });
 }
 
-export function addOperatorBuffs(draft, { growth, potential, effects, text, skillRows }) {
-  const { id } = draft;
-  function skillValue(suffix, key) {
-    const row = skillRows(id + '_' + suffix).at(-1);
-    return cleanNumber(row.blackboard.find((item) => item.key === key)?.value);
+function sumExpression(key, values) {
+  const match = /^([\w.]+)\s*([+\-*/])\s*([\w.]+)$/.exec(key);
+  if (!match) return undefined;
+  const lhs = Object.hasOwn(values, match[1]) ? values[match[1]] : Number(match[1]);
+  const rhs = Object.hasOwn(values, match[3]) ? values[match[3]] : Number(match[3]);
+  switch (match[2]) {
+    case '+': return lhs + rhs;
+    case '-': return lhs - rhs;
+    case '*': return lhs * rhs;
+    case '/': return lhs / rhs;
   }
-  function buff(group, key, name, type, details, values = {}) {
-    const collection = draft.buffs[group].effects;
-    if (collection[key]) throw new Error('Duplicate operator Buff ' + id + ' ' + key);
-    collection[key] = {
-      schemaVersion: 2, effectKind: 'modifier', valueMode: 'fixed', effectId: key,
-      name, type, category: 'condition', description: details, ...values,
-    };
-  }
-  function reference(group, key, name, description) {
-    draft.mechanicNotes ??= {};
-    draft.mechanicNotes[group] ??= {};
-    draft.mechanicNotes[group][key] = { name, description };
-  }
-  function modifier(group, key, name, type, value, unit, description, maxStacks, category) {
-    buff(group, key, name, type, description, {
-      value: cleanNumber(value), unit, ...(maxStacks ? { category: 'countable', maxStacks } : { category: category ?? 'condition' }),
-    });
-  }
-  const talents = Object.values(growth.talentNodeMap).filter((node) => node.nodeType === 4)
-    .map((node) => node.passiveSkillNodeInfo).sort((a, b) => a.index - b.index || a.level - b.level);
-  for (const node of talents) {
-    const key = node.talentEffectId.slice(id.length + 1).replaceAll('_', '-');
-    const effect = effects[node.talentEffectId];
-    const values = effectValues(effect);
-    const name = text(node.name) + (node.breakStage ? '·突破 ' + node.breakStage : '·初始');
-    const description = renderDescription(text(effect.desc), values);
-    reference('talent', key, name, description);
-    if (id.endsWith('_minghe') && node.index === 1) {
-      const effectKey = node.level === 2 ? 'bronze-thunder-source-skill' : key + '-source-skill';
-      modifier('talent', effectKey, name + '·全队源石技艺', 'sourceSkillBoost', values.yuanshi_add,
-        'flat', `施放奔霆时，全队获得源石技艺强度，持续 ${values.duration} 秒。只选当前天赋阶段。`);
-    }
-    if (id.endsWith('_sweetpie') && node.index === 0 && node.level > 1) {
-      const effectKey = node.level === 3 ? 'weapon-return' : 'talent-1-2-weapon-return';
-      const duration = `每次收回武器后全队获得法术增伤和同额的自然增伤，持续 ${values.duration} 秒，最多 ${values.stack} 层。一潜每项每层再加 2%，持续时间延长至 25 秒。只选当前天赋阶段。`;
-      modifier('talent', effectKey, name, 'magicDmgBonus', values.atk_up, 'percent', duration, values.stack);
-    }
-  }
-  const attributeNodes = Object.values(growth.talentNodeMap).filter((node) => node.nodeType === 3)
-    .map((node) => node.attributeNodeInfo).sort((a, b) => a.breakStage - b.breakStage);
-  for (const node of attributeNodes) {
-    for (const effect of node.attributeModifiers) {
-      const attribute = attributes[effect.attrType];
-      if (!attribute?.[2]) throw new Error('Unsupported breakthrough attribute for ' + id);
-      const [, label, type, unit] = attribute;
-      modifier('talent', `breakthrough-${node.breakStage}-${type}`, `突破 ${node.breakStage}·${label}`, type,
-        effect.attrValue, unit, '解锁该突破节点后获得。各已解锁节点可以累计，基础属性表保留原始值。');
-    }
-  }
+}
 
-  if (potential.potentialUnlockBundle.length !== 5) throw new Error('Incomplete potentials for ' + id);
-  for (const { level, name: sourceName, potentialEffectId } of potential.potentialUnlockBundle) {
-    const key = 'potential-' + level;
-    const name = ['一', '二', '三', '四', '五'][level - 1] + '潜·' + text(sourceName);
-    const effect = effects[potentialEffectId];
-    const values = effectValues(effect);
-    const description = renderDescription(text(effect.desc), values);
-    reference('potential', key, name, description);
-    for (const rule of effect.dataList) {
-      const attribute = attributes[rule.attrModifier?.attrType];
-      if (!attribute?.[2]) continue;
-      const [field, label, type, unit] = attribute;
-      modifier('potential', key + '-' + type, name + '·' + label, type, values[field], unit, description, undefined, 'passive');
-    }
-    if (id.endsWith('_minghe') && level === 3) {
-      modifier('potential', key + '-electric', name + '·每层电磁伤害', 'electricDmgBonus', values.potential_adddamage,
-        'percent', `施放奔霆时每消耗 1 层电磁附着，自身电磁伤害提高，单层持续 ${values.potential_duration} 秒。`, values.potential_maxstack);
-    }
-    if (id.endsWith('_jsspsi') && level === 2) {
-      const duration = `施放成竹在胸时生效 ${values.potential2_duration} 秒，不与上一轮同效果叠加。`;
-      modifier('potential', key + '-attack-base', name + '·基础攻击', 'atkPercentBoost', values.potential2_base, 'percent', duration);
-      modifier('potential', key + '-attack-layers', name + '·每层附着额外攻击', 'atkPercentBoost', values.potential2_enhance,
-        'percent', duration + '按消耗或吸收的最高附着层数填写，实际附着最多 4 层。', 4);
-    }
-  }
+const valuesByKey = board => Object.fromEntries((board ?? []).map(({ key, value }) => [key, value]));
 
-  if (id.endsWith('_jsspsi')) {
-    const description = `终结技后全队生效 ${skillValue('ultimate_skill', 'enhance_duration')} 秒。`;
-    const base = skillValue('ultimate_skill', 'enhance_final');
-    modifier('skill', 'ultimate-ice-amp-m3', '终结技 M3·寒冷增幅', 'iceAmplify', base, 'percent', description);
-    modifier('skill', 'ultimate-fire-amp-m3', '终结技 M3·灼热增幅', 'fireAmplify', base, 'percent', description);
-    modifier('skill', 'sui-infliction-per-layer', '成竹在胸·每层附着额外倍率', 'multiplierBonus',
-      skillValue('combo_skill', 'atk_scale2_1'), 'percent',
-      '挂在成竹在胸，按消耗或吸收的最高附着层数设置 Buff 层数，按技能等级加算。五潜的额外 1 层自动计入本次连携。旧排轴已有追加动作时沿用旧记录。', 4);
-  }
-  if (id.endsWith('_minghe')) {
-    const firstTalent = effectValues(effects[id + '_talent_1_1']);
-    const upgradedTalent = effectValues(effects[id + '_talent_1_2']);
-    const secondTalent = effectValues(effects[id + '_talent_2_1']);
-    const upgradedSecondTalent = effectValues(effects[id + '_talent_2_2']);
-    const firstPotential = effectValues(effects[id + '_potential_1']);
-    const fifthPotential = effectValues(effects[id + '_potential_5']);
-
-    reference('skill', 'minghe-conductive', '特殊导电',
-      '在受影响动作的异常状态快照选择导电、特殊、实际等级 1–4。奔霆消耗电磁附着时，等级从 1 起算，每消耗 1 层加 1，最高 4 级。');
-
-    function thunder(stage, talent, artsPerPoint, potential, nearbyFactor) {
-      const nearby = nearbyFactor !== undefined;
-      const key = `minghe-thunder-stage${stage}-${nearby ? 'nearby' : 'main'}-p${potential}`;
-      const name = `殷雷引爆·突破 ${stage}·${nearby ? '旁目标' : '主目标'}${potential ? '·' + potential + ' 潜' : '·基础'}`;
-      const factor = nearby ? `，旁目标倍率另乘 ${Math.round(nearbyFactor * 100)}%` : '';
-      const details = `手动挂到发生猛击的动作。每层按明河攻击力的 ${Math.round(talent.atk_scale * 100)}% 结算电磁伤害，最多 ${talent.max_stack} 层。明河每点源石技艺额外提高 ${cleanNumber(artsPerPoint * 100)}%${factor}。按实际情况选择目标与层数。`;
-      buff(potential ? 'potential' : 'talent', key, name, '', details, {
-        effectKind: 'extraHit', category: 'countable', maxStacks: talent.max_stack,
-        extraHitConfig: {
-          key, skillType: '', damageType: 'electric', baseMultiplier: talent.atk_scale,
-          imbalanceValue: 0, cooldownSeconds: 0, trigger: 'physicalAbnormal',
-          mingheThunder: { artsPerPoint: cleanNumber(artsPerPoint), ...(nearby && { nearbyFactor }) },
-        },
-      });
-    }
-    for (const [stage, talent, artsPerPoint] of [
-      [1, firstTalent, 0], [2, upgradedTalent, secondTalent.damage_up], [3, upgradedTalent, upgradedSecondTalent.damage_up],
-    ]) {
-      thunder(stage, talent, artsPerPoint, 0);
-      thunder(stage, talent, artsPerPoint, 0, talent.other_damage_percent);
-      thunder(stage, talent, artsPerPoint, 1, firstPotential.other_damage_percent);
-      if (artsPerPoint > 0) {
-        thunder(stage, talent, artsPerPoint * fifthPotential.thunderdamage_multi, 5);
-        thunder(stage, talent, artsPerPoint * fifthPotential.thunderdamage_multi, 5, firstPotential.other_damage_percent);
+export function addOperatorBuffs(draft, { growth, potential, effects, text, skillRows, targetBindings, sourceSkills, recordReview }) {
+  const rules = [];
+  const buffBindings = [];
+  const notes = draft.mechanicNotes ??= {};
+  const note = (group, key, name, description) => (notes[group] ??= {})[key] = { name, description };
+  const buff = (group, key, name, type, unit, value, description, extra = {}) => {
+    if (!Number.isFinite(value)) throw new Error('Missing Buff value for ' + draft.id + ' ' + key);
+    const entry = draft.buffs[group].effects;
+    if (Object.hasOwn(entry, key)) throw new Error('Duplicate operator Buff ' + draft.id + ' ' + key);
+    entry[key] = { schemaVersion: 2, effectKind: 'modifier', valueMode: 'fixed', effectId: key,
+      name: name + '+' + displayValue(value, unit), type, unit, value: Number(value.toFixed(8)),
+      category: 'condition', description, ...extra };
+  };
+  for (const { skillId, type } of sourceSkills) {
+    if (type === 'A') continue;
+    const ranks = skillRows(skillId);
+    const first = ranks[0];
+    const description = text(first.description);
+    for (const { key } of first.blackboard) {
+      const mapping = mappedModifier(key);
+      if (!mapping || !description.includes('{' + key)) continue;
+      const values = ranks.map(row => valuesByKey(row.blackboard)[key]);
+      if (values.length !== 12 || values.some(value => !Number.isFinite(value))) {
+        throw new Error('Missing twelve ranks for skill Buff ' + skillId + ' ' + key);
       }
-    }
-
-    for (const [potential, bonus] of [[0, firstTalent.crush_damage], [1, firstPotential.crush_damage]]) {
-      buff(potential ? 'potential' : 'talent', 'minghe-smash-boost-p' + potential,
-        `殷雷·猛击增伤·${potential ? '一潜' : '基础'}`, 'multiplierBonus',
-        '目标有殷雷，且本次实际发生猛击时手动选择。仅对所挂动作的猛击异常伤害生效，按实际潜能选一档。',
-        { value: 0, unit: 'multiplier', multiplier: { coefficient: cleanNumber(1 + bonus) } });
-    }
-  }
-  if (id.endsWith('_purrche')) {
-    const guard = [1, 2, 3, 4].map((stage) => `${skillValue('normal_skill', 'dmg_taken_down_' + stage) * 100}%`).join('、');
-    reference('skill', 'shield-guard', '我没有睡着！·立盾庇护', `对自身及周围友方的减伤依次为 ${guard}。`);
-    modifier('skill', 'special-gift-vulnerability-m3', '特殊赠礼 M3·法术脆弱', 'magicFragile',
-      skillValue('ultimate_skill', 'rate_vul'), 'percent', `终结技抽到特殊赠礼后对目标生效，持续 ${skillValue('ultimate_skill', 'duration_vul')} 秒。`);
-    const probabilityFactor = effectValues(effects[id + '_potential_1']).prob;
-    reference('skill', 'special-gift-probability', '特殊赠礼', `终结技抽中基础概率 ${skillValue('ultimate_skill', 'prob') * 100}%；一潜按 ×${probabilityFactor}，首次成功格挡也可提高概率。`);
-    for (const [suffix, name, key, maxStacks, imbalanceValue] of [
-      ['bomb', '炸弹', 'atk_scale', 3, skillValue('ultimate_skill', 'poise_1')],
-      ['craft', '手工作业', 'display_atk_scale_blackhole', 3, 0],
-      ['special-gift', '代言人的特殊赠礼', 'atk_scale_ult', undefined, skillValue('ultimate_skill', 'poise_2')],
-    ]) {
-      const effectId = 'purrche-ultimate-' + suffix;
-      buff('skill', effectId, `不许干坏事！·${name}`, '', '只用于噗切娜终结技。炸弹和手工作业总数按实际三个普通礼盒填写；特殊赠礼按实际抽到的情况另选。', {
-        effectKind: 'extraHit', ...(maxStacks && { category: 'countable', maxStacks }),
-        extraHitConfig: { key: effectId, damageType: 'physical', skillType: 'Q',
-          baseMultiplier: skillValue('ultimate_skill', key), imbalanceValue, cooldownSeconds: 0, trigger: 'physicalAbnormal' },
+      const localized = descriptionWithValues(description, valuesByKey(ranks.at(-1).blackboard), unknown => recordReview({
+        kind: 'unresolvedSkillBuffText', ref: skillId, key: unknown,
+      }));
+      const label = plainText(text(first.skillName)) || plainText(text(first.subDescDataList?.find(row => text(row.name)?.includes(key))?.name)) || key;
+      const levelValues = Object.fromEntries(ranks.map(row => [levels[row.level - 1], Number(valuesByKey(row.blackboard)[key].toFixed(8))]));
+      const effectId = skillId + '-' + key;
+      buff('skill', effectId, label + '·' + key, ...mapping, values.at(-1), localized, {
+        levelSourceSkill: type, levels: levelValues,
       });
+      buffBindings.push({ skillId, key, effectId });
     }
   }
-  if (id.endsWith('_sweetpie')) {
-    modifier('skill', 'sweetpie-fervor-per-layer', '“很重地打”·每层热切天性追加', 'multiplierBonus',
-      skillValue('normal_skill', 'atk_scale_per_weapon'), 'percent', '挂在本次“很重地打”，按实际消耗的热切天性设置 Buff 层数。满 3 层时可另挂强制燃烧。', 3);
-    const duration = skillValue('normal_skill', 'duration_burning');
-    buff('skill', 'sweetpie-forced-combustion', '“很重地打”·强制燃烧', '', `热切天性消耗到 3 层时，按实际情况手动挂到本次战技，施加 ${duration} 秒燃烧。`, {
-      effectKind: 'extraHit', extraHitConfig: { key: 'forced-combustion', damageType: 'fire', skillType: 'B',
-        baseMultiplier: 0, imbalanceValue: 0, cooldownSeconds: 0, trigger: 'forcedCombustion', durationSeconds: duration },
-    });
+  const talents = new Map();
+  for (const node of Object.values(growth.talentNodeMap ?? {})) {
+    if (node.nodeType !== 4) continue;
+    const row = node.passiveSkillNodeInfo;
+    if (row.level > (talents.get(row.index)?.level ?? 0)) talents.set(row.index, row);
   }
+  const rows = [...talents.values()].map(row => ({
+    group: 'talent', key: 'talent-' + row.index, ref: row.talentEffectId,
+    name: '天赋·' + requiredText(text, row.name, row.talentEffectId) + (row.breakStage ? '·突破' + row.breakStage : ''),
+  }));
+  if (potential.potentialUnlockBundle?.length !== 5 || new Set(potential.potentialUnlockBundle.map(row => row.level)).size !== 5) {
+    throw new Error('Incomplete potentials for ' + draft.id);
+  }
+  for (const row of potential.potentialUnlockBundle) {
+    const prefix = ['一', '二', '三', '四', '五'][row.level - 1];
+    if (!prefix) throw new Error('Invalid potential rank for ' + draft.id);
+    const name = requiredText(text, row.name, row.potentialEffectId);
+    rows.push({ group: 'potential', key: 'potential-' + row.level, rank: row.level, ref: row.potentialEffectId, name: prefix + '潜·' + name });
+  }
+  for (const row of rows) {
+    const effect = effects[row.ref];
+    if (!effect?.dataList) throw new Error('Missing PotentialTalentEffectTable effect ' + row.ref);
+    const values = {};
+    for (const entry of effect.dataList) {
+      if (entry.skillBbModifier?.bbKey) values[entry.skillBbModifier.bbKey] = entry.skillBbModifier.floatValue;
+      const param = entry.skillParamModifier;
+      if (param?.skillId && param.paramType === 1) values.costvalue = param.paramValue;
+      if (param?.skillId && param.paramType === 2) values.coolDown = param.paramValue;
+      const attr = attrs[entry.attrModifier?.attrType];
+      if (attr) values[attr[0]] = entry.attrModifier.attrValue;
+      Object.assign(values, valuesByKey(entry.attachBuff?.blackboard), valuesByKey(entry.attachSkill?.blackboard));
+    }
+    const raw = text(effect.desc);
+    const description = descriptionWithValues(raw, values, key => recordReview({ kind: 'unresolvedEffectText', ref: row.ref, key }));
+    note(row.group, row.key, row.name, description);
+    for (const [index, entry] of effect.dataList.entries()) {
+      const attr = attrs[entry.attrModifier?.attrType];
+      if (attr?.[2]) {
+        buff(row.group, row.key + '-attr-' + index, row.name + '·' + attr[1], attr[2], attr[3], entry.attrModifier.attrValue, description);
+      } else if (attr?.[0] === 'Def') {
+        note(row.group, row.key + '-defense', row.name + '·防御+' + entry.attrModifier.attrValue, '自身防御提升。该属性不参与工作台的输出伤害。');
+      }
+      for (const attached of [entry.attachBuff, entry.attachSkill]) {
+        for (const [key, value] of Object.entries(valuesByKey(attached?.blackboard))) {
+          const mapping = mappedModifier(key);
+          if (!mapping || !raw.includes('{' + key)) continue;
+          const cap = values.max_stack ?? values.stack;
+          const repeating = Number.isSafeInteger(cap) && cap > 1 && /每层|叠加/.test(description);
+          buff(row.group, row.key + '-' + index + '-' + key, row.name + '·' + key, ...mapping, value, description,
+            repeating ? { category:'countable', maxStacks:cap } : {});
+        }
+      }
+      const patch = entry.skillBbModifier;
+      if (!row.rank || !patch?.skillId || !patch.bbKey) continue;
+      if (!/^(?:atk_scale|display_|rate_)/.test(patch.bbKey) && !mappedModifier(patch.bbKey)) continue;
+      const op = { 1: 'add', 2: 'multiply' }[patch.modifyType];
+      const hits = targetBindings.filter(binding => binding.skillId === patch.skillId && binding.keys.includes(patch.bbKey));
+      const buffs = buffBindings.filter(binding => binding.skillId === patch.skillId && binding.key === patch.bbKey);
+      if (!op || !Number.isFinite(patch.floatValue) || hits.length + buffs.length !== 1 || hits[0]?.keys.length > 1) {
+        recordReview({ kind: 'unmappedPotentialModifier', ref: row.ref, skillId: patch.skillId, key: patch.bbKey, modifyType: patch.modifyType });
+        continue;
+      }
+      const target = hits.length
+        ? { skill: hits[0].skill, hitKey: hits[0].hitKey, field: 'multiplier' }
+        : { buffEffectId: buffs[0].effectId, field: 'value' };
+      rules.push({ potential: row.rank, ...target, op, value: Number(patch.floatValue.toFixed(6)) });
+    }
+  }
+  if (rules.length) draft.potentialModifiers = rules;
 }
 
 export function addLegacyLayerBuffs(operators) {

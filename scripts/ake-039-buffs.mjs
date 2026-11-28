@@ -310,7 +310,7 @@ function sweetpie({ buff, note }, { talents: [weaponReturn, pancake], potentials
         imbalanceValue: 0, cooldownSeconds: 0, trigger: 'forcedCombustion', durationSeconds: burn.m3 } });
 }
 
-export function applyAke039OperatorBuffs(archive, sourceDirectory) {
+export function applyAke039OperatorBuffs(archive, sourceDirectory, selectedIds = operatorIds) {
   const table = name => readSource(path.join(sourceDirectory, name + '.json'));
   const sourceVersion = table('manifest').latest;
   const tables = { growth: table('CharGrowthTable'), potentials: table('CharacterPotentialTable'), effects: table('PotentialTalentEffectTable'),
@@ -320,6 +320,7 @@ export function applyAke039OperatorBuffs(archive, sourceDirectory) {
   const entries = [];
   for (const [index, update] of [sui, minghe, purrche, sweetpie].entries()) {
     const id = operatorIds[index];
+    if (!selectedIds.includes(id)) continue;
     const draft = library[id];
     if (!draft) throw new Error(`正式 Share Data 缺少待更新干员：${id}`);
     update(buildEditor(draft, entries), sourceFor(id, tables));

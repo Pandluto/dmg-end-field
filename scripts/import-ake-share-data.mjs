@@ -1,12 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addLegacyLayerBuffs, addOperatorBuffs } from './ake-new-operator-buffs.mjs';
+import { applyAke039OperatorBuffs } from './ake-039-buffs.mjs';
 import { applyLegacySkillStages } from './lib/ake-legacy-skill-stages.mjs';
+import {
+  displayRows, displayedMultiplier, formatSkillDescription, inferredWeaponEffects, levels as levelKeys,
+  mappedModifier, normalAttackElement, plainText, requiredText,
+} from './lib/ake-import-rules.mjs';
 
-const [tableDirectory, baselinePath, outputDirectory] = process.argv.slice(2);
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: {
+  'expect-version': { type: 'string' }, refresh: { type: 'string', multiple: true },
+  exclude: { type: 'string' }, 'zero-damage-allowlist': { type: 'string' },
+  'apply-legacy-skill-corrections': { type: 'boolean' },
+} });
+const [tableDirectory, baselinePath, outputDirectory, ...extraRefresh] = positionals;
 if (!tableDirectory || !baselinePath || !outputDirectory) {
-  throw new Error('Usage: node scripts/import-ake-share-data.mjs <table-dir> <baseline-share-data> <output-dir>');
+  throw new Error('Usage: node scripts/import-ake-share-data.mjs <table-dir> <baseline-share-data> <output-dir> [--expect-version id] [--refresh id ...]');
 }
+if (extraRefresh.length && !options.refresh?.length) throw new Error('Unexpected argument: ' + extraRefresh[0]);
+const refresh = new Set([...(options.refresh ?? []), ...extraRefresh].flatMap(value => value.split(',')).filter(Boolean));
+const refreshed = new Set();
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'), (_key, value, context) => {
@@ -22,29 +36,76 @@ const texts = table('I18nTextTable_CN');
 const items = table('ItemTable');
 const skills = table('SkillPatchTable');
 const images = table('asset-sync-index').datasets.images;
-const archive = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+const baselineBytes = fs.readFileSync(baselinePath);
+const baseline = JSON.parse(baselineBytes.toString('utf8').replace(/^\uFEFF/, ''));
+const archive = structuredClone(baseline);
 if (archive.type !== 'def.localdata.archive.v1') throw new Error('Expected a full Share Data archive.');
 const local = archive.storage.local;
 const sourceManifest = table('manifest');
 const sourceRelease = sourceManifest.versions.find(({ id }) => id === sourceManifest.latest);
-if (sourceRelease?.id !== '1.7.2@12190603-5') throw new Error('Expected the audited AKEData 1.7.2 source snapshot.');
-archive.id = 'ake-1.7.2-12190603-5';
-archive.createdAt = new Date(sourceRelease.publishedAt).toISOString();
-archive.exportedAt = archive.createdAt;
+if (!sourceRelease || !/^[\w.-]+@[\w.-]+$/.test(sourceRelease.id)) throw new Error('Invalid manifest latest version.');
+if (options['expect-version'] && sourceRelease.id !== options['expect-version']) throw new Error('Unexpected AKEData version: ' + sourceRelease.id);
 const operators = local['def.operator-editor.library.v1'];
 const weapons = local['def.weapon-sheet.library.v1'];
 const gearSets = local['def.equipment-sheet.library.v1'].gearSets;
 const imagePlan = {};
-const changes = { operators: [], weapons: [], equipment: [], notes: [] };
+const changes = { version: sourceRelease.id, operators: [], weapons: [], equipment: [], equipmentSets: [],
+  skipped: [], refreshed: [], needsReview: [], corrections: [], notes: [] };
+const policy = readJson(new URL('./data/ake-policy.json', import.meta.url));
+const exclusions = options.exclude ? readJson(options.exclude) : {};
+const zeroDamage = { ...policy.zeroDamageAllowlist, ...(options['zero-damage-allowlist'] ? readJson(options['zero-damage-allowlist']) : {}) };
+
+function exclusion(kind, id) {
+  return exclusions[kind]?.[id] ?? policy.exclude[kind]?.[id];
+}
+
+function shouldRefresh(id, existingKey = id) {
+  const requested = [id, existingKey].filter(key => refresh.has(key));
+  requested.forEach(key => refreshed.add(key));
+  return requested.length > 0;
+}
+
+function skip(kind, id, name, reason) {
+  changes.skipped.push({ kind, id, name, reason });
+}
+
+function preserveHistoricalRecord(previous, next, id) {
+  if (!previous) return next;
+  const changesByField = {};
+  for (const key of ['attributes', 'skills', 'attackGrowth', 'fixedStat', 'effects']) {
+    if (Object.hasOwn(previous, key) && Object.hasOwn(next, key) && !isDeepStrictEqual(previous[key], next[key])) {
+      changesByField[key] = previous[key];
+    }
+  }
+  if (next.skills && previous.skills) {
+    for (const [key, skill] of Object.entries(next.skills)) {
+      const oldSkill = previous.skills[key];
+      if (!oldSkill) continue;
+      next.skills[key] = { ...oldSkill, ...skill };
+      if (!skill.hitMeta || !oldSkill.hitMeta) continue;
+      if (isDeepStrictEqual(oldSkill.hitMeta, skill.hitMeta)) {
+        const oldValueNotes = oldSkill.description?.split('\n').filter(line => line.startsWith('旧值（M3）：'));
+        if (oldValueNotes?.length) next.skills[key].description = [skill.description, ...oldValueNotes].filter(Boolean).join('\n');
+        continue;
+      }
+      const oldValues = Object.values(oldSkill.hitMeta).map(hit => hit.levels?.M3).filter(Number.isFinite);
+      if (oldValues.length) {
+        next.skills[key].description = [skill.description, '旧值（M3）：' + oldValues.map(value => formatted(value, 'percent')).join(' / ')].filter(Boolean).join('\n');
+      }
+    }
+    next.skills = { ...previous.skills, ...next.skills };
+  }
+  if (!next.description && previous.description) next.description = previous.description;
+  changes.refreshed.push({ id, oldValues: changesByField });
+  return { ...previous, ...next };
+}
 
 function text(ref) {
   return texts[String(ref?.id)] || ref?.text || '';
 }
 
 function label(id) {
-  const name = text(items[id]?.name);
-  if (!name) throw new Error('Missing ItemTable name for ' + id);
-  return name;
+  return requiredText(text, items[id]?.name, 'ItemTable ' + id);
 }
 
 function image(relativePath, spriteId, directories) {
@@ -130,7 +191,7 @@ const weaponEffects = {
 
 function weaponSkill(id, slot, weaponId) {
   const rows = skillRows(id);
-  const result = { name: text(rows[0].skillName), effects: {}, levels: {} };
+  const result = { name: requiredText(text, rows[0].skillName, id), effects: {}, levels: {} };
   if (slot < 2) {
     const key = rows[0].blackboard[0]?.key;
     const statType = statNames[key];
@@ -143,11 +204,12 @@ function weaponSkill(id, slot, weaponId) {
     return result;
   }
   result.statType = '';
-  const effects = weaponEffects[weaponId];
+  const effects = weaponEffects[weaponId] ?? inferredWeaponEffects(weaponId, blackboard(rows[0]), plainText(text(rows[0].description)));
   for (const [key, name, type, category, unit, stackKey] of effects) {
     const levels = Object.fromEntries(rows.map((row) => [row.level, tidy(blackboard(row)[key])]));
     result.effects[key] = { effectId: key, schemaVersion: 2, effectKind: 'modifier',
-      name, type, category, unit, valueMode: 'fixed', levels };
+      name, type, category, unit, valueMode: 'fixed', levels,
+      ...(!weaponEffects[weaponId] && category !== 'passive' && { condition: name }) };
     if (stackKey) result.effects[key].maxStacks = blackboard(rows[0])[stackKey];
   }
   for (const level of rows) {
@@ -161,24 +223,29 @@ function weaponSkill(id, slot, weaponId) {
 }
 
 const enabledWeaponsFile = path.join(tableDirectory, 'dmg-enabled-weapons.json');
+const weaponTable = table('WeaponBasicTable');
 const enabledWeapons = fs.existsSync(enabledWeaponsFile)
   ? readJson(enabledWeaponsFile)
-  : Object.keys(weaponEffects);
-const weaponTable = table('WeaponBasicTable');
+  : [...new Set([...Object.keys(weaponEffects).filter(id => weaponTable[id]), ...Object.keys(weaponTable)])];
 const attackCurves = table('WeaponUpgradeTemplateTable');
-const weaponNames = new Set(Object.values(weapons).map(({ name }) => name));
+const weaponNames = new Map(Object.entries(weapons).map(([id, weapon]) => [weapon.name, id]));
 for (const id of enabledWeapons) {
   const row = weaponTable[id];
+  if (!row) throw new Error('Unknown enabled weapon: ' + id);
   const name = label(id);
-  if (weapons[id] || weaponNames.has(name)) throw new Error('Duplicate weapon ' + name);
+  const reason = exclusion('weapons', id);
+  if (reason) { skip('weapon', id, name, reason); continue; }
+  const existingKey = weapons[id] ? id : weaponNames.get(name) ?? id;
+  if (weapons[existingKey] && !shouldRefresh(id, existingKey)) { skip('weapon', id, name, 'already present'); continue; }
   const attackGrowth = Object.fromEntries(attackCurves[row.levelTemplateId].list.map((r) => [r.weaponLv, r.baseAtk]));
   if (Object.keys(attackGrowth).length !== row.maxLv) throw new Error('Incomplete attack growth for ' + id);
-  weapons[id] = { id, name, rarity: row.rarity, type: weaponTypes[row.weaponType],
+  if (!weaponTypes[row.weaponType]) throw new Error('Unmapped weapon type ' + row.weaponType + ' on ' + id);
+  weapons[existingKey] = preserveHistoricalRecord(weapons[existingKey], { id: existingKey, name, rarity: row.rarity, type: weaponTypes[row.weaponType],
     description: '', imgUrl: image('img-wepaon/' + id + '.png', items[id].iconId, ['itemicon', 'itemiconbig']),
     attackGrowth, skills: Object.fromEntries(row.weaponSkillList.map((skillId, index) => [
       'skill' + (index + 1), weaponSkill(skillId, index, id),
-    ])) };
-  changes.weapons.push({ id, name });
+    ])) }, existingKey);
+  changes.weapons.push({ id: existingKey, name, sourceId: id });
 }
 
 const equipmentStats = {
@@ -195,45 +262,133 @@ const equipmentStats = {
   NormalSkillDamageIncrease: ['skillDmgBonus', '战技伤害', 'percent'],
   ComboSkillDamageIncrease: ['chainSkillDmgBonus', '连携技伤害', 'percent'],
   HealOutputIncrease: ['healingBonus', '治疗效率', 'percent'],
+  AllSkillDamageIncrease: ['allSkillDmgBonus', '全技能伤害', 'percent'],
+  DamageToBrokenUnitIncrease: ['imbalanceDmgBonus', '对失衡目标伤害', 'percent'],
+  SpellDamageIncrease: ['magicDmgBonus', '法术伤害', 'percent'],
+  AllDamageTakenScalar: ['damageReduction', '全伤害减免', 'percent'],
   PhysicalAndSpellInflictionEnhance: ['sourceSkillBoost', '源石技艺强度', 'flat'],
+};
+const scaledEquipmentStats = {
+  Atk: { 6: ['atkPercentBoost', '攻击力', 'percent'], 7: ['flatAtk', '攻击力', 'flat'] },
+  MaxHp: { 6: ['hpPercent', '最大生命值', 'percent'], 7: ['hp', '最大生命值', 'flat'] },
 };
 const equipmentParts = ['护甲', '护手', '配件'];
 const suits = table('EquipSuitTable');
-const setsByName = Object.fromEntries(Object.values(gearSets).map((set) => [set.name, set]));
-const equipmentNames = new Set(Object.values(gearSets).flatMap((set) => Object.values(set.equipments).map((item) => item.name)));
-for (const [id, row] of Object.entries(table('EquipTable'))) {
+const equipmentTable = table('EquipTable');
+const setsByName = new Map(Object.values(gearSets).map(set => [set.name, set]));
+const generatedSetIds = new Set();
+const equipmentByName = new Map(Object.values(gearSets).flatMap(set => Object.entries(set.equipments).map(([key, item]) => [item.name, { set, key, item }])));
+const includedRarities = Object.entries(equipmentTable)
+  .filter(([id]) => equipmentByName.has(text(items[id]?.name)))
+  .map(([id]) => items[id].rarity).filter(Number.isFinite);
+const minRarity = includedRarities.length ? Math.min(...includedRarities) : 0;
+
+function addEquipmentSet(suitId, suitName, definition) {
+  const threePieceBuffs = {};
+  const rows = definition.list.filter(row => row.equipCnt === 3);
+  for (const suitEffect of rows) {
+    const level = skillRows(suitEffect.skillID).find(row => row.level === suitEffect.skillLv);
+    if (!level) throw new Error('Missing three-piece data for ' + suitId);
+    const values = blackboard(level);
+    const raw = formatSkillDescription(text(level.description), values);
+    const keys = Object.keys(values);
+    let review = false;
+    for (const key of keys) {
+      const mapping = mappedModifier(key);
+      const source = plainText(text(level.description));
+      const sentence = source.split(/[。；\n]/).find(line => line.includes('{' + key));
+      if (!sentence) continue;
+      if (!mapping) { review = true; continue; }
+      const effectId = 'buff-' + key;
+      const supportsStacks = values.max_stack > 1 && /每层|叠加/.test(sentence);
+      threePieceBuffs[effectId] = { schemaVersion: 2, effectKind: 'modifier', effectId,
+        name: suitName + '·三件套 ' + formatSkillDescription(sentence, values), type: mapping[0], typeKey: mapping[0],
+        category: supportsStacks ? 'countable' : /时|后|当|触发/.test(sentence) ? 'condition' : 'passive',
+        ...(supportsStacks && { maxStacks: values.max_stack }),
+        unit: mapping[1], valueMode: 'fixed', value: values[key], description: raw, raw,
+      };
+    }
+    if (review || !Object.keys(threePieceBuffs).length) {
+      changes.needsReview.push({ kind: 'equipmentSetEffect', id: suitId, name: suitName, sourceSkill: suitEffect.skillID, raw, values });
+      threePieceBuffs['source-' + suitEffect.skillID] = {
+        effectId: 'source-' + suitEffect.skillID, name: suitName + '·三件套原文', category: 'empty',
+        typeKey: '', type: '', unit: 'flat', description: raw, raw,
+      };
+    }
+  }
+  if (!rows.length) changes.needsReview.push({ kind: 'equipmentSetEffect', id: suitId, name: suitName, reason: 'missing three-piece effect' });
+  const set = { gearSetId: suitId, name: suitName, equipments: {}, threePieceBuffs };
+  gearSets[suitId] = set;
+  generatedSetIds.add(suitId);
+  setsByName.set(suitName, set);
+  changes.equipmentSets.push({ id: suitId, name: suitName });
+  return set;
+}
+
+const reviewedSets = new Set();
+for (const [id, row] of Object.entries(equipmentTable)) {
   const name = label(id);
-  if (equipmentNames.has(name)) continue;
-  const suitName = text(suits[row.suitID]?.list[0]?.suitName);
+  const existing = equipmentByName.get(name);
+  if (existing && !shouldRefresh(id, existing.key)) { skip('equipment', id, name, 'already present'); continue; }
+  const suit = suits[row.suitID];
+  const suitName = suit ? requiredText(text, suit.list[0]?.suitName, row.suitID) : '';
   const noSetGroup = ['涉渊', '纾难'].find((prefix) => name.startsWith(prefix));
-  const set = setsByName[suitName || noSetGroup];
-  if (!set) continue;
+  let set = existing?.set ?? setsByName.get(suitName || noSetGroup);
+  if (set && generatedSetIds.has(row.suitID) && items[id].rarity < minRarity) {
+    changes.needsReview.push({ kind: 'equipment', id, name, reason: 'below catalog rarity' });
+    continue;
+  }
+  if (!set && suit) {
+    const reason = exclusion('equipmentSets', row.suitID) ?? (items[id].rarity < minRarity ? 'below catalog rarity' : null);
+    if (reason) {
+      const reviewKey = row.suitID + ':' + reason;
+      if (!reviewedSets.has(reviewKey)) {
+        changes.needsReview.push({ kind: 'equipmentSet', id: row.suitID, name: suitName, reason, members: suit.equipList });
+        reviewedSets.add(reviewKey);
+      }
+      continue;
+    }
+    set = addEquipmentSet(row.suitID, suitName, suit);
+  }
+  if (!set) {
+    changes.needsReview.push({ kind: 'equipment', id, name, reason: 'no matching equipment set' });
+    continue;
+  }
   const effects = {};
   for (const [index, modifier] of row.displayAttrModifiers.entries()) {
-    const stat = equipmentStats[modifier.packAttrType];
+    const matchSource = (attrIndex) => row.equipAttrModifiers.find((entry) => (
+      entry.attrIndex === attrIndex && entry.attrType === modifier.attrType
+    ));
+    const source = matchSource(modifier.attrIndex) ?? matchSource(modifier.enhancedAttrIndex);
+    const stat = equipmentStats[modifier.packAttrType] ?? scaledEquipmentStats[modifier.packAttrType]?.[source?.modifierType ?? modifier.modifierType];
     if (!stat) throw new Error('Unknown equipment stat ' + modifier.packAttrType + ' on ' + id);
     const [typeKey, label, unit] = stat;
     const effectId = 'effect' + (index + 1);
-    const source = row.equipAttrModifiers.find((entry) => entry.attrIndex === modifier.attrIndex);
-    const values = source?.attrValues ?? [modifier.attrValue, ...modifier.enhancedAttrValues];
-    if (values.length !== 4) throw new Error('Incomplete equipment levels for ' + id);
+    const enhanced = modifier.enhancedAttrValues ?? [];
+    const values = (source?.attrValues ?? (
+      enhanced.length ? [modifier.attrValue, ...enhanced] : Array(4).fill(modifier.attrValue)
+    )).map((value) => modifier.packAttrType === 'AllDamageTakenScalar' ? 1 - value : value);
+    if (values.length !== 4 || values.some(value => !Number.isFinite(value))) {
+      throw new Error('Incomplete equipment levels for ' + id + ' ' + modifier.packAttrType);
+    }
     effects[effectId] = { effectId, label, typeKey, unit,
       category: ['Str', 'Agi', 'Wisd', 'Will'].includes(modifier.packAttrType) ? 'ability' : 'buff',
       levels: Object.fromEntries(values.map((value, level) => [level, tidy(value)])),
       raw: label + '：' + values.map((value) => formatted(value, unit)).join('/') };
   }
   const fixedValue = tidy(row.displayBaseAttrModifier.attrValue);
-  set.equipments[id] = {
-    equipmentId: id, name, part: equipmentParts[row.partType],
+  const key = existing?.key ?? id;
+  if (!equipmentParts[row.partType]) throw new Error('Unknown equipment part on ' + id);
+  set.equipments[key] = preserveHistoricalRecord(existing?.item, {
+    equipmentId: key, name, part: equipmentParts[row.partType],
     imgUrl: image('img-equipment/icon_cn/' + name + '.png', items[id].iconId, ['itemicon', 'itemiconbig']),
     fixedStat: { label: '防御力', typeKey: 'defense', unit: 'flat', value: fixedValue, raw: '防御力：+' + fixedValue },
     effects,
-  };
-  equipmentNames.add(name);
-  changes.equipment.push({ id, name, set: set.name });
+  }, key);
+  equipmentByName.set(name, { set, key, item: set.equipments[key] });
+  changes.equipment.push({ id: key, name, set: set.name, sourceId: id });
 }
 
-const operatorIds = ['chr_0036_jsspsi', 'chr_0037_minghe', 'chr_0038_purrche', 'chr_0040_sweetpie'];
 const characterTable = table('CharacterTable');
 const growthTable = table('CharGrowthTable');
 const characterPotentials = table('CharacterPotentialTable');
@@ -241,9 +396,9 @@ const potentialEffects = table('PotentialTalentEffectTable');
 const attributeTypes = { hp: 1, atk: 2, strength: 39, agility: 40, intelligence: 41, will: 42 };
 const statLabels = { 39: '力量', 40: '敏捷', 41: '智识', 42: '意志' };
 const professions = { 0: '近卫', 2: '重装', 4: '辅助', 5: '术师', 7: '先锋', 8: '突击' };
-const elements = { Cryst: 'ice', Pulse: 'electric', Physical: 'physical', Natural: 'nature' };
-const levelKeys = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'M1', 'M2', 'M3'];
+const elements = { Cryst: 'ice', Pulse: 'electric', Physical: 'physical', Natural: 'nature', Fire: 'fire' };
 const skillButtons = { 0: 'A', 1: 'B', 2: 'Q', 3: 'E' };
+const coveredOperators = new Set(['chr_0036_jsspsi', 'chr_0037_minghe', 'chr_0038_purrche', 'chr_0040_sweetpie']);
 
 function operatorAttributes(row) {
   const levels = new Map();
@@ -252,7 +407,11 @@ function operatorAttributes(row) {
     levels.set(attrs[0], attrs);
   }
   return Object.fromEntries(Object.entries(attributeTypes).map(([name, type]) => [name,
-    Object.fromEntries([1, 20, 40, 60, 80, 90].map((level) => ['level' + level, Math.floor(tidy(levels.get(level)[type]))])),
+    Object.fromEntries([1, 20, 40, 60, 80, 90].map((level) => {
+      const raw = levels.get(level)?.[type];
+      if (!Number.isFinite(raw)) throw new Error('Missing operator attribute ' + name + ' at level ' + level);
+      return ['level' + level, Math.floor(raw)];
+    })),
   ]));
 }
 
@@ -264,14 +423,27 @@ function makeHit(definition, displayName, element, buttonType) {
   const rows = skillRows(definition.skillId);
   const levels = {};
   for (const row of rows) {
-    const values = blackboard(row);
-    const key = definition.keys.find((name) => typeof values[name] === 'number');
-    if (!key) throw new Error('Missing attack coefficient on ' + definition.skillId + ' level ' + row.level);
     const level = levelKeys[row.level - 1];
     if (!level) throw new Error('Unsupported operator skill level ' + row.level);
-    // These four published skill tables show whole percentages. Some display
-    // fields, such as Minghe's fourth normal attack, retain extra raw precision.
-    levels[level] = Math.round((values[key] + Number.EPSILON) * 100) / 100;
+    const source = definition.skillId + ' level ' + row.level;
+    if (definition.displayIndex !== undefined) {
+      const shown = row.subDescDataList?.[definition.displayIndex];
+      if (!shown || plainText(text(shown.name)) !== definition.name) throw new Error('Missing displayed line for ' + source + ': ' + definition.name);
+      levels[level] = displayedMultiplier(shown.desc, source);
+      continue;
+    }
+    const values = blackboard(row);
+    const key = definition.keys.find((name) => typeof values[name] === 'number');
+    if (!key) throw new Error('Missing attack coefficient on ' + source);
+    const raw = values[key];
+    if (definition.publishedOverride) {
+      // These established overrides use the published display rows, which
+      // are whole percentages even where the corresponding BB is more precise.
+      const visible = displayRows(row, text, buttonType === 'A').map(shown => displayedMultiplier(shown.percent, source));
+      const matching = visible.filter(value => Math.abs(value - raw) <= 0.00500001);
+      if (new Set(matching).size === 1) { levels[level] = matching[0]; continue; }
+    }
+    levels[level] = Math.round((raw + Number.EPSILON) * 10000) / 10000;
   }
   if (Object.keys(levels).length !== levelKeys.length) throw new Error('Incomplete operator skill ' + definition.skillId);
   return { displayName, element, skillType: buttonType, levels };
@@ -287,10 +459,12 @@ function constantSkillNumber(skillId, readValue) {
 
 function operatorDraft(id) {
   const row = characterTable[id];
-  const displayName = text(row.name);
+  const displayName = requiredText(text, row.name, id);
   const groups = Object.fromEntries(Object.values(growthTable[id].skillGroupMap).map((group) => [group.skillGroupType, group]));
   const element = elements[row.charTypeId];
-  const attackElement = id.endsWith('_jsspsi') ? element : 'physical';
+  const attackElement = normalAttackElement(text(groups[0].desc), id);
+  const generatedSources = new Set();
+  const targetBindings = [];
   const folder = 'img-operator/' + displayName + '/';
   const avatarUrl = image(folder + displayName + '.png', 'icon_' + id, ['charicon']);
   const draft = {
@@ -314,21 +488,29 @@ function operatorDraft(id) {
         if (change.paramType === 2 && change.modifyType === 1) {
           return [`潜能 ${level}：冷却 ${value < 0 ? '缩短' : '延长'} ${Math.abs(value)} 秒。`];
         }
-        throw new Error('Unsupported skill parameter change for ' + skillId);
+        changes.needsReview.push({ kind: 'operatorSkillParam', id, skillId, potential: level, change });
+        return [];
       })
     ));
   }
   function addSkill(groupType, suffix, definitions, damageElement = element, options = {}) {
     const group = groups[groupType];
     const buttonType = skillButtons[groupType];
-    const name = options.displayName ?? (suffix ? text(group.name) + '·' + suffix : text(group.name));
+    const groupName = requiredText(text, group.name, group.skillGroupId);
+    const name = options.displayName ?? (suffix ? groupName + '·' + suffix : groupName);
     const number = options.buttonNumber ?? Object.values(draft.skills).filter((skill) => skill.buttonType === buttonType).length + 1;
     const skillKey = 'skill-' + buttonType + '-' + number;
     if (draft.skills[skillKey]) throw new Error('Duplicate operator button ' + id + ' ' + skillKey);
     const iconUrl = image(folder + group.icon + '.png', group.icon, ['skillicon']);
     const hitMeta = Object.fromEntries(definitions.map((definition, index) => {
       const packet = definition.name || (definitions.length === 1 ? name : '第' + (index + 1) + '段');
-      return ['hit' + (index + 1), makeHit(definition, packet, damageElement, buttonType)];
+      const hitKey = 'hit' + (index + 1);
+      generatedSources.add(definition.skillId);
+      const keys = definition.displayIndex === undefined
+        ? definition.keys.filter(key => skillRows(definition.skillId).every(row => row.blackboard.some(entry => entry.key === key))).slice(0, 1)
+        : definition.keys;
+      targetBindings.push({ ...definition, keys, skill: skillKey, hitKey });
+      return [hitKey, makeHit({ ...definition, publishedOverride: coveredOperators.has(id) }, packet, damageElement, buttonType)];
     }));
     const description = [options.description, ...skillPotentialParams(options.sourceSkillId ?? definitions[0]?.skillId)].filter(Boolean).join(' ');
     draft.skills[skillKey] = { displayName: name, buttonType, iconUrl,
@@ -341,6 +523,7 @@ function operatorDraft(id) {
     Number(row.subDescDataList.find((item) => text(item.name) === label)?.desc)
   ));
   const attacks = groups[0].skillIdList.filter((skillId) => /_attack\d+$/.test(skillId));
+  if (!attacks.length) throw new Error(id + ' has no recognizable normal attack rows.');
   addSkill(0, '', attacks.map((skillId) => coefficient(skillId, ['display_atk_scale', 'atk_scale'])), attackElement, {
     description: `完整普攻连击，共 ${attacks.length} 段。每段按原表显示的合计倍率计算。`,
   });
@@ -455,17 +638,85 @@ function operatorDraft(id) {
     changes.notes.push('小刻：战技和终结技各按一次，战技的两个基础伤害和终结技的三个自动伤害按原表分项，热切天性额外倍率依旧作为条件项。');
   }
 
-  addOperatorBuffs(draft, { growth: growthTable[id], potential: characterPotentials[id], effects: potentialEffects, text, skillRows });
+  if (!coveredOperators.has(id)) {
+    for (const [groupType, group] of Object.entries(groups)) {
+      if (Number(groupType) === 0) continue;
+      for (const skillId of group.skillIdList) {
+        const ranks = skillRows(skillId);
+        const row = ranks[0];
+        const displayed = displayRows(row, text);
+        const values = blackboard(row);
+        for (const entry of row.subDescDataList ?? []) {
+          const label = plainText(text(entry.name));
+          if (/^每.*提高倍率$/.test(label)) {
+            changes.needsReview.push({ kind: 'conditionalSkillMultiplier', id, skillId, label,
+              values: ranks.map(rank => rank.subDescDataList.find(line => plainText(text(line.name)) === label)?.desc ?? null) });
+          }
+        }
+        const definitions = displayed.length ? displayed.map(line => ({
+          skillId, keys: Object.keys(values).filter(key => /^(display_)?atk_scale/.test(key) && ranks.every(rank => {
+            const shown = rank.subDescDataList?.[line.index];
+            const raw = rank.blackboard.find(entry => entry.key === key)?.value;
+            return shown && Math.abs(raw - displayedMultiplier(shown.desc, skillId)) <= 0.00500001;
+          })),
+          displayIndex: line.index, name: line.name,
+        })) : ['display_atk_scale', 'atk_scale'].some(key => typeof values[key] === 'number')
+          ? [coefficient(skillId, ['display_atk_scale', 'atk_scale'])]
+          : [];
+        if (!definitions.length && !zeroDamage[id]?.[skillId]) {
+          throw new Error('Missing damage rows for ' + id + ' ' + skillButtons[groupType] + ' ' + skillId + ' (add a reason to zero-damage-allowlist if deliberate)');
+        }
+        const groupName = requiredText(text, group.name, group.skillGroupId);
+        const skillName = plainText(text(row.skillName)) || groupName;
+        const sourceDescription = text(row.description) || text(group.desc);
+        addSkill(groupType, definitions.length === 0 || skillName !== groupName ? '' : (group.skillIdList.length > 1 ? String(group.skillIdList.indexOf(skillId) + 1) : ''), definitions, element,
+          { ...(skillName !== groupName && { displayName: skillName }), sourceSkillId: skillId, description: formatSkillDescription(sourceDescription, values) });
+      }
+    }
+  }
+  for (const groupType of [1, 2, 3]) {
+    const group = groups[groupType];
+    const buttons = Object.values(draft.skills).filter(button => button.buttonType === skillButtons[groupType]);
+    if (!buttons.length) throw new Error('Missing ' + skillButtons[groupType] + ' button for ' + id);
+    for (const skillId of group.skillIdList) {
+      if (generatedSources.has(skillId) || zeroDamage[id]?.[skillId]) continue;
+      if (skillRows(skillId).some(row => displayRows(row, text).length)) {
+        throw new Error('Unrepresented displayed damage rows for ' + id + ' ' + skillId);
+      }
+    }
+  }
+  if (!characterPotentials[id]) throw new Error('Missing CharacterPotentialTable for ' + id);
+  if (!coveredOperators.has(id)) {
+    const sourceSkills = Object.entries(groups).flatMap(([type, group]) => group.skillIdList.map(skillId => ({ skillId, type: skillButtons[type] })));
+    addOperatorBuffs(draft, { growth: growthTable[id], potential: characterPotentials[id], effects: potentialEffects, text, skillRows,
+      targetBindings, sourceSkills, recordReview: details => changes.needsReview.push({ operatorId: id, ...details }) });
+  }
   return draft;
 }
 
-for (const id of operatorIds) {
-  const draft = operatorDraft(id);
-  if (operators[id] || Object.values(operators).some((value) => value.name === draft.name)) {
-    throw new Error('Duplicate operator ' + draft.name);
+for (const [id, character] of Object.entries(characterTable).sort(([left], [right]) => left.localeCompare(right))) {
+  const reason = exclusion('operators', id) ?? (id.startsWith('chr_9000_') ? 'non-playable helper' : null);
+  if (reason) { skip('operator', id, text(character.name), reason); continue; }
+  const name = requiredText(text, character.name, id);
+  const nameExclusion = exclusion('operatorNames', name);
+  if (nameExclusion) { skip('operator', id, name, nameExclusion); continue; }
+  const existingKey = operators[id] ? id : policy.operatorAliases[id] ?? Object.keys(operators).find(key => operators[key].name === name) ?? id;
+  if (operators[existingKey] && !shouldRefresh(id, existingKey)) { skip('operator', id, name, 'already present'); continue; }
+  const types = new Set(Object.values(growthTable[id]?.skillGroupMap ?? {}).filter(group => group.skillIdList?.length).map(group => group.skillGroupType));
+  if ([0, 1, 2, 3].some(type => !types.has(type))) {
+    changes.needsReview.push({ kind: 'operatorSkillGroups', id, name, reason: 'incomplete A/B/E/Q skill groups', missing: [0, 1, 2, 3].filter(type => !types.has(type)).map(type => skillButtons[type]) });
+    continue;
   }
-  operators[id] = draft;
-  changes.operators.push({ id, name: draft.name, skills: Object.values(draft.skills).map(({ displayName }) => displayName) });
+  const draft = operatorDraft(id);
+  draft.id = existingKey;
+  const before = operators[existingKey];
+  if (before && !coveredOperators.has(id)) {
+    for (const group of ['skill', 'talent', 'potential']) {
+      draft.buffs[group].effects = { ...before.buffs?.[group]?.effects, ...draft.buffs[group].effects };
+    }
+  }
+  operators[existingKey] = preserveHistoricalRecord(before, draft, existingKey);
+  changes.operators.push({ id: existingKey, name: draft.name, sourceId: id, skills: Object.values(draft.skills).map(({ displayName }) => displayName) });
 }
 
 
@@ -474,29 +725,61 @@ function writeJson(name, value) {
   fs.writeFileSync(path.join(outputDirectory, name), JSON.stringify(value, null, 2) + '\n');
 }
 
-changes.legacySkills = applyLegacySkillStages(archive, skills);
-addLegacyLayerBuffs(operators);
-// These ranks are missing from the older editor library, which already uses sourceSkillBoost.
-const endminP4 = potentialEffects.chr_9000_endmin_potential_4.dataList.find(row => row.attrModifier.attrType === 87).attrModifier;
-operators.guanliyuan.buffs.potential.effects['potential-4-arts-intensity'] = {
-  schemaVersion: 2, effectId: 'potential-4-arts-intensity', name: '四潜·源石技艺强度', type: 'sourceSkillBoost',
-  effectKind: 'modifier', category: 'passive', valueMode: 'fixed', value: endminP4.attrValue, unit: 'flat',
-  description: '管理员四潜解锁后获得，男女管理员共用。',
-};
-const vanguard = Object.values(operators).find(operator => operator.name === '骏卫');
-const morale = Object.fromEntries(potentialEffects.chr_0029_pograni_talent_1_1.dataList[0].attachSkill.blackboard.map(row => [row.key, row.value]));
-const extraMorale = potentialEffects.chr_0029_pograni_potential_3.dataList.find(row => row.skillBbModifier.bbKey === 'max_stack_owner');
-for (const [key, label, group, cap] of [
-  ['morale-arts-break-1','突破一·士气激昂','talent',morale.max_stack_owner],
-  ['morale-arts-break-1-p3','突破一·士气激昂（三潜）','potential',extraMorale.skillBbModifier.floatValue],
-]) {
-  vanguard.buffs[group].effects[key] = {
-    schemaVersion: 2, effectId: key, name: label + '·每层源石技艺强度', type: 'sourceSkillBoost',
-    effectKind: 'modifier', category: 'countable', maxStacks: cap, valueMode: 'fixed', unit: 'flat', value: morale.physpell_up,
-    description: '仅选当前突破及潜能对应的一档。每层单独持续 ' + morale.duration + ' 秒。',
-  };
+const newOverrides = changes.operators.filter(({ sourceId, id }) => id === sourceId && coveredOperators.has(id)).map(({ id }) => id);
+if (newOverrides.length) {
+  applyAke039OperatorBuffs(archive, tableDirectory, newOverrides);
+  for (const id of newOverrides) {
+    const current = operators[id];
+    const previous = baseline.storage.local['def.operator-editor.library.v1'][id];
+    if (!previous) continue;
+    for (const group of ['skill', 'talent', 'potential']) {
+      current.buffs[group].effects = { ...previous.buffs?.[group]?.effects, ...current.buffs[group].effects };
+    }
+  }
 }
-writeJson('share-data-ake-1.7.2.json', archive);
+if (options['apply-legacy-skill-corrections']) {
+  changes.legacySkills = applyLegacySkillStages(archive, skills);
+  if (operators.luoxi) addLegacyLayerBuffs(operators);
+}
+
+const corrections = readJson(new URL('./data/ake-corrections.json', import.meta.url));
+function correctionValue(selector) {
+  const source = potentialEffects[selector.effect]?.dataList ?? [];
+  if (selector.attribute !== undefined) return source.find(row => row.attrModifier?.attrType === selector.attribute)?.attrModifier.attrValue;
+  if (selector.modifier) return source.find(row => row.skillBbModifier?.bbKey === selector.modifier)?.skillBbModifier.floatValue;
+  if (selector.blackboard) return source.flatMap(row => [...(row.attachSkill?.blackboard ?? []), ...(row.attachBuff?.blackboard ?? [])])
+    .find(row => row.key === selector.blackboard)?.value;
+}
+for (const correction of corrections) {
+  const draft = operators[correction.operatorId] ?? Object.values(operators).find(row => row.name === correction.operatorName);
+  const group = draft?.buffs?.[correction.group]?.effects;
+  if (!group || group[correction.effectId]) continue;
+  const value = correctionValue(correction.value);
+  const cap = correction.maxStacks && correctionValue(correction.maxStacks);
+  const duration = correction.duration && correctionValue(correction.duration);
+  if (!Number.isFinite(value) || (correction.maxStacks && !Number.isFinite(cap)) || (correction.duration && !Number.isFinite(duration))) {
+    changes.needsReview.push({ kind: 'tableCorrection', id: draft.id, effectId: correction.effectId, reason: 'original field unavailable' });
+    continue;
+  }
+  group[correction.effectId] = { schemaVersion: 2, effectKind: 'modifier', valueMode: 'fixed',
+    effectId: correction.effectId, name: correction.name, category: correction.category, type: correction.type,
+    unit: correction.unit, value: tidy(value), ...(cap && { maxStacks: cap }),
+    description: correction.description.replace('{duration}', String(duration)),
+  };
+  changes.corrections.push({ id: draft.id, effectId: correction.effectId });
+}
+const unknownRefresh = [...refresh].filter(key => !refreshed.has(key));
+if (unknownRefresh.length) throw new Error('Refresh IDs not found in input or excluded: ' + unknownRefresh.join(', '));
+const archiveName = 'share-data-ake-' + sourceRelease.gameVersion + '.json';
+if (isDeepStrictEqual(archive, baseline)) {
+  fs.mkdirSync(outputDirectory, { recursive: true });
+  fs.writeFileSync(path.join(outputDirectory, archiveName), baselineBytes);
+} else {
+  archive.id = 'ake-' + sourceRelease.id.replace('@', '-');
+  archive.createdAt = new Date(sourceRelease.publishedAt).toISOString();
+  archive.exportedAt = archive.createdAt;
+  writeJson(archiveName, archive);
+}
 writeJson('image-plan.json', imagePlan);
 writeJson('changes.json', changes);
 console.log(JSON.stringify({

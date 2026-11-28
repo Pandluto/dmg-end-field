@@ -1,0 +1,39 @@
+[
+  {
+    "operatorId": "guanliyuan",
+    "group": "potential",
+    "effectId": "potential-4-arts-intensity",
+    "name": "四潜·源石技艺强度",
+    "category": "passive",
+    "type": "sourceSkillBoost",
+    "unit": "flat",
+    "value": { "effect": "chr_9000_endmin_potential_4", "attribute": 87 },
+    "description": "管理员四潜解锁后获得，男女管理员共用。"
+  },
+  {
+    "operatorName": "骏卫",
+    "group": "talent",
+    "effectId": "morale-arts-break-1",
+    "name": "突破一·士气激昂·每层源石技艺强度",
+    "category": "countable",
+    "type": "sourceSkillBoost",
+    "unit": "flat",
+    "value": { "effect": "chr_0029_pograni_talent_1_1", "blackboard": "physpell_up" },
+    "maxStacks": { "effect": "chr_0029_pograni_talent_1_1", "blackboard": "max_stack_owner" },
+    "duration": { "effect": "chr_0029_pograni_talent_1_1", "blackboard": "duration" },
+    "description": "仅选当前突破及潜能对应的一档。每层单独持续 {duration} 秒。"
+  },
+  {
+    "operatorName": "骏卫",
+    "group": "potential",
+    "effectId": "morale-arts-break-1-p3",
+    "name": "突破一·士气激昂（三潜）·每层源石技艺强度",
+    "category": "countable",
+    "type": "sourceSkillBoost",
+    "unit": "flat",
+    "value": { "effect": "chr_0029_pograni_talent_1_1", "blackboard": "physpell_up" },
+    "maxStacks": { "effect": "chr_0029_pograni_potential_3", "modifier": "max_stack_owner" },
+    "duration": { "effect": "chr_0029_pograni_talent_1_1", "blackboard": "duration" },
+    "description": "仅选当前突破及潜能对应的一档。每层单独持续 {duration} 秒。"
+  }
+]

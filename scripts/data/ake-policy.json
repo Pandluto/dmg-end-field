@@ -1,0 +1,29 @@
+{
+  "exclude": {
+    "operators": {
+      "chr_0039_mimino": "米米诺暂无可靠的公开资料，本轮排除。"
+    },
+    "operatorNames": {
+      "米米诺": "暂无可靠的公开资料。"
+    },
+    "equipmentSets": {
+      "suit_agi01": "巡行信使属于历史未收录低星套装。",
+      "suit_atk01": "阿伯莉遗声属于历史未收录低星套装。",
+      "suit_str01": "重装信使属于历史未收录低星套装。",
+      "suit_wisdwill01": "集成轻型属于历史未收录低星套装。",
+      "suit_stragi01": "集成重型属于历史未收录低星套装。",
+      "suit_will01": "蚀电防护属于历史未收录低星套装。",
+      "suit_wisd01": "蚀电屏蔽属于历史未收录低星套装。"
+    }
+  },
+  "operatorAliases": {
+    "chr_0032_lizhiyan": "arcane-will",
+    "chr_0002_endminm": "guanliyuan",
+    "chr_0003_endminf": "guanliyuan"
+  },
+  "zeroDamageAllowlist": {
+    "chr_0038_purrche": {
+      "chr_0038_purrche_normal_skill": "架盾本身无直接伤害，反击单独处理。"
+    }
+  }
+}
