@@ -426,13 +426,14 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await page.getByRole('button', { name: '打开工作台菜单', exact: true }).click();
 
     const currentVersionStatus = page.getByRole('button', {
-      name: `当前版本 ${EXPECTED_APP_VERSION_LABEL}，已自动检查为最新版本`,
+      name: `页面程序 ${EXPECTED_APP_VERSION_LABEL} 已是最新`,
       exact: true,
     });
     await expect(currentVersionStatus).toBeVisible();
     await expect(currentVersionStatus).toBeDisabled();
     await expect(currentVersionStatus.getByText(`当前联网 · ${EXPECTED_APP_VERSION_LABEL}`, { exact: true })).toBeVisible();
-    await expect(currentVersionStatus.getByText('已自动检查，是最新版本', { exact: true })).toBeVisible();
+    await expect(currentVersionStatus.getByText('页面程序已是最新', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '数据与更新', exact: true })).toBeVisible();
     expect(versionCheckRequests).toBeGreaterThan(0);
 
     advertisedPageVersion = '9.9.9';

@@ -237,7 +237,7 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
   const navItems: Array<{ key: NavKey; label: string; path: string }> = [
     { key: 'start', label: '开始', path: APP_ROUTE_PATHS.welcome },
     { key: 'timeline', label: '工作区', path: APP_ROUTE_PATHS.timelineWorkspace },
-    { key: 'data', label: '数据', path: APP_ROUTE_PATHS.dataWorkspace },
+    { key: 'data', label: '数据与更新', path: APP_ROUTE_PATHS.dataWorkspace },
     { key: 'settings', label: '设置', path: APP_ROUTE_PATHS.settings },
   ];
   const windowNavItems = navItems.filter((item) => item.key !== 'timeline');
@@ -494,7 +494,7 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
                     : pageVersionUpdate.phase === 'updating'
                       ? `正在更新到 ${pageVersionTargetLabel}`
                       : pageVersionUpdate.phase === 'up-to-date'
-                        ? `当前版本 ${pageVersionUpdate.currentVersionLabel}，已自动检查为最新版本`
+                        ? `页面程序 ${pageVersionUpdate.currentVersionLabel} 已是最新`
                         : pageVersionUpdate.phase === 'check-failed'
                           ? `当前版本 ${pageVersionUpdate.currentVersionLabel}，自动检查暂不可用`
                           : `当前离线，版本 ${pageVersionUpdate.currentVersionLabel}`}
@@ -531,7 +531,7 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
                             : pageVersionUpdate.phase === 'check-failed'
                               ? '自动检查暂不可用，将稍后重试'
                               : pageVersionUpdate.phase === 'up-to-date'
-                                ? '已自动检查，是最新版本'
+                                ? '页面程序已是最新'
                                 : offlineAvailability.ready
                                   ? '离线工作区已就绪'
                                   : offlineAvailability.supported
