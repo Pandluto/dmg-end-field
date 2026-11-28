@@ -404,6 +404,7 @@
 
 .timeline-buff-stack {
   display: flex;
+  flex: none;
   align-items: center;
   border-left: 1px solid #d9dde0;
 }
@@ -580,11 +581,10 @@
 }
 
 .timeline-buff-delete {
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  width: 24px;
+  flex: 0 0 24px;
+  align-self: center;
   height: 24px;
+  margin: 0 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -594,7 +594,6 @@
   border: 1px solid #d6b4b2;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(-50%);
   transition: opacity 120ms ease, background-color 120ms ease;
 }
 
@@ -613,10 +612,6 @@
   width: 14px;
   height: 14px;
   fill: currentColor;
-}
-
-.timeline-buff-row:hover .timeline-buff-stack {
-  margin-right: 28px;
 }
 
 .timeline-tuning-inline-item > button:first-child {

@@ -130,6 +130,10 @@ test('conditional multipliers use one action and the current skill level', async
       await multiplier.click();
       await expect(dialog.locator('.timeline-calculation-detail')).toContainText((operator.withTwo / 100).toFixed(3));
       await dialog.screenshot({ path: testInfo.outputPath(`conditional-${index + 1}.png`) });
+      await buffRow.hover();
+      await buffRow.getByRole('button', { name: `删除 ${operator.buff}`, exact: true }).click();
+      await expect(buffRow).toHaveCount(0);
+      await expect(multiplier).toHaveAttribute('aria-label', `倍率 ${(operator.base / 100).toFixed(3)}`);
       await dialog.getByRole('button', { name: '关闭', exact: true }).click();
       await expect(timelineButtons).toHaveCount(index + 1);
       evidence.push({ operator: operator.name, base: operator.base, applied: operator.withTwo, id: buttonId! });
