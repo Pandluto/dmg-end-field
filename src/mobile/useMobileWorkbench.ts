@@ -170,11 +170,10 @@ export function useMobileWorkbench(catalog: MobileCatalog) {
   }, []);
 
   const setSlotAction = useCallback((slotId: string, action: MobileTimelineAction) => {
-    setDraft((current) => ({
-      ...current,
-      slots: current.slots.map((slot) => slot.id === slotId ? { ...slot, action } : slot),
-      updatedAt: Date.now(),
-    }));
+    setDraft((current) => {
+      const slots=current.slots.map((slot) => slot.id === slotId ? { ...slot, action } : slot);
+      return {...current,slots,updatedAt:Date.now()};
+    });
   }, []);
 
   const deleteSlotAction = useCallback((slotId: string) => {

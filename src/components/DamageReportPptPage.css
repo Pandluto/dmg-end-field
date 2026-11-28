@@ -68,6 +68,25 @@
   box-sizing: border-box;
 }
 
+.report-ppt-damage-breakdown {
+  scroll-snap-align: start;
+  scroll-margin-top: 28px;
+  width: min(1100px, 100%);
+  margin: 0 auto 1rem;
+  padding: .65rem .9rem;
+  box-sizing: border-box;
+  border: 1px solid rgba(0, 0, 0, .16);
+  background: #fff;
+}
+
+.report-ppt-damage-breakdown summary {
+  padding: .3rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.report-ppt-damage-breakdown p { margin: .35rem 0 .35rem 1.15rem; }
+
 .report-ppt-mobile-scroll {
   flex: 1 1 auto;
   min-height: 0;

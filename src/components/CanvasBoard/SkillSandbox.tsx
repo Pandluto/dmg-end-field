@@ -14,6 +14,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Character, SandboxSkill, SkillType, SKILL_LABELS } from '../../types';
 import { getElementBackgroundColor, normalizeAssetUrl } from '../../utils/assetResolver';
+import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
 import { WorkNodeTreeIcon } from './WorkNodeTreeIcon';
 import './SkillSandbox.css';
 
@@ -63,7 +64,7 @@ const SKILL_DISPLAY_LABELS: Record<SkillType, string> = {
 
 function getCharacterSandboxSkills(character: Character): SandboxSkill[] {
   if (Array.isArray(character.sandboxSkills) && character.sandboxSkills.length > 0) {
-    return character.sandboxSkills;
+    return character.sandboxSkills.filter((skill) => !isLegacyOperatorConditionalSkill(character.id, skill.id));
   }
 
   return (['A', 'B', 'E', 'Q'] as const).map((skillType) => ({

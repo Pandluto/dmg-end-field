@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAppContext } from '../../context/AppContext';
+import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
 import { loadLocalOperatorCharacters } from '../../core/services/localOperatorAdapter';
 import { SkillSandbox } from './SkillSandbox';
 import {
@@ -93,6 +94,7 @@ import { flushUserWorkspaceState, restoreUserWorkspaceSnapshot } from '../../uti
 import './CanvasBoard.css';
 import { resolveRuntimeTemplateSkill } from '../../core/services/skillDamageTemplateResolver';
 import { buildDamageReportSnapshot } from '../../core/services/damageReportService';
+import { legacyRotationNotices, OPEN_MIGRATION_BUFFS } from '../../core/services/legacyRotationNotice';
 import type { PersistedSkillButton } from '../../types/storage';
 import type { HitResistanceInput } from '../../types/storage';
 import DeferredNumberInput from '../DeferredNumberInput';
@@ -315,10 +317,11 @@ function buildMainWorkbenchSnapshotSignature(
 
 function clonePersistedSkillButtonConfig(button: PersistedSkillButton): Pick<
   PersistedSkillButton,
-  'selectedBuff' | 'buffStackCounts' | 'anomalyConfig' | 'resistanceConfig' | 'panelConfig' | 'runtimeSnapshot'
+  'selectedBuff' | 'buffStackCounts' | 'anomalyConfig' | 'resistanceConfig' | 'panelConfig' | 'runtimeSnapshot' | 'combatFacts'
 > {
   return {
     selectedBuff: [...(button.selectedBuff ?? [])],
+    ...(button.combatFacts ? { combatFacts: structuredClone(button.combatFacts) } : {}),
     buffStackCounts: { ...(button.buffStackCounts ?? {}) },
     anomalyConfig: button.anomalyConfig
       ? {
@@ -386,7 +389,7 @@ function buildVisibleTimelineMirrors(
   const skillButtonTable = Object.fromEntries(visibleButtons.map((button) => {
     const lineIndex = button.lineIndex;
     const character = characters[lineIndex];
-    if (!character || character.id !== button.characterId || character.name !== button.characterName) {
+    if (!character || character.id !== button.characterId) {
       throw new Error(`VISIBLE_TIMELINE_IDENTITY_MISMATCH: ${button.id} 无法解析到当前干员行。`);
     }
     const trustedSkill = resolveRuntimeTemplateSkill(button);
@@ -399,7 +402,7 @@ function buildVisibleTimelineMirrors(
     const persisted: PersistedSkillButton = {
       id: button.id,
       characterId: button.characterId,
-      characterName: button.characterName,
+      characterName: character.name,
       skillType: button.skillType,
       staffIndex: lineIndex,
       lineIndex,
@@ -540,6 +543,7 @@ export function CanvasBoard({
   const [workNodeRefreshKey, setWorkNodeRefreshKey] = useState(0);
   const [workNodeCameraResetKey, setWorkNodeCameraResetKey] = useState(0);
   const [workNodeSaveNotice, setWorkNodeSaveNotice] = useState('');
+  const [, refreshRotationNotices] = useState(0);
   const [pendingWorkNodeCheckoutId, setPendingWorkNodeCheckoutId] = useState('');
   const [isWorkNodeOmissionMode, setIsWorkNodeOmissionMode] = useState(false);
   const [workNodeOmissionState, setWorkNodeOmissionState] = useState<WorkNodeOmissionSelectionState>(EMPTY_WORK_NODE_OMISSION_STATE);
@@ -1533,9 +1537,13 @@ export function CanvasBoard({
     character: Character,
     command: Extract<MainWorkbenchCommand, { op: 'addSkillButton' }>
   ): SandboxSkill => {
-    const skills = Array.isArray(character.sandboxSkills) && character.sandboxSkills.length > 0
+    if (isLegacyOperatorConditionalSkill(character.id, command.runtimeSkillId)) {
+      throw new Error('此旧加算动作只用于读取旧排轴，请选择实际施放的技能后设置层数。');
+    }
+    const allSkills = Array.isArray(character.sandboxSkills) && character.sandboxSkills.length > 0
       ? character.sandboxSkills
       : buildSandboxSkillsFromRuntimeTemplate(character.id);
+    const skills = allSkills.filter((skill) => !isLegacyOperatorConditionalSkill(character.id, skill.id));
     const matched = skills.find((skill) => command.runtimeSkillId && skill.id === command.runtimeSkillId)
       ?? skills.find((skill) => command.skillDisplayName && skill.displayName === command.skillDisplayName)
       ?? skills.find((skill) => command.skillType && skill.buttonType === command.skillType)
@@ -3246,6 +3254,7 @@ export function CanvasBoard({
   const getSkillChangeOptions = (button: SkillButton): SkillButtonSkillOption[] => {
     const character = findCharacterForButton(button);
     return getCharacterSkillList(button)
+      .filter((skill) => !isLegacyOperatorConditionalSkill(character?.id ?? button.characterId, skill.id))
       .map((skill) => ({
         nextSkillType: skill.buttonType,
         nextRuntimeSkillId: skill.id,
@@ -3454,10 +3463,9 @@ export function CanvasBoard({
       isSelected: false,
     };
 
-    dispatch({ type: 'ADD_SKILL_BUTTON', button: newButtonRuntime });
-
     const persistenceStaffIndex = targetLineIndex;
     const persistenceNodeIndex = targetStaffIndex * GRID_NODE_COUNT + targetNodeIndex;
+    dispatch({ type: 'ADD_SKILL_BUTTON', button: newButtonRuntime });
     addTimelineButton({
       characterId: sourceButtonRuntime.characterId,
       characterName: sourceButtonRuntime.characterName,
@@ -3482,6 +3490,7 @@ export function CanvasBoard({
         selectedBuff: [...sourceButtonConfig.selectedBuff],
         buffStackCounts: { ...(sourceButtonConfig.buffStackCounts ?? {}) },
         anomalyConfig: sourceButtonConfig.anomalyConfig,
+        combatFacts: sourceButtonConfig.combatFacts,
         resistanceConfig: sourceButtonConfig.resistanceConfig,
         panelConfig: sourceButtonConfig.panelConfig
           ? {
@@ -4217,6 +4226,31 @@ export function CanvasBoard({
   return (
     <div className={canvasBoardClassName}>
       {workNodeSaveNotice && <div className="canvas-work-node-save-notice" role="status">{workNodeSaveNotice}</div>}
+      {legacyRotationNotices(skillButtons, (id) => {
+        const button = getSkillButtonById(id);
+        return {
+          current: button?.combatFacts?.currentUltimateRotation,
+          dismissed: button?.panelConfig?.legacyUltimateNoticeDismissed,
+        };
+      }, getBuffsByButtonId).map(notice => (
+        <div key={notice.source} className="rotation-migration-note" role="status">
+          <span>{notice.message}</span>
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(OPEN_MIGRATION_BUFFS, { detail: notice }))}>去挂 Buff</button>
+          <button type="button" aria-label="关闭此排轴的终结技提示" onClick={() => {
+            const button = getSkillButtonById(notice.source);
+            if (!button) return;
+            upsertSkillButton({ ...button, panelConfig: {
+              selectedBuff: button.selectedBuff, ...button.panelConfig, legacyUltimateNoticeDismissed: true,
+            } });
+            const payload = getCurrentTimelineSnapshotPayload();
+            if (payload) setSessionWorkingPayload(payload, 'runtime');
+            void flushUserWorkspaceState().catch((error) => {
+              setWorkNodeSaveNotice(`保存排轴提示设置失败：${formatTimelineOperationError(error)}`);
+            });
+            refreshRotationNotices(n => n + 1);
+          }}>关闭</button>
+        </div>
+      ))}
       <div className="canvas-layout">
         <div className="canvas-background-layer">
           <div className="skew-panel" />

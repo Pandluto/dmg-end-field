@@ -28,7 +28,7 @@ import type {
   MobileTimelineAction,
 } from './model';
 import { MOBILE_EQUIPMENT_SLOT_KEYS } from './model';
-import { buildMobileRuntimeState, resolveMobileSkillTemplate } from './mobileRuntime';
+import { buildMobileRuntimeState, findMobileSandboxSkill, resolveMobileSkillTemplate } from './mobileRuntime';
 
 const SKILL_TYPES = new Set<SkillType>(['A', 'B', 'E', 'Q', 'Dot']);
 
@@ -156,17 +156,17 @@ function actionFromTimelineButton(
   if (!SKILL_TYPES.has(skillType)) {
     throw new Error(`${character.name} 的技能 ${persisted.skillDisplayName || persisted.id} 类型不受手机版支持。`);
   }
-  const sandboxSkill = character.sandboxSkills?.find((skill) => (
-    skill.id === persisted.runtimeSkillId || skill.buttonType === skillType
-  ));
+  const runtimeSkillId = persisted.runtimeSkillId || button.runtimeSkillId;
+  const displayName = persisted.skillDisplayName || button.skillDisplayName;
+  const sandboxSkill = findMobileSandboxSkill(character, skillType, runtimeSkillId, displayName);
   const selectedBuffIds = persisted.selectedBuff ?? [];
   const selectedSnapshotIds = persisted.anomalyConfig?.selectedStateSnapshotIds ?? [];
   return {
     id: persisted.id,
     operatorId: character.id,
     skillType,
-    runtimeSkillId: persisted.runtimeSkillId || sandboxSkill?.id || `${character.id}-${skillType}`,
-    skillName: persisted.skillDisplayName || sandboxSkill?.displayName || button.skillDisplayName || skillType,
+    runtimeSkillId: runtimeSkillId || sandboxSkill?.id || `${character.id}-${skillType}`,
+    skillName: displayName || sandboxSkill?.displayName || skillType,
     skillIconUrl: persisted.skillIconUrl || sandboxSkill?.iconUrl || button.skillIconUrl,
     customHits: persisted.customHits ?? button.customHits ?? sandboxSkill?.customHits,
     buffs: selectedBuffIds.flatMap((buffId) => {
@@ -186,6 +186,7 @@ function actionFromTimelineButton(
     },
     disabledHitKeys: [...(persisted.panelConfig?.manualDisabledHitKeys ?? [])],
     targetResistance: { ...(persisted.resistanceConfig?.targetResistance ?? {}) },
+    combatFacts: persisted.combatFacts,
     anomalyStatuses: [...(persisted.anomalyConfig?.selectedStatuses ?? [])],
     anomalyDamages: [...(persisted.anomalyConfig?.selectedDamages ?? [])],
     anomalyStateSnapshots: selectedSnapshotIds.flatMap((snapshotId) => {
@@ -237,9 +238,10 @@ export function timelinePayloadToMobileDraft(
       const character = operatorByKey.get(persisted.characterId || '')
         ?? operatorByKey.get(persisted.characterName);
       if (!character) throw new Error(`桌面节点中的技能无法匹配干员：${persisted.characterName}`);
+      const action = actionFromTimelineButton(button, persisted, character, buffById, anomalyById);
       return {
         id: `desktop-share-slot-${index + 1}-${button.id}`,
-        action: actionFromTimelineButton(button, persisted, character, buffById, anomalyById),
+        action,
       };
     }),
     reportNotes: {},
@@ -274,6 +276,11 @@ export function mobileDraftToTimelinePayload(
   const runtime = buildMobileRuntimeState(draft, catalog);
   const operatorIndex = new Map(operators.map((operator, index) => [operator.id, index]));
   const usedButtonIds = new Set<string>();
+  const buttonIdBySlot = draft.slots.map(({ action }, index) => action ? uniqueButtonId(action.id, index, usedButtonIds) : '');
+  const firstButtonIdByAction = new Map<string, string>();
+  draft.slots.forEach(({ action }, index) => {
+    if (action && !firstButtonIdByAction.has(action.id)) firstButtonIdByAction.set(action.id, buttonIdBySlot[index]);
+  });
   const skillButtonTable: SkillButtonTable = {};
   const buttonsByOperator = new Map<string, SkillButtonData[]>();
   const buffById = new Map<string, SkillButtonBuff>();
@@ -288,7 +295,7 @@ export function mobileDraftToTimelinePayload(
     if (lineIndex === undefined || !character) {
       throw new Error(`手机快照中的技能无法匹配干员：${action.operatorId}`);
     }
-    const id = uniqueButtonId(action.id, slotIndex, usedButtonIds);
+    const id = buttonIdBySlot[slotIndex];
     const selectedBuff = action.buffs.map((buff) => buff.id);
     action.buffs.forEach((buff) => {
       buffById.set(buff.id, buff);
@@ -322,6 +329,13 @@ export function mobileDraftToTimelinePayload(
         selectedStateSnapshotIds: action.anomalyStateSnapshots?.map((snapshot) => snapshot.id) ?? [],
       },
       resistanceConfig: { targetResistance: { ...action.targetResistance } },
+      combatFacts: action.combatFacts?.inkSelection ? {
+        ...action.combatFacts,
+        inkSelection: action.combatFacts.inkSelection.map(({actionId, hitKey}) => ({
+          actionId: firstButtonIdByAction.get(actionId) ?? actionId,
+          hitKey,
+        })),
+      } : action.combatFacts,
       panelConfig: {
         selectedBuff: [...selectedBuff],
         globallyDisabledBuffIds: [...action.globallyDisabledBuffIds],

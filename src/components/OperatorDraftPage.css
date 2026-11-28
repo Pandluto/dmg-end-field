@@ -352,6 +352,7 @@
 .operator-draft-basic-grid input,
 .operator-draft-basic-grid select,
 .operator-draft-skill-form input,
+.operator-draft-skill-form textarea,
 .operator-draft-skill-form select,
 .operator-draft-hit-detail-card input,
 .operator-draft-hit-detail-card select,
@@ -768,6 +769,16 @@
 .operator-draft-buff-item.is-active {
   background: #edf4ff;
 }
+
+.operator-draft-mechanic-note {
+  padding: 6px 8px;
+  border-bottom: 1px solid #edf1f6;
+  font-size: 12px;
+}
+
+.operator-draft-mechanic-note summary { cursor: pointer; }
+.operator-draft-mechanic-note label { display: grid; gap: 4px; margin-top: 6px; }
+.operator-draft-mechanic-note textarea { min-height: 5em; resize: vertical; }
 
 .operator-draft-buff-item strong {
   font-size: 12px;

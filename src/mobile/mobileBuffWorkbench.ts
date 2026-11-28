@@ -1,4 +1,6 @@
 import type { ConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
+import { calculateStateEffectEnhancement } from '../core/calculators/anomalyStateEffect';
+import { MINGHE_ID } from '../core/calculators/mingheManualBuffs';
 import type { Character } from '../types';
 import type { AnomalyStateSnapshot, PersistedAnomalyCard, SkillButtonBuff } from '../types/storage';
 import { createMobileId } from './mobileDraft';
@@ -200,6 +202,8 @@ export function buildMobileAnomalyCard(input: {
 
 export function buildMobileAnomalyStateSnapshot(input: {
   option: MobileAnomalyStateOption;
+  special?: boolean;
+  sourceSkillBoost?: number;
   level: number;
   durationSeconds?: number;
   sourceCharacter: Pick<Character, 'id' | 'name'>;
@@ -207,15 +211,16 @@ export function buildMobileAnomalyStateSnapshot(input: {
   sourceButtonId: string;
 }): AnomalyStateSnapshot {
   const level = Math.min(Math.max(Math.round(input.level), 1), 4);
-  const sourceSkillStrength = input.sourceSnapshot?.panel.display.sourceSkill ?? 0;
-  const effectEnhancement = sourceSkillStrength > 0
-    ? (2 * sourceSkillStrength) / (sourceSkillStrength + 300)
-    : 0;
+  const sourceSkillStrength = (input.sourceSnapshot?.panel.display.sourceSkill ?? 0) + (input.sourceSkillBoost ?? 0);
+  const special = input.option.key === 'conductive' && (input.special ?? input.sourceCharacter.id === MINGHE_ID);
+  const label = special ? '特殊导电' : input.option.label;
+  const effectEnhancement = calculateStateEffectEnhancement(sourceSkillStrength);
   const durationSeconds = input.option.supportsDuration ? Math.max(0, input.durationSeconds ?? 0) : undefined;
   const baseSnapshot = {
     id: Date.now() * 100 + Math.floor(Math.random() * 100),
     key: input.option.key,
-    label: input.option.label,
+    label,
+    ...(special && {special: true}),
     level,
     sourceButtonId: input.sourceButtonId,
     sourceCharacterId: input.sourceCharacter.id,
@@ -227,12 +232,12 @@ export function buildMobileAnomalyStateSnapshot(input: {
   if (input.option.key === 'conductive' || input.option.key === 'armor-break') {
     const baseRate = [0.12, 0.16, 0.2, 0.24][level - 1] ?? 0.12;
     const effectValue = baseRate * (1 + effectEnhancement);
-    const effectLabel = input.option.key === 'conductive' ? '法术易伤' : '物伤易伤';
+    const effectLabel = special ? '物理与法术易伤' : input.option.key === 'conductive' ? '法术易伤' : '物伤易伤';
     return {
       ...baseSnapshot,
       effectValue,
       ...(typeof durationSeconds === 'number' ? { durationSeconds } : {}),
-      primaryText: `${input.option.label} Lv${level} · ${input.sourceCharacter.name}`,
+      primaryText: `${label} Lv${level} · ${input.sourceCharacter.name}`,
       secondaryText: `${(effectValue * 100).toFixed(1)}% ${effectLabel}`,
       tertiaryText: typeof durationSeconds === 'number' ? `持续 ${durationSeconds}s` : `技艺快照 ${sourceSkillStrength.toFixed(0)}`,
     };
@@ -305,7 +310,7 @@ export function filterMobileBuffCandidates(input: {
       return buff.ownerBuffGroup === input.operatorBuffGroup;
     })
     .filter((buff) => {
-      if (input.mode !== 'operator') return true;
+      if (input.mode !== 'operator' && !buff.extraHitConfig?.mingheThunder) return true;
       const required = getRequiredPotentialCount(buff.displayName || buff.name);
       if (required === null) return true;
       return (input.potentialCounts[buff.ownerCharacterId ?? ''] ?? 0) > required;

@@ -1,6 +1,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveFollowUpBuffs } from '../../core/services/followUpAttacks';
+import { OPEN_MIGRATION_BUFFS } from '../../core/services/legacyRotationNotice';
 import {
   SkillButton as SkillButtonType,
   SkillButtonSkillChangePayload,
@@ -39,7 +41,9 @@ import type {
   ResolvedSkillDamageTemplate,
   SkillDamagePanelBase,
 } from '../../core/calculators/skillDamage.types';
-import { resolveSkillDamageTemplate } from '../../core/services/skillDamageTemplateResolver';
+import { resolveDesktopOperatorActionBuffs, resolveSkillDamageTemplate } from '../../core/services/skillDamageTemplateResolver';
+import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
+import { MingheSprintHitsField } from '../MingheSprintHitsField';
 import {
   doesBuffApplyToResolvedHit,
   isSingleHitMultiplierBonusBuff,
@@ -75,7 +79,11 @@ import {
 import { useSkillButtonAnomaly } from './useSkillButtonAnomaly';
 import { buildAnomalyDamageSegments } from './skillButtonAnomalyDamage';
 import { TimelineSkillDetailWorkbench } from './TimelineSkillDetailWorkbench';
-import { OperatorMechanicsPanel } from './OperatorMechanicsPanel';
+import { InkSettlementDetail } from '../InkWindowView';
+import { isInkSettlement, normalizeCombatFacts, type TimelineCombatFacts } from '../../core/calculators/timelineMechanics';
+import { readTimelineMechanicDetail } from '../../core/services/damageReportService';
+import { readMingheConfiguredPanel } from '../../core/services/mingheConfiguredPanel';
+import { MingheBuffSummary } from '../MingheBuffSummary';
 import './SkillButton.css';
 
 const EMPTY_TARGET_RESISTANCE: Required<HitResistanceInput> = {
@@ -135,7 +143,7 @@ function formatAnomalyStateSnapshotValue(snapshot: AnomalyStateSnapshot): string
 function formatAnomalyStateSnapshotField(snapshot: AnomalyStateSnapshot): string {
   switch (snapshot.key) {
     case 'conductive':
-      return '法术易伤';
+      return snapshot.special ? '物理与法术易伤' : '法术易伤';
     case 'armor-break':
       return '物伤易伤';
     case 'corrosion':
@@ -189,6 +197,10 @@ interface SkillButtonProps {
   isInspectMode?: boolean;
   isDragDisabled?: boolean;
   resistanceRevision?: number;
+  inkRevision?: number;
+  inkPreviewActive?: boolean;
+  inkPreviewSelected?: boolean;
+  onInkPreviewChange?: (selected: ReadonlySet<string> | null) => void;
 }
 
 const BROWSE_MODE_SKILL_LABELS: Record<string, string> = {
@@ -216,6 +228,10 @@ export function SkillButtonComponent({
   isInspectMode = false,
   isDragDisabled = false,
   resistanceRevision = 0,
+  inkRevision = 0,
+  inkPreviewActive = false,
+  inkPreviewSelected = false,
+  onInkPreviewChange,
 }: SkillButtonProps) {
   /**
    * position.y 语义约定（v1.1.0+）：
@@ -270,6 +286,19 @@ export function SkillButtonComponent({
   const shouldRenderContextMenu = !isBrowseMode && contextMenuState?.buttonId === button.id && typeof document !== 'undefined';
 
   const isModalOpen = isDetailRouteActive;
+  const isInkAction = isInkSettlement(button.characterId, button.runtimeSkillId);
+  const [combatFacts, setCombatFacts] = useState<TimelineCombatFacts>();
+  const mingheSprintHits = combatFacts?.mingheSprintHits;
+  const legacyConditionalActionPresent = timelineData?.staffLines.some((staff) => staff.buttons.some((entry) => (
+    entry.characterId === button.characterId && isLegacyOperatorConditionalSkill(button.characterId, entry.runtimeSkillId)
+  ))) ?? false;
+  const saveCombatFacts = (value: TimelineCombatFacts) => {
+    const persisted = getSkillButtonById(button.id);
+    if (!persisted) return;
+    const facts = normalizeCombatFacts(value);
+    upsertSkillButton({ ...persisted, combatFacts: facts });
+    setCombatFacts(facts);
+  };
   // 当前技能按钮的 Buff 列表
   const [buffList, setBuffList] = useState<SkillButtonBuff[]>([]);
   // 当前角色的技能等级模式 (L9/M3)
@@ -372,7 +401,7 @@ export function SkillButtonComponent({
       if (buffSearchMode === 'operator' && operatorBuffGroupFilter && entry.ownerBuffGroup !== operatorBuffGroupFilter) {
         return false;
       }
-      if (buffSearchMode !== 'operator' || entry.ownerBuffGroup !== 'potential') {
+      if (entry.ownerBuffGroup !== 'potential' || (buffSearchMode !== 'operator' && !entry.extraHitConfig?.mingheThunder)) {
         return true;
       }
 
@@ -427,6 +456,7 @@ export function SkillButtonComponent({
 
   const loadPersistedManualBuffTweaks = useCallback(() => {
     const persistedButton = getSkillButtonById(button.id);
+    setCombatFacts(persistedButton?.combatFacts);
     const persistedMap = persistedButton?.panelConfig?.manualDisabledBuffIdsBySegmentKey ?? {};
     const normalizedMap = Object.fromEntries(
       Object.entries(persistedMap).map(([segmentKey, buffIds]) => [
@@ -477,6 +507,21 @@ export function SkillButtonComponent({
     setIsLocalBuffSearchOpen(true);
     setBuffSearchMode('buff-group');
   }, []);
+
+  useEffect(() => {
+    const showOperatorBuffs = (event: Event) => {
+      const request = (event as CustomEvent<{ target: string; actor: string }>).detail;
+      if (request?.target !== button.id) return;
+      navigateToAppPath(getTimelineSkillDetailPath(button.id));
+      setIsLocalBuffSearchOpen(true);
+      setBuffSearchMode('operator');
+      setOperatorCharacterFilter(request.actor);
+      setOperatorBuffGroupFilter('skill');
+      setLocalBuffSearchKeyword('');
+    };
+    window.addEventListener(OPEN_MIGRATION_BUFFS, showOperatorBuffs);
+    return () => window.removeEventListener(OPEN_MIGRATION_BUFFS, showOperatorBuffs);
+  }, [button.id]);
 
   const handleCloseModal = useCallback(() => {
     navigateToAppPath(APP_ROUTE_PATHS.home);
@@ -686,14 +731,15 @@ export function SkillButtonComponent({
   }, [button.characterId]);
 
   const loadResolvedTemplate = useCallback(() => {
-    const template = resolveSkillDamageTemplate(button);
+    const sprintHits = getSkillButtonById(button.id)?.combatFacts?.mingheSprintHits;
+    const template = resolveSkillDamageTemplate(button, sprintHits, legacyConditionalActionPresent);
     if (!template) {
       setResolvedTemplate(null);
       return;
     }
 
     setResolvedTemplate(template);
-  }, [button]);
+  }, [button, legacyConditionalActionPresent]);
 
   /**
    * 从 sessionStorage 加载面板数据 
@@ -894,9 +940,12 @@ export function SkillButtonComponent({
     loadPanelData();
   }, [button.id, clearManualBuffStackCountForBuff, loadBuffList, loadPanelData]);
 
+  const calculatedBuffList = useMemo(() => resolveDesktopOperatorActionBuffs(buffList, button.characterId,
+    resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId ?? '', legacyConditionalActionPresent),
+  [buffList, button.characterId, button.runtimeSkillId, resolvedTemplate, legacyConditionalActionPresent]);
   const modifierBuffList = useMemo(
-    () => buffList.filter((buff) => isModifierBuff(buff) && !globallyDisabledBuffIds.includes(buff.id)),
-    [buffList, globallyDisabledBuffIds]
+    () => calculatedBuffList.filter((buff) => isModifierBuff(buff) && !globallyDisabledBuffIds.includes(buff.id)),
+    [calculatedBuffList, globallyDisabledBuffIds]
   );
   const buttonStackCounts = useMemo(
     () => getSkillButtonById(button.id)?.buffStackCounts ?? {},
@@ -913,10 +962,10 @@ export function SkillButtonComponent({
       ])
     );
   }, [manualBuffStackCountsBySegmentKey, resolvedTemplate]);
-  const extraHitBuffList = useMemo(
-    () => buffList.filter(isExtraHitBuff).filter((buff) => !globallyDisabledBuffIds.includes(buff.id)),
-    [buffList, globallyDisabledBuffIds]
-  );
+  const extraHitBuffList = useMemo(() => {
+    const selected = calculatedBuffList.filter(isExtraHitBuff).filter(buff => !globallyDisabledBuffIds.includes(buff.id));
+    return resolveFollowUpBuffs(selected, button.skillType, skillLevelModeMap.Q ?? 'M3');
+  }, [calculatedBuffList, globallyDisabledBuffIds, button.skillType, skillLevelModeMap.Q]);
   const usedLocalBuffList = useMemo(
     () => buffList.filter((buff) => buff.source !== 'anomaly_state'),
     [buffList]
@@ -962,6 +1011,8 @@ export function SkillButtonComponent({
     activeAnomalyStateDurationSeconds,
     activeAnomalyStateLevel,
     activeAnomalyStateOption,
+    specialConductive,
+    setSpecialConductive,
     activeAnomalyStatePreview,
     activeAnomalyStateSourceCharacter,
     anomalyStateSnapshotUsageCounts,
@@ -1003,6 +1054,7 @@ export function SkillButtonComponent({
       name: character.name,
     })),
     modifierBuffList,
+    buffStackCounts: buttonStackCounts,
   });
   const panelBase = useMemo<SkillDamagePanelBase | null>(() => {
     const computedPanel = getCharacterComputedCache(button.characterId)?.panel;
@@ -1061,7 +1113,7 @@ export function SkillButtonComponent({
   ]);
 
   const fullDamageResult = useMemo(() => {
-    if (!resolvedTemplate || resolvedTemplate.hits.length === 0 || !panelData) {
+    if (!resolvedTemplate || !panelData) {
       return null;
     }
 
@@ -1086,7 +1138,7 @@ export function SkillButtonComponent({
   }, [resolvedTemplate, panelData, button.id, button.characterId, targetResistance, fullCombinedModifierBuffList, panelBase, resolvedSingleHitBuffTargets, infoSnap, buttonStackCounts, buffStackCountsByHitKey]);
 
   const damageResult = useMemo(() => {
-    if (!resolvedTemplate || resolvedTemplate.hits.length === 0 || !panelData) {
+    if (!resolvedTemplate || !panelData) {
       return null;
     }
 
@@ -1285,10 +1337,11 @@ export function SkillButtonComponent({
   }, [persistManualDisabledHitKeys]);
 
   const anomalyDamageSegments = useMemo<AnomalyDamageSegmentView[]>(() => {
-    if (!panelData || !damageViewModel) {
+    if (isInkAction || !panelData || !damageViewModel) {
       return [];
     }
     return buildAnomalyDamageSegments({
+      minghePanel: extraHitBuffList.some((card)=>card.extraHitConfig.mingheThunder) ? readMingheConfiguredPanel() : undefined,
       panelBase,
       panelData,
       hitCards: damageViewModel.hitCards,
@@ -1306,7 +1359,7 @@ export function SkillButtonComponent({
       disabledHitKeys: manuallyDisabledHitKeys,
       getEffectiveCharacterSourceSkillBoost,
     });
-  }, [panelBase, panelData, damageViewModel, selectedAnomalyDamages, button.characterId, button.skillType, targetResistance, element, infoSnap, fullCombinedModifierBuffList, extraHitBuffList, buttonStackCounts, manualBuffStackCountsBySegmentKey, manuallyDisabledBuffIdsBySegmentKey, resolvedSingleHitBuffTargets, manuallyDisabledHitKeys, getEffectiveCharacterSourceSkillBoost]);
+  }, [isInkAction, panelBase, panelData, damageViewModel, selectedAnomalyDamages, button.characterId, button.skillType, targetResistance, element, infoSnap, fullCombinedModifierBuffList, extraHitBuffList, buttonStackCounts, manualBuffStackCountsBySegmentKey, manuallyDisabledBuffIdsBySegmentKey, resolvedSingleHitBuffTargets, manuallyDisabledHitKeys, getEffectiveCharacterSourceSkillBoost]);
 
   useEffect(() => {
     if (!resolvedTemplate) {
@@ -1357,7 +1410,7 @@ export function SkillButtonComponent({
       title: `${activeAnomalySegment.title} 计算过程`,
       panelLines,
       attackLines: buildAttackFormulaLines(
-        panelBase,
+        activeAnomalySegment.baseDamageFormulaText ? null : panelBase,
         {
           atk: Number(activeAnomalySegment.panelAtkText),
           critRate: Number.parseFloat(activeAnomalySegment.critRateText) / 100,
@@ -1401,6 +1454,16 @@ export function SkillButtonComponent({
       { expected: 0, crit: 0, nonCrit: 0 }
     );
   }, [anomalyDamageSegments]);
+  const mechanicDetail = useMemo(() => {
+    if ((!isModalOpen && !isInspectMode) || !isInkAction) return null;
+    return readTimelineMechanicDetail(button.id,timelineData);
+  }, [button.id, isModalOpen, isInspectMode, isInkAction, combatFacts, damageResult, anomalyDamageSegments, timelineData, inkRevision]);
+  const mechanicDamage = mechanicDetail?.settlement?.explosion ?? { expected: 0, nonCrit: 0, crit: 0 };
+  useEffect(() => {
+    if (!isModalOpen || !mechanicDetail?.settlement || !onInkPreviewChange) return;
+    onInkPreviewChange(new Set(mechanicDetail.settlement.hits.map(({ actionId }) => actionId)));
+    return () => onInkPreviewChange(null);
+  }, [isModalOpen, mechanicDetail?.settlement, onInkPreviewChange]);
   const loadRuntimeDamageData = useCallback(() => {
     loadBuffList();
     setSkillLevelModeMap(loadSkillLevelModeMap());
@@ -1426,6 +1489,9 @@ export function SkillButtonComponent({
     loadPersistedManualBuffTweaks();
   }, [isInspectMode, isModalOpen, loadPersistedManualBuffTweaks, loadRuntimeDamageData, resistanceRevision]);
   const inspectDamageSummary = useMemo(() => {
+    if (isInkAction) {
+      return { expected: mechanicDamage.expected.toFixed(0), nonCrit: mechanicDamage.nonCrit.toFixed(0) };
+    }
     if (!damageViewModel) {
       return { expected: '-', nonCrit: '-' };
     }
@@ -1433,7 +1499,7 @@ export function SkillButtonComponent({
       expected: (Number(damageViewModel.summary.totalExpectedText) + anomalyDamageSummary.expected).toFixed(0),
       nonCrit: (Number(damageViewModel.summary.totalNonCritText) + anomalyDamageSummary.nonCrit).toFixed(0),
     };
-  }, [anomalyDamageSummary.expected, anomalyDamageSummary.nonCrit, damageViewModel]);
+  }, [isInkAction, mechanicDamage.expected, mechanicDamage.nonCrit, anomalyDamageSummary.expected, anomalyDamageSummary.nonCrit, damageViewModel]);
   const totalNonCritSummaryFormula = useMemo(() => {
     if (!damageViewModel) {
       return '无';
@@ -1602,6 +1668,8 @@ export function SkillButtonComponent({
         data-liquid-glass-skill="true"
         data-skill-button-id={button.id}
         data-skill-type={skillType}
+        data-ink-settlement-node={isInkAction || undefined}
+        data-ink-highlight={inkPreviewActive && !isInkAction ? (inkPreviewSelected ? 'selected' : 'dim') : undefined}
         aria-disabled={isDragDisabled}
         style={{
           left: position.x - radius - visualOffsetX,
@@ -1654,7 +1722,7 @@ export function SkillButtonComponent({
             </svg>
           ) : null}
           <div className="skill-button-base">
-            <span className="skill-button-name">{isBrowseMode ? browseModeDisplayName : `${skillType} ${displayName}`}</span>
+            <span className="skill-button-name">{isInkAction ? '笔意结算' : isBrowseMode ? browseModeDisplayName : `${skillType} ${displayName}`}</span>
             {isLocked ? <span className="skill-button-lock">锁</span> : null}
             {isInspectMode ? (
               <span className="skill-button-inspect-damage">
@@ -1759,7 +1827,27 @@ export function SkillButtonComponent({
       {isModalOpen && (
         <TimelineSkillDetailWorkbench
           mechanicsPanel={(
-            <OperatorMechanicsPanel key={button.id} id={button.characterId} skillType={skillType} level={currentSkillLevelMode} />
+            <>
+            <MingheBuffSummary cards={extraHitBuffList} counts={buttonStackCounts}
+              segmentFor={(id) => anomalyDamageSegments.find((segment) => segment.key === 'buff-extra-hit-' + id)} />
+            <MingheSprintHitsField
+              operatorId={button.characterId} runtimeSkillId={resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId}
+              hits={mingheSprintHits} onChange={(hits) => {
+                saveCombatFacts({ ...combatFacts, mingheSprintHits: hits });
+                loadResolvedTemplate();
+              }}
+            />
+            {mechanicDetail?.settlement && (
+              <InkSettlementDetail
+                key={button.id}
+                settlement={mechanicDetail.settlement}
+                actors={state.selectedCharacters}
+                onSelectionChange={(inkSelection) => saveCombatFacts({ ...combatFacts, inkSelection })}
+                onExcludedActorsChange={(inkExcludedActors) => saveCombatFacts({ ...combatFacts, inkExcludedActors })}
+                onOverride={(inkOverride) => saveCombatFacts({ ...combatFacts, inkOverride })}
+              />
+            )}
+            </>
           )}
           searchLayer={isLocalBuffSearchOpen ? (
             <div className="skill-button-inline-buff-search-mask" onClick={closeLocalBuffSearch}>
@@ -1809,6 +1897,8 @@ export function SkillButtonComponent({
                     ) : buffSearchMode === 'anomaly-state' ? (
                       <SkillButtonAnomalyStatePanel
                         activeAnomalyStateOption={activeAnomalyStateOption}
+                        specialConductive={specialConductive}
+                        onSetSpecialConductive={setSpecialConductive}
                         activeAnomalyStateLevel={activeAnomalyStateLevel}
                         activeAnomalyStateDurationSeconds={activeAnomalyStateDurationSeconds}
                         activeAnomalyStatePreview={activeAnomalyStatePreview}
@@ -2054,6 +2144,7 @@ export function SkillButtonComponent({
           ) : null}
           characterName={characterName}
           skillLabel={`${skillType} / ${displayName} ${currentSkillLevelMode}`}
+          skillDescription={resolvedTemplate?.description}
           positionLabel={(() => {
             const staffLine = timelineData?.staffLines?.find((item) => item.staffIndex === (button as SkillButtonType).lineIndex);
             const buttonData = staffLine?.buttons?.find((item) => item.id === button.id);
@@ -2198,14 +2289,24 @@ export function SkillButtonComponent({
                 },
               };
             }),
+            ...(mechanicDetail?.hits.map((hit) => ({
+              key: hit.id,
+              title: hit.title,
+              meta: '寒冷 · 真实伤害',
+              expected: hit.expected.toFixed(0),
+              crit: (hit.crit ?? hit.nonCrit).toFixed(0),
+              nonCrit: hit.nonCrit.toFixed(0),
+              selected: true,
+              onSelect: () => document.querySelector('[data-ink-settlement-detail]')?.scrollIntoView({ block: 'nearest' }),
+            })) ?? []),
           ]}
           summary={damageViewModel ? {
             title: damageViewModel.header.fullText,
-            expected: (Number(damageViewModel.summary.totalExpectedText) + anomalyDamageSummary.expected).toFixed(0),
-            crit: (Number(damageViewModel.summary.totalCritText) + anomalyDamageSummary.crit).toFixed(0),
-            nonCrit: (Number(damageViewModel.summary.totalNonCritText) + anomalyDamageSummary.nonCrit).toFixed(0),
-            formula: totalNonCritSummaryFormula,
-            parts: totalNonCritSummaryParts,
+            expected: (Number(damageViewModel.summary.totalExpectedText) + anomalyDamageSummary.expected + mechanicDamage.expected).toFixed(0),
+            crit: (Number(damageViewModel.summary.totalCritText) + anomalyDamageSummary.crit + mechanicDamage.crit).toFixed(0),
+            nonCrit: (Number(damageViewModel.summary.totalNonCritText) + anomalyDamageSummary.nonCrit + mechanicDamage.nonCrit).toFixed(0),
+            formula: mechanicDetail?.hits.length ? '所选命中的非暴伤害合计 × 记录比例，或手动覆盖' : totalNonCritSummaryFormula,
+            parts: [...totalNonCritSummaryParts, ...(mechanicDetail?.hits.map((hit) => ({ label: hit.title, value: hit.nonCrit.toFixed(0) })) ?? [])],
           } : null}
           formula={isShowingAnomalyDetail ? activeAnomalyFormula : damageViewModel?.activeHitFormula ?? null}
           infoLines={infoSnapshotLines}

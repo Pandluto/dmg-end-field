@@ -196,7 +196,7 @@ export function sourceKeyFromSidecar(
 
 export function buffApplicationKeyOf(buttonId: string, buff: SkillButtonBuff): string {
   if (buff.id.startsWith('anomaly-state-snapshot-')) {
-    return buildSnapshotApplicationKey(buff.id.slice('anomaly-state-snapshot-'.length));
+    return buildSnapshotApplicationKey(buff.id.slice('anomaly-state-snapshot-'.length).replace(/-physical$/, ''));
   }
   if (buff.id.startsWith('anomaly-state-')) {
     return buildStateApplicationKey(buttonId, buff.id.slice('anomaly-state-'.length));

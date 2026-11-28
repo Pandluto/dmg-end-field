@@ -53,6 +53,7 @@ interface TimelineSkillDetailWorkbenchProps {
   mechanicsPanel?: ReactNode;
   characterName: string;
   skillLabel: string;
+  skillDescription?: string;
   positionLabel: string;
   isLocked: boolean;
   onToggleLock: () => void;
@@ -325,6 +326,7 @@ export function TimelineSkillDetailWorkbench({
   mechanicsPanel,
   characterName,
   skillLabel,
+  skillDescription,
   positionLabel,
   isLocked,
   onToggleLock,
@@ -559,6 +561,12 @@ export function TimelineSkillDetailWorkbench({
         </section>
 
         <section className="timeline-detail-right-column">
+          {skillDescription && (
+            <section className="timeline-detail-card">
+              <h3>施放说明</h3>
+              <p>{skillDescription}</p>
+            </section>
+          )}
           {mechanicsPanel}
           <section className="timeline-detail-card timeline-summary-card">
             <h3>{summary?.title || '伤害汇总'}</h3>

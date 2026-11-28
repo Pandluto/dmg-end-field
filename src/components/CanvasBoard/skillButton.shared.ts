@@ -46,6 +46,7 @@ export interface SelectedAnomalyCard {
 }
 
 export interface AnomalyDamageSegmentView {
+  baseDamageFormulaText?: string;
   key: string;
   sourceKind: 'anomaly' | 'buff-extra-hit';
   isDisabled?: boolean;

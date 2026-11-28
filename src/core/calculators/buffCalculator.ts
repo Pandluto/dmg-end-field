@@ -6,6 +6,7 @@
 
 import { HitResistanceInput, SkillButtonBuff } from '../../types/storage';
 import { normalizeBuffMultiplier } from '../domain/buffMultiplier';
+import { isSweetpieWeaponReturnBuff } from './operatorConditionalMultiplier';
 
 /**
  * Buff 汇总计算结果
@@ -257,7 +258,10 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
         case 'intelligenceBoost': result.intelligenceBoost += v; break;
         case 'willBoost': result.willBoost += v; break;
         case 'physicalDmgBonus': result.physicalDmgBonus += v; break;
-        case 'magicDmgBonus': result.magicDmgBonus += v; break;
+        case 'magicDmgBonus':
+          result.magicDmgBonus += v;
+          if (isSweetpieWeaponReturnBuff(buff)) result.natureDmgBonus += v;
+          break;
         case 'fireDmgBonus': result.fireDmgBonus += v; break;
         case 'electricDmgBonus': result.electricDmgBonus += v; break;
         case 'iceDmgBonus': result.iceDmgBonus += v; break;

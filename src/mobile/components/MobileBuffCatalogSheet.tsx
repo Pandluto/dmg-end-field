@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ConfigSnapshot } from '../../core/calculators/operatorPanelCalculator';
+import { MINGHE_ID, sourceArtsAtButton } from '../../core/calculators/mingheManualBuffs';
+import { calculateBuffTotals } from '../../core/calculators/buffCalculator';
 import type { Character } from '../../types';
 import type { SkillButtonBuff } from '../../types/storage';
 import type { MobileTimelineAction } from '../model';
@@ -299,8 +301,13 @@ export function MobileBuffCatalogSheet({
       ?? operators.find((operator) => operator.id === action.operatorId)
       ?? operators[0];
     if (!sourceCharacter) return;
+    const buffs = action.buffs.filter((buff) => !action.globallyDisabledBuffIds.includes(buff.id) && buff.effectKind !== 'extraHit');
+    const sourceSkillBoost = sourceCharacter.id === action.operatorId ? calculateBuffTotals(buffs, action.buffStackCounts).sourceSkillBoost
+      : sourceCharacter.id === MINGHE_ID ? sourceArtsAtButton(0, action.operatorId, buffs, action.buffStackCounts) : 0;
     const nextSnapshot = buildMobileAnomalyStateSnapshot({
       option: activeAnomalyState,
+      special: action.anomalyStateSnapshots?.find((snapshot) => snapshot.key === 'conductive' && snapshot.sourceCharacterId === sourceCharacter.id)?.special,
+      sourceSkillBoost,
       level: anomalyStateLevel,
       durationSeconds: anomalyStateDuration,
       sourceCharacter,

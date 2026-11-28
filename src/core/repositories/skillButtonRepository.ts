@@ -9,6 +9,7 @@ import { HitResistanceInput, PersistedSkillButton, SkillButtonAnomalyConfig, Ski
 import { safeSessionStorage } from '../../utils/storage';
 import { synchronizeTimelineButtonBuffMirrors } from '../domain/timelineButtonBuffMirror';
 import { loadTimelineData, saveTimelineData } from './timelineRepository';
+import { normalizeCombatFacts } from '../calculators/timelineMechanics';
 
 function normalizeResistanceInput(input: unknown): HitResistanceInput {
   const record = input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -30,7 +31,8 @@ function normalizeSkillButton(button: PersistedSkillButton): PersistedSkillButto
   const legacyButton = button as PersistedSkillButton & {
     panelSnapshot?: PersistedSkillButton['runtimeSnapshot'];
   };
-  const { panelSnapshot: _legacyPanelSnapshot, ...buttonWithoutLegacySnapshot } = legacyButton;
+  const { panelSnapshot: _legacyPanelSnapshot, combatFacts: storedFacts, ...buttonWithoutLegacySnapshot } = legacyButton;
+  const combatFacts = normalizeCombatFacts(storedFacts);
   const anomalyConfig = (button.anomalyConfig ?? {}) as {
     selectedStatuses?: SkillButtonAnomalyConfig['selectedStatuses'];
     selectedStates?: SkillButtonAnomalyConfig['selectedStatuses'];
@@ -74,6 +76,7 @@ function normalizeSkillButton(button: PersistedSkillButton): PersistedSkillButto
 
   return {
     ...buttonWithoutLegacySnapshot,
+    ...(combatFacts && { combatFacts }),
     characterId: button.characterId || button.characterName,
     selectedBuff,
     buffStackCounts,

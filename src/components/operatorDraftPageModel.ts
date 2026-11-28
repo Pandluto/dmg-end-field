@@ -91,11 +91,13 @@ export interface HitMetaDraft {
   displayName: string;
   element: HitElement;
   skillType: HitSkillType;
+  levelSourceType?: HitSkillType;
   levels: Record<SkillLevelKey, number>;
 }
 
 export interface SkillDraft {
   displayName: string;
+  description?: string;
   buttonType: SkillButtonType;
   iconUrl: string;
   hitCount: number;
@@ -116,6 +118,7 @@ export interface OperatorDraft {
   attributes: AttributeLevels;
   skills: Record<string, SkillDraft>;
   buffs: OperatorBuffs;
+  mechanicNotes?: Partial<Record<keyof OperatorBuffs, Record<string, { name: string; description: string }>>>;
 }
 
 function getSkillIndexFromKey(skillKey: string) {
@@ -269,6 +272,15 @@ export function normalizeBuffs(rawBuffs: unknown): OperatorBuffs {
 export function normalizeDraft(value: OperatorDraft) {
   value.attributes = normalizeAttributeLevels(value.attributes);
   value.buffs = normalizeBuffs(value.buffs);
+  if (value.mechanicNotes) {
+    const notes: OperatorDraft['mechanicNotes'] = {};
+    for (const { key } of OPERATOR_BUFF_GROUPS) {
+      const entries = Object.entries(value.mechanicNotes[key] ?? {}).filter(([, note]) =>
+        note && typeof note.name === 'string' && typeof note.description === 'string');
+      if (entries.length) notes[key] = Object.fromEntries(entries);
+    }
+    value.mechanicNotes = notes;
+  }
   Object.entries(value.skills).forEach(([skillKey, skill]) => {
     if (!skill.displayName?.trim()) {
       skill.displayName = createDefaultSkill(skill.buttonType, skillKey).displayName;

@@ -6,6 +6,7 @@ import { computeRdpsAttribution } from './rdpsContributionService';
 import { getSelectedCharacterIds } from '../../utils/storage';
 import { getCandidateBuffList } from '../repositories/candidateBuffRepository';
 import { getOperatorConfigPageCache } from '../repositories/operatorConfigRepository';
+import { forcedBurnCards } from './forcedCombustion';
 import {
   buffApplicationKeyOf,
   buildRdpsResolutionContext,
@@ -15,9 +16,11 @@ import {
 import type { RdpsSourceSidecar } from './rdpsSourceResolution.types';
 import type { AnomalyStateSnapshot } from '../../types/storage';
 import { getCharacterComputed, getCharacterConfig, getCharacterInput, getRuntimeOperatorTemplateById } from '../../utils/storage';
-import { getBuffById, getSkillButtonById, loadTimelineData } from '../repositories';
-import { resolveSkillDamageTemplate } from './skillDamageTemplateResolver';
+import { getBuffById, getSkillButtonTable, loadTimelineData } from '../repositories';
+import { resolveDesktopOperatorActionBuffs, resolveSkillDamageTemplate } from './skillDamageTemplateResolver';
 import { calculateSkillButtonDamageV2 } from '../calculators/skillButtonDamageCalculatorV2';
+import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, type MinghePanel } from '../calculators/mingheManualBuffs';
+import { readMingheConfiguredPanel } from './mingheConfiguredPanel';
 import { loadLocalOperatorDraftMap } from './localOperatorAdapter';
 import { buildAnomalyStateDerivedBuffs, buildAnomalyStateSnapshotBuffs } from './anomalyStateBuffs';
 import { getAnomalyStateSnapshotsByIds } from './anomalyStateSnapshotStorage';
@@ -34,6 +37,10 @@ import {
 import type { ResistanceZoneResult } from '../calculators/buffCalculator';
 import type { BuffContribution, ZoneCalculationResult } from '../calculators/buffZoneCalculator';
 import { compareTimelineChronology } from '../domain/timelineChronology';
+import { resolveFollowUpBuffs } from './followUpAttacks';
+import { isInkSettlement, replayTimelineMechanics, type MechanicAction, type MechanicReplay } from '../calculators/timelineMechanics';
+import { summarizeDamageReportElements, type DamageReportElementRow } from './damageReportElements';
+import { isLegacyOperatorConditionalSkill } from '../calculators/operatorConditionalMultiplier';
 import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
 import { resolveExtraHitBaseScaling, resolveSpecialDamageLevelCoefficient } from './buffExtraHit';
 import {
@@ -81,6 +88,8 @@ export interface DamageReportHitRow {
   damage: number;
   expected: number;
   nonCrit: number;
+  crit?: number;
+  hitKey?: string;
   resistanceZone: number;
   resistance: ResistanceZoneResult;
   buffs: DamageReportBuffRow[];
@@ -127,11 +136,14 @@ export interface DamageReportSnapshot {
   buttonCount: number;
   buttons: DamageReportButtonRow[];
   characters: DamageReportCharacterRow[];
+  byElement?: DamageReportElementRow[];
+  mechanics?: Pick<MechanicReplay, 'events'>;
   /** RDPS 归因结果；仅 includeRdps 开启时填充。 */
   rdps?: RdpsAttributionSummary;
 }
 
 export interface DamageReportSnapshotOptions {
+  timelineData?: NonNullable<ReturnType<typeof loadTimelineData>>;
   buttonIds?: Iterable<string>;
   /** 是否执行 RDPS 归因（默认 false；只有桌面报表页开启）。 */
   includeRdps?: boolean;
@@ -762,6 +774,7 @@ function resolveAnomalyElementKey(card: PersistedAnomalyCard, fallbackElement: s
 
 function buildAnomalyReportHits(
   button: PersistedSkillButton,
+  minghePanel: MinghePanel | undefined,
   characterDamageBonus: DamageBonusSnapshot,
   panel: { atk: number; critRate: number; critDmg: number },
   panelBase: ReturnType<typeof buildDamageReportPanelBase>,
@@ -772,7 +785,7 @@ function buildAnomalyReportHits(
   singleHitBuffTargetByBuffId: SingleHitBuffTargetByBuffId,
   stackCounts: Record<string, number> = {}
 ): DamageReportHitRow[] {
-  const anomalyCards = button.anomalyConfig?.selectedDamages ?? [];
+  const anomalyCards = [...(button.anomalyConfig?.selectedDamages ?? []), ...forcedBurnCards(extraHitBuffList)];
   const template = getRuntimeOperatorTemplateById(button.characterId || button.characterName);
   const fallbackElement = template?.element;
   const parsedDamageBonusRecord = characterDamageBonus as unknown as Record<string, number>;
@@ -787,6 +800,7 @@ function buildAnomalyReportHits(
     const appliedBuffs = ((card.selectedBuffIds?.length ?? 0) === 0
       ? modifierBuffList
       : modifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id)))
+      .filter((buff)=>!isMingheSmashBonus(buff)||card.key==='smash')
       .filter((buff) => (
         isSingleHitMultiplierBonusBuff(buff)
           ? singleHitBuffTargetByBuffId[buff.id] === card.id
@@ -798,7 +812,8 @@ function buildAnomalyReportHits(
     const sourceSkillZone = 1 + sourceSkill / 100;
     const anomalyBaseMultiplier = (baseMultiplierPercent / 100) * levelCoefficient * sourceSkillZone;
     const multiplierAfterBonus = anomalyBaseMultiplier + buffTotals.multiplierBonus;
-    const finalMultiplier = multiplierAfterBonus * buffTotals.multiplierMultiplier;
+    const smashBoost = appliedBuffs.filter(isMingheSmashBonus).reduce((factor,buff)=>factor*(buff.multiplier?.coefficient??1),1);
+    const finalMultiplier = multiplierAfterBonus * buffTotals.multiplierMultiplier * smashBoost;
     const allDamageBonus = (characterDamageBonus.allDmgBonus || 0) + (buffTotals.allDmgBonus || 0);
     const damageBonusRate = 1
       + calculateElementDmgBonus(elementKey, parsedDamageBonusRecord, buffTotals)
@@ -826,6 +841,8 @@ function buildAnomalyReportHits(
       damage: expected,
       expected,
       nonCrit,
+      crit: nonCrit * (1 + segmentPanel.critDmg),
+      hitKey: card.id,
       resistanceZone: resistance.resistanceZone,
       resistance,
       buffs: toBuffRows(appliedBuffs),
@@ -852,6 +869,8 @@ function buildAnomalyReportHits(
       damage: burnDotExpected,
       expected: burnDotExpected,
       nonCrit: burnDotNonCrit,
+      crit: burnDotNonCrit * (1 + segmentPanel.critDmg),
+      hitKey: card.id + '-' + keySuffix,
     });
 
     if (burnDamageMode === 'splitDot') {
@@ -876,9 +895,17 @@ function buildAnomalyReportHits(
   let extraHitSequenceOffset = 0;
   const extraHitRows = extraHitBuffList.flatMap((buff) => {
     const config = buff.extraHitConfig;
+    if (buff.extraHitConfig.trigger === 'forcedCombustion') return [];
     const elementKey = config.damageType;
     const stackCount = readExtraHitStackCount(buff, stackCounts);
-    const hitCount = buff.category === 'countable' ? stackCount : 1;
+    const actor = button.characterId ?? '';
+    const actorAttack = config.mingheThunder && actor === MINGHE_ID && panelBase
+      ? buildDamageReportPanel(panelBase, panel, modifierBuffList, stackCounts).atk : undefined;
+    const panelForThunder = minghePanel && { ...minghePanel, atk: actorAttack ?? minghePanel.atk,
+      sourceSkill: sourceArtsAtButton(minghePanel.sourceSkill, actor, modifierBuffList, stackCounts) };
+    if (stackCount === 0) return [];
+    const thunder = mingheThunderBase(config,stackCount,panelForThunder);
+    const hitCount = thunder ? 1 : (buff.category === 'countable' ? stackCount : 1);
     const baseSegmentKey = `buff-extra-hit-${buff.id}`;
     const rows = Array.from({ length: hitCount }, (_, hitIndex) => {
       const segmentKey = hitCount > 1 ? `${baseSegmentKey}-${hitIndex + 1}` : baseSegmentKey;
@@ -886,7 +913,7 @@ function buildAnomalyReportHits(
         ...(disabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(disabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const appliedBuffs = modifierBuffList.filter((item) => (
+      const appliedBuffs = modifierBuffList.filter((item)=>!isMingheSmashBonus(item) && (!thunder || appliesToThunder(item, actor))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
           : !disabledBuffIds.has(item.id)
@@ -895,10 +922,11 @@ function buildAnomalyReportHits(
       const buffTotals = calculateBuffTotals(appliedBuffs, stackCounts);
       const sourceSkill = baseSourceSkill + buffTotals.sourceSkillBoost;
       const baseScaling = resolveExtraHitBaseScaling(config, sourceSkill);
+      const sourceBonus = thunder ? minghePanel?.damageBonus??EMPTY_DAMAGE_BONUS : characterDamageBonus;
       const damageBonusRate = 1
-        + calculateElementDmgBonus(elementKey, parsedDamageBonusRecord, buffTotals)
-        + calculateSkillDmgBonus(config.skillType, parsedDamageBonusRecord, buffTotals)
-        + (characterDamageBonus.allDmgBonus || 0)
+        + calculateElementDmgBonus(elementKey, {...sourceBonus}, buffTotals)
+        + calculateSkillDmgBonus(config.skillType, {...sourceBonus}, buffTotals)
+        + (sourceBonus.allDmgBonus || 0)
         + (buffTotals.allDmgBonus || 0);
       const resistance = calculateResistanceZone(elementKey, button.resistanceConfig?.targetResistance, buffTotals);
       const amplifyRate = calculateAmplifyRate(elementKey, buffTotals);
@@ -907,13 +935,14 @@ function buildAnomalyReportHits(
       const comboDamageBonus = buffTotals.comboDamageBonus;
       const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (characterDamageBonus.imbalanceDmgBonus || 0) : 0);
       const defenseZone = 0.5;
-      const finalMultiplier = (baseScaling.scaledBaseMultiplier + buffTotals.multiplierBonus) * buffTotals.multiplierMultiplier;
-      const expected = calculateBreakdown(segmentPanel.atk, finalMultiplier, 1 + segmentPanel.critRate * segmentPanel.critDmg, damageBonusRate, defenseZone, resistance.resistanceZone, amplifyRate, fragileRate, vulnerabilityRate, comboDamageBonus, imbalanceDamageBonus);
-      const nonCrit = calculateBreakdown(segmentPanel.atk, finalMultiplier, 1, damageBonusRate, defenseZone, resistance.resistanceZone, amplifyRate, fragileRate, vulnerabilityRate, comboDamageBonus, imbalanceDamageBonus);
+      const finalMultiplier = thunder?.multiplier ?? (baseScaling.scaledBaseMultiplier + buffTotals.multiplierBonus) * buffTotals.multiplierMultiplier;
+      const attack = thunder?.atk ?? segmentPanel.atk;
+      const expected = calculateBreakdown(attack, finalMultiplier, thunder ? 1 : 1 + segmentPanel.critRate * segmentPanel.critDmg, damageBonusRate, defenseZone, resistance.resistanceZone, amplifyRate, fragileRate, vulnerabilityRate, comboDamageBonus, imbalanceDamageBonus);
+      const nonCrit = calculateBreakdown(attack, finalMultiplier, 1, damageBonusRate, defenseZone, resistance.resistanceZone, amplifyRate, fragileRate, vulnerabilityRate, comboDamageBonus, imbalanceDamageBonus);
 
       return {
         id: hitCount > 1 ? `extra-hit-${button.id}-${buff.id}-${hitIndex + 1}` : `extra-hit-${button.id}-${buff.id}`,
-        title: `${normalHitCount + anomalyRows.length + extraHitSequenceOffset + hitIndex + 1}段 · ${buff.displayName}${hitCount > 1 ? ` ${hitIndex + 1}/${hitCount}` : ''}`,
+        title: `${normalHitCount + anomalyRows.length + extraHitSequenceOffset + hitIndex + 1}段 · ${buff.displayName}${thunder ? ' · '+thunder.count+'层 · '+thunder.formula : hitCount > 1 ? ' '+(hitIndex + 1)+'/'+hitCount : ''}`,
         sourceKind: 'extraHit' as const,
         damageSourceLabel: formatDamageSourceLabel('extraHit'),
         skillTypeLabel: formatSkillTypeLabel(config.skillType),
@@ -921,6 +950,8 @@ function buildAnomalyReportHits(
         damage: expected,
         expected,
         nonCrit,
+        crit: thunder ? nonCrit : nonCrit * (1 + segmentPanel.critDmg),
+        hitKey: segmentKey,
         resistanceZone: resistance.resistanceZone,
         resistance,
         buffs: toBuffRows(appliedBuffs),
@@ -935,6 +966,8 @@ function buildAnomalyReportHits(
 
 /** 一次 resolve 得到的按钮级不可变计算输入（反事实循环中不再读取存储）。 */
 export interface ResolvedButtonInputs {
+  minghePanel?: MinghePanel;
+  mechanicConfig?: { potential: number; skillLevel?: string };
   button: PersistedSkillButton;
   orderIndex: number;
   runtimeButton: ReturnType<typeof buildRuntimeButton>;
@@ -961,13 +994,16 @@ export interface ResolvedButtonInputs {
 function resolveButtonInputs(
   button: PersistedSkillButton,
   orderIndex: number,
+  operatorConfigCache: ReturnType<typeof getOperatorConfigPageCache>,
+  legacyConditionalActionPresent: boolean,
   resolution?: RdpsResolutionContext
 ): ResolvedButtonInputs {
   const runtimeButton = buildRuntimeButton(button);
-  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton);
+  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton, button.combatFacts?.mingheSprintHits, legacyConditionalActionPresent);
   const characterConfig = getCharacterConfig(button.characterId || button.characterName);
   const damageBonus = characterConfig?.infoSnap ?? EMPTY_DAMAGE_BONUS;
   const snapshot = characterConfig?.panelSnapshot;
+  const sourceConfig = operatorConfigCache?.[runtimeButton.characterId]?.operator;
   const buttonSnapshot = button.runtimeSnapshot;
   const panel = {
     atk: buttonSnapshot?.atk ?? snapshot?.atk ?? 0,
@@ -993,12 +1029,18 @@ function resolveButtonInputs(
         ])
       )
     : {};
-  const allBuffs = getButtonBuffs(button);
+  const allBuffs = resolveDesktopOperatorActionBuffs(getButtonBuffs(button), runtimeButton.characterId,
+    resolvedTemplate?.runtimeSkillId ?? runtimeButton.runtimeSkillId ?? '', legacyConditionalActionPresent);
   const globallyDisabledBuffIds = new Set(button.panelConfig?.globallyDisabledBuffIds ?? []);
   const anomalyStatuses = button.anomalyConfig?.selectedStatuses ?? [];
   const anomalyStateSnapshots = getAnomalyStateSnapshotsByIds(button.anomalyConfig?.selectedStateSnapshotIds ?? []);
   const traceIds = new Map(allBuffs.map((buff) => [buff.id, buildBuffTraceId(buff)]));
   return {
+    minghePanel: allBuffs.some((buff) => buff.extraHitConfig?.mingheThunder) ? readMingheConfiguredPanel() : undefined,
+    mechanicConfig: isInkSettlement(runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId) ? {
+      potential: sourceConfig ? Math.max(0, sourceConfig.potentialCount - 1) : characterConfig?.characterPotential === '满潜' ? 5 : Number.parseInt(characterConfig?.characterPotential ?? '', 10) || 0,
+      skillLevel: getCharacterInput(runtimeButton.characterId)?.skillLevels?.B ?? characterConfig?.skillLevelModeMap?.B ?? 'L9',
+    } : undefined,
     button,
     orderIndex,
     runtimeButton,
@@ -1011,7 +1053,8 @@ function resolveButtonInputs(
     buffStackCountsByHitKey,
     disabledBuffIdsByHitKey,
     singleHitBuffTargetByBuffId: button.panelConfig?.singleHitBuffTargetByBuffId ?? {},
-    allBuffs,
+    allBuffs: resolveFollowUpBuffs(allBuffs, button.skillType,
+      getCharacterInput(runtimeButton.characterId)?.skillLevels?.Q ?? characterConfig?.skillLevelModeMap?.Q ?? 'M3'),
     globallyDisabledBuffIds,
     anomalyStatuses,
     anomalyStateSnapshots,
@@ -1055,6 +1098,22 @@ function evaluateButtonReportRow(
     traceIds,
     resolvedSourceSidecar,
   } = inputs;
+  if (isInkSettlement(runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId)) {
+    return {
+      id: button.id,
+      characterId: runtimeButton.characterId,
+      groupLabel: `第${button.staffIndex + 1}组`,
+      orderLabel: `${orderIndex + 1}`.padStart(2, '0'),
+      characterName: button.characterName,
+      skillName: resolvedTemplate?.displayName ?? button.skillDisplayName ?? '笔意结算',
+      skillType: button.skillType,
+      damage: 0,
+      expected: 0,
+      nonCrit: 0,
+      share: 0,
+      hits: [],
+    };
+  }
   // 来源过滤消费只读 sidecar（v2）：普通 Buff 与异常派生 Buff 都按解析结果归属。
   const sidecarFilter: DamageReportSourceFilter | undefined = filter
     ? {
@@ -1118,6 +1177,8 @@ function evaluateButtonReportRow(
         damage: hit.expected.final,
         expected: hit.expected.final,
         nonCrit: hit.nonCrit.final,
+        crit: hit.crit.final,
+        hitKey: hit.hit.key,
         resistanceZone: hit.zones.resistanceZone,
         resistance: hit.zones.resistance,
         buffs: toBuffRows(hit.appliedBuffs, hit.buffContributions, traceIds),
@@ -1133,6 +1194,7 @@ function evaluateButtonReportRow(
 
   const anomalyHits = buildAnomalyReportHits(
     button,
+    inputs.minghePanel,
     effectiveDamageBonus,
     panel,
     panelBase,
@@ -1144,7 +1206,8 @@ function evaluateButtonReportRow(
     button.buffStackCounts ?? {}
   );
 
-  const hits = [...normalHits, ...anomalyHits];
+  const hits = [...normalHits, ...anomalyHits.map((hit) => disabledHitKeys.includes(hit.hitKey ?? hit.id)
+    ? { ...hit, damage: 0, expected: 0, nonCrit: 0, crit: 0 } : hit)];
   if (hits.length === 0 && !resolvedTemplate) {
     return null;
   }
@@ -1166,6 +1229,37 @@ function evaluateButtonReportRow(
     share: 0,
     hits,
   };
+}
+
+function applyTimelineMechanics(inputs: readonly ResolvedButtonInputs[], rows: DamageReportButtonRow[]): MechanicReplay {
+  if (!inputs.some((i) => i.mechanicConfig)) return { events: [], settlements: [] };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const actions = inputs.map((input): MechanicAction => {
+    const {button, runtimeButton} = input;
+    const template = input.resolvedTemplate;
+    const row = byId.get(button.id);
+    return {
+      id: button.id, characterId: runtimeButton.characterId, characterName: button.characterName,
+      runtimeSkillId: template?.runtimeSkillId ?? button.runtimeSkillId, skillName: row?.skillName ?? button.skillDisplayName, nodeNumber: button.nodeIndex + 1,
+      facts: button.combatFacts, skillLevel: input.mechanicConfig?.skillLevel, potential: input.mechanicConfig?.potential,
+      hits: (row?.hits ?? []).map((hit) => ({
+        key: hit.hitKey ?? hit.id, name: hit.title, expected: hit.expected, crit: hit.crit ?? hit.nonCrit, nonCrit: hit.nonCrit,
+        disabled: input.disabledHitKeys.includes(hit.hitKey ?? hit.id),
+      })),
+    };
+  });
+  const replay = replayTimelineMechanics(actions);
+  for (const e of replay.events) {
+    const row = byId.get(e.buttonId);
+    if (!row) continue;
+    row.expected += e.expected; row.damage += e.expected; row.nonCrit += e.nonCrit;
+    const resistance = { baseResistance: 0, corrosion: 0, resistanceIgnore: 0, effectiveResistance: 0, resistanceZone: 1,
+      formulaText: '真实伤害无视抗性' };
+    row.hits.push({ id: 'mechanic-' + e.buttonId, title: e.label,
+      sourceKind: 'extraHit', damageSourceLabel: '排轴机制', skillTypeLabel: '机制', elementLabel: '寒冷',
+      damage: e.expected, expected: e.expected, nonCrit: e.nonCrit, crit: e.crit, resistanceZone: resistance.resistanceZone, resistance, buffs: [] });
+  }
+  return replay;
 }
 
 function buildCharacterReportRow(characterId: string, fallbackName: string): DamageReportCharacterRow {
@@ -1206,7 +1300,7 @@ export function resolveDamageReportContext(options: DamageReportSnapshotOptions 
   fingerprint: string;
   resolution?: RdpsResolutionContext;
 } {
-  const timelineData = loadTimelineData();
+  const timelineData = options.timelineData ?? loadTimelineData();
   if (!timelineData || !Array.isArray(timelineData.staffLines)) {
     return { inputs: [], fingerprint: 'empty' };
   }
@@ -1220,14 +1314,19 @@ export function resolveDamageReportContext(options: DamageReportSnapshotOptions 
     }))
   );
   const sorted = [...flattenedButtons].sort(compareTimelineChronology);
+  const legacyConditionalActors = new Set(flattenedButtons.flatMap(({ timelineButton }) => {
+    const operatorId = timelineButton.characterId ?? '';
+    return isLegacyOperatorConditionalSkill(operatorId, timelineButton.runtimeSkillId) ? [operatorId] : [];
+  }));
 
   const persistedButtons: Array<{ persisted: PersistedSkillButton; orderIndex: number }> = [];
+  const buttonTable = getSkillButtonTable();
   sorted.forEach(({ timelineButton, staffIndex }, orderIndex) => {
     if (allowedButtonIds && !allowedButtonIds.has(timelineButton.id)) {
       return;
     }
     persistedButtons.push({
-      persisted: getSkillButtonById(timelineButton.id) ?? {
+      persisted: buttonTable[timelineButton.id] ?? {
         id: timelineButton.id,
         characterId: timelineButton.characterId || timelineButton.characterName,
         characterName: timelineButton.characterName,
@@ -1285,7 +1384,7 @@ export function resolveDamageReportContext(options: DamageReportSnapshotOptions 
   });
 
   const inputs = persistedButtons.map(({ persisted, orderIndex }) =>
-    resolveButtonInputs(persisted, orderIndex, resolution),
+    resolveButtonInputs(persisted, orderIndex, operatorConfigCache, legacyConditionalActors.has(persisted.characterId ?? ''), resolution),
   );
   const fingerprint = buildContextFingerprint(inputs);
   return { inputs, fingerprint, resolution };
@@ -1300,8 +1399,8 @@ function buildContextFingerprint(inputs: readonly ResolvedButtonInputs[]): strin
       return `${buff.id}:${buff.name ?? ''}:${String(buff.value ?? '')}:${buff.category ?? ''}:${source ?? 'unresolved'}`;
     }).join(',');
     const anomalyFingerprints = input.anomalyStatuses.map((card) => `${card.id}:${card.key}:${String(card.sourceCharacterId ?? '')}`).join(',');
-    const snapshotFingerprints = input.anomalyStateSnapshots.map((snapshot) => `${snapshot.id}:${snapshot.key}:${String(snapshot.sourceCharacterId ?? '')}`).join(',');
-    return `${input.button.id}[${buffFingerprints}][${anomalyFingerprints}][${snapshotFingerprints}][${JSON.stringify(input.button.buffStackCounts ?? {})}][${JSON.stringify(input.button.panelConfig?.globallyDisabledBuffIds ?? [])}][${JSON.stringify(input.button.panelConfig?.singleHitBuffTargetByBuffId ?? {})}]`;
+    const snapshotFingerprints = input.anomalyStateSnapshots.map((snapshot) => `${snapshot.id}:${snapshot.key}:${snapshot.sourceCharacterId}:${snapshot.special === true}:${snapshot.effectValue}`).join(',');
+    return `${input.button.id}[${buffFingerprints}][${anomalyFingerprints}][${snapshotFingerprints}][${JSON.stringify(input.button.buffStackCounts ?? {})}][${JSON.stringify(input.button.panelConfig ?? {})}][${JSON.stringify(input.button.combatFacts ?? {})}][${JSON.stringify(input.mechanicConfig ?? {})}][${JSON.stringify(input.minghePanel)}]`;
   });
   return parts.join('|');
 }
@@ -1313,18 +1412,31 @@ function buildContextFingerprint(inputs: readonly ResolvedButtonInputs[]): strin
 export function evaluateDamageReportContext(
   inputs: readonly ResolvedButtonInputs[],
   filter?: DamageReportSourceFilter,
-): { totalExpected: number; totalNonCrit: number; hitEvaluationCount: number } {
+): { totalExpected: number; totalNonCrit: number; hitEvaluationCount: number; expectedByCharacter: Map<string, number> } {
+  const rows = inputs.map((input) => evaluateButtonReportRow(input, filter)).filter((row): row is DamageReportButtonRow => row !== null);
+  applyTimelineMechanics(inputs, rows);
+  const expectedByCharacter = new Map<string, number>();
   let totalExpected = 0;
   let totalNonCrit = 0;
   let hitEvaluationCount = 0;
-  for (const input of inputs) {
-    const row = evaluateButtonReportRow(input, filter);
-    if (!row) continue;
+  for (const row of rows) {
     totalExpected += row.expected;
     totalNonCrit += row.nonCrit;
     hitEvaluationCount += row.hits.length;
+    expectedByCharacter.set(row.characterId, (expectedByCharacter.get(row.characterId) ?? 0) + row.expected);
   }
-  return { totalExpected, totalNonCrit, hitEvaluationCount };
+  return { totalExpected, totalNonCrit, hitEvaluationCount, expectedByCharacter };
+}
+
+export function readTimelineMechanicDetail(buttonId: string, timelineData?: DamageReportSnapshotOptions['timelineData']) {
+  const { inputs } = resolveDamageReportContext({timelineData});
+  const rows = inputs.map((input) => evaluateButtonReportRow(input)).filter((row): row is DamageReportButtonRow => Boolean(row));
+  const replay = applyTimelineMechanics(inputs, rows);
+  const row = rows.find((item) => item.id === buttonId);
+  return {
+    hits: row?.hits.filter((hit) => hit.damageSourceLabel === '排轴机制') ?? [],
+    settlement: replay.settlements.find((settlement) => settlement.actionId === buttonId),
+  };
 }
 
 export function buildDamageReportSnapshot(options: DamageReportSnapshotOptions = {}): DamageReportSnapshot {
@@ -1355,6 +1467,7 @@ export function buildDamageReportSnapshot(options: DamageReportSnapshotOptions =
     }
   }
 
+  const mechanics = applyTimelineMechanics(inputs, buttons);
   const totalExpected = buttons.reduce((sum, button) => sum + button.expected, 0);
   const totalNonCrit = buttons.reduce((sum, button) => sum + button.nonCrit, 0);
   const characterSeen = new Set<string>();
@@ -1392,6 +1505,10 @@ export function buildDamageReportSnapshot(options: DamageReportSnapshotOptions =
       share: totalExpected > 0 ? button.expected / totalExpected : 0,
     })),
     characters,
+    byElement: summarizeDamageReportElements(buttons.flatMap((button) => button.hits.map((hit) => ({
+      element: hit.elementLabel, expected: hit.expected, crit: hit.crit ?? hit.nonCrit, nonCrit: hit.nonCrit,
+    })))),
+    mechanics: { events: mechanics.events },
     ...(rdps ? { rdps } : {}),
   };
 }

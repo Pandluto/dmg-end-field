@@ -1,5 +1,6 @@
 import type { ResolvedHitTemplate } from '../calculators/skillDamage.types';
 import { normalizeBuffMultiplier } from '../domain/buffMultiplier';
+import { isMingheSmashBonus } from '../calculators/mingheManualBuffs';
 import type {
   SingleHitBuffTargetByBuffId,
   SkillButtonBuff,
@@ -17,6 +18,7 @@ export function doesBuffApplyToResolvedHit(
   buff: SkillButtonBuff,
   hit: ResolvedHitTemplate,
 ): boolean {
+  if (isMingheSmashBonus(buff)) return false;
   const target = buff.target;
   if (!target || target.mode === 'all') return true;
   switch (target.mode) {

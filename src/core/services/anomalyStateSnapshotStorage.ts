@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '../../constants/storage-keys';
 import type { AnomalyStateSnapshot } from '../../types/storage';
 import { safeSessionStorage } from '../../utils/storage';
+import { calculateStateEffectEnhancement } from '../calculators/anomalyStateEffect';
 
 interface AnomalyStateSnapshotArchive {
   version: 'v1';
@@ -13,12 +14,6 @@ const EMPTY_ARCHIVE: AnomalyStateSnapshotArchive = {
   nextId: 1,
   snapshots: [],
 };
-
-function calculateStateEffectEnhancement(sourceSkillStrength: number): number {
-  return sourceSkillStrength > 0
-    ? (2 * sourceSkillStrength) / (sourceSkillStrength + 300)
-    : 0;
-}
 
 function resolveRateByLevel(level: number, values: number[]): number {
   return values[Math.min(Math.max(level - 1, 0), values.length - 1)] ?? values[0] ?? 0;
@@ -33,7 +28,8 @@ function normalizeSnapshotEffect(snapshot: AnomalyStateSnapshot): AnomalyStateSn
     return {
       ...snapshot,
       effectValue,
-      secondaryText: `快照效果: ${(effectValue * 100).toFixed(1)}% 法术易伤`,
+      ...(snapshot.special && { label: '特殊导电', tertiaryText: '电磁异常伤害 / 物理与法术易伤' }),
+      secondaryText: `快照效果: ${(effectValue * 100).toFixed(1)}% ${snapshot.special ? '物理与法术易伤' : '法术易伤'}`,
     };
   }
 

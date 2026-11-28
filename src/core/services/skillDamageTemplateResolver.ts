@@ -2,15 +2,13 @@ import type { HitSkillType, SkillButton as SkillButtonType } from '../../types';
 import type { ResolvedHitTemplate, ResolvedSkillDamageTemplate } from '../calculators/skillDamage.types';
 import type { RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
 import { getCharacterInput, getRuntimeOperatorTemplateById } from '../../utils/storage';
+import type { SkillButtonBuff } from '../../types/storage';
+import { resolveOperatorActionBuffs, resolveOperatorActionHits, resolveOperatorPotentialBuffs } from '../calculators/operatorConditionalMultiplier';
 
 type LeveledHit = {
   multiplier: number;
   levels?: Record<string, number>;
 };
-
-function resolveSkillLevelMode(button: SkillButtonType): string {
-  return getCharacterInput(button.characterId)?.skillLevels?.[button.skillType] ?? 'M3';
-}
 
 function resolveHitMultiplier(hit: LeveledHit, levelKey: string): number {
   return hit.levels?.[levelKey] ?? hit.multiplier;
@@ -27,19 +25,22 @@ function normalizeHits(
     levels?: Record<string, number>;
     element: SkillButtonType['element'];
     skillType: HitSkillType;
+    levelSourceType?: HitSkillType;
   }>,
-  levelKey = resolveSkillLevelMode(button)
+  description?: string,
 ): ResolvedSkillDamageTemplate {
+  const levels = getCharacterInput(button.characterId)?.skillLevels;
   return {
     characterId: button.characterId,
     characterName: button.characterName,
     runtimeSkillId,
     displayName,
+    description,
     buttonType: button.skillType,
     hits: hits.map((hit): ResolvedHitTemplate => ({
       key: hit.key,
       displayName: hit.displayName,
-      multiplier: resolveHitMultiplier(hit, levelKey),
+      multiplier: resolveHitMultiplier(hit, levels?.[hit.levelSourceType ?? hit.skillType] ?? levels?.[button.skillType] ?? 'M3'),
       element: (hit.element ?? button.element ?? 'physical') as ResolvedHitTemplate['element'],
       skillType: hit.skillType,
     })),
@@ -110,14 +111,16 @@ export function resolveRuntimeTemplateSkill(
 }
 
 export function resolveSkillDamageTemplate(
-  button: SkillButtonType
+  button: SkillButtonType,
+  mingheSprintHits?: number,
+  legacyConditionalActionPresent = false,
 ): ResolvedSkillDamageTemplate | null {
   const runtimeSkillId = button.runtimeSkillId ?? `${button.characterId}-${button.skillType}`;
   const displayName = button.skillDisplayName ?? button.skillType;
 
   const runtimeSkill = resolveRuntimeTemplateSkill(button);
   if (runtimeSkill) {
-    return normalizeHits(
+    const resolved = normalizeHits(
       button,
       runtimeSkill.id,
       runtimeSkill.displayName || displayName,
@@ -126,10 +129,16 @@ export function resolveSkillDamageTemplate(
         displayName: hit.displayName,
         multiplier: hit.multiplier,
         levels: hit.levels,
+        levelSourceType: hit.levelSourceType,
         element: hit.element,
         skillType: hit.skillType,
-      }))
+      })),
+      runtimeSkill.description,
     );
+    return {
+      ...resolved,
+      hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id, legacyConditionalActionPresent), mingheSprintHits),
+    };
   }
 
   if (button.customHits && button.customHits.length > 0) {
@@ -144,4 +153,22 @@ export function resolveSkillDamageTemplate(
     `  skillType=${button.skillType}`
   );
   return null;
+}
+
+function configuredSkill(operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean) {
+  const input = getCharacterInput(operatorId);
+  return {
+    operatorId, runtimeSkillId, potential: input?.potential, legacyLayerActionPresent,
+    multiplierOf: (skillId: string) => {
+      const source = getRuntimeOperatorTemplateById(operatorId)?.skills.find((skill) => skill.id === skillId)?.hits[0];
+      return source && resolveHitMultiplier(source, input?.skillLevels[source.skillType] ?? 'M3');
+    },
+  };
+}
+
+export function resolveDesktopOperatorActionBuffs(
+  buffs: SkillButtonBuff[], operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean,
+): SkillButtonBuff[] {
+  return resolveOperatorActionBuffs(resolveOperatorPotentialBuffs(buffs, (id) => getCharacterInput(id)?.potential),
+    configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent));
 }

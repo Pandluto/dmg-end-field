@@ -1,7 +1,8 @@
-import { forwardRef, useCallback, useMemo, useRef, type MutableRefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import type { MouseEvent } from 'react';
 import { Character, SkillButton, CanvasConfig, SkillButtonSkillChangePayload, SkillButtonSkillOption } from '../../../types';
 import { SkillButtonComponent } from '../SkillButton';
+import { isInkSettlement } from '../../../core/calculators/timelineMechanics';
 import type { TimelineData } from '../../../types';
 import {
   getGridNodeCenterX,
@@ -64,6 +65,24 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
   resistanceRevision = 0,
 }, canvasRef) => {
   const localCanvasRef = useRef<HTMLDivElement | null>(null);
+  const [inkRevision, setInkRevision] = useState(0);
+  const [inkPreview, setInkPreview] = useState<ReadonlySet<string> | null>(null);
+  const hasInk = timelineData?.staffLines.some((line) => line.buttons.some((b) => isInkSettlement(b.characterId, b.runtimeSkillId)));
+  useEffect(() => {
+    if (!hasInk) return;
+    let frame: number | undefined;
+    const refresh = () => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => { frame = undefined; setInkRevision((r) => r + 1); });
+    };
+    window.addEventListener('timeline-ink-input-changed',refresh);
+    window.addEventListener('focus',refresh);
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.removeEventListener('timeline-ink-input-changed',refresh);
+      window.removeEventListener('focus',refresh);
+    };
+  },[hasInk]);
   const setCanvasRef = useCallback((node: HTMLDivElement | null) => {
     localCanvasRef.current = node;
     if (typeof canvasRef === 'function') {
@@ -113,6 +132,10 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
           isInspectMode={isInspectMode}
           isDragDisabled={isDragDisabled}
           resistanceRevision={resistanceRevision}
+          inkRevision={inkRevision}
+          inkPreviewActive={inkPreview !== null}
+          inkPreviewSelected={inkPreview?.has(button.id)}
+          onInkPreviewChange={setInkPreview}
           timelineData={timelineData}
           contextMenuState={contextMenuState}
           onConfirmRemove={onConfirmRemove}

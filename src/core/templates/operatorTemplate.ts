@@ -63,6 +63,7 @@ export interface RuntimeOperatorTemplateHit {
   element: ElementType;
   /** Hit 伤害类型（A/B/E/Q/Dot） */
   skillType: HitSkillType;
+  levelSourceType?: HitSkillType;
 }
 
 /**
@@ -73,6 +74,7 @@ export interface RuntimeOperatorTemplateSkill {
   id: string;
   /** 显示名称 */
   displayName: string;
+  description?: string;
   /** 按钮类型（A/B/E/Q/Dot） */
   buttonType: SkillType;
   /** 图标 URL */
@@ -143,6 +145,7 @@ export interface OperatorDraftHit {
   displayName: string;
   element: ElementType;
   skillType: HitSkillType;
+  levelSourceType?: HitSkillType;
   levels: Record<string, number>;
 }
 
@@ -151,6 +154,7 @@ export interface OperatorDraftHit {
  */
 export interface OperatorDraftSkill {
   displayName: string;
+  description?: string;
   buttonType: SkillType;
   iconUrl: string;
   hitCount: number;

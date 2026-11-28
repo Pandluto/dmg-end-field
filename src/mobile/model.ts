@@ -1,5 +1,7 @@
 import type { ConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
 import type { SkillDamageCalcResultV2 } from '../core/calculators/skillDamage.types';
+import type { InkSettlementResult, MechanicReplay, TimelineCombatFacts } from '../core/calculators/timelineMechanics';
+import type { DamageReportElementRow } from '../core/services/damageReportElements';
 import type { EquipmentLibrary } from '../core/services/operatorEquipmentLibrary';
 import type { RdpsAttributionSummary } from '../core/services/rdpsAttribution.types';
 import type { Character, SandboxSkillHit, SkillType } from '../types';
@@ -60,6 +62,7 @@ export interface MobileTimelineAction {
   singleHitBuffTargetByBuffId?: Record<string, string | null>;
   disabledHitKeys: string[];
   targetResistance: HitResistanceInput;
+  combatFacts?: TimelineCombatFacts;
   /** Mobile drafts own their anomaly data instead of relying on desktop SQLite/local caches. */
   anomalyStatuses?: PersistedAnomalyCard[];
   anomalyDamages?: PersistedAnomalyCard[];
@@ -108,6 +111,7 @@ export interface MobileSlotCalculation {
   /** Stable modifier candidates used by normal/anomaly/extra-hit segment tuning. */
   modifierBuffs?: SkillButtonBuff[];
   specialSegments?: AnomalyDamageSegmentView[];
+  inkSettlement?: InkSettlementResult;
 }
 
 export interface MobileDamageReportRow {
@@ -124,7 +128,9 @@ export interface MobileDamageReport {
   slotCount: number;
   byOperator: MobileDamageReportRow[];
   bySkill: MobileDamageReportRow[];
+  byElement?: DamageReportElementRow[];
   rdps?: RdpsAttributionSummary;
+  mechanics?: Pick<MechanicReplay, 'events'>;
 }
 
 export interface MobileRuntimeState {

@@ -503,6 +503,8 @@ export function BuffBatchEditWorkbench({
               {candidateAdderMode === 'anomaly-state' ? (
                 <SkillButtonAnomalyStatePanel
                   activeAnomalyStateOption={anomalyStateWorkbench.activeAnomalyStateOption}
+                  specialConductive={anomalyStateWorkbench.specialConductive}
+                  onSetSpecialConductive={anomalyStateWorkbench.setSpecialConductive}
                   activeAnomalyStateLevel={anomalyStateWorkbench.activeAnomalyStateLevel}
                   activeAnomalyStateDurationSeconds={anomalyStateWorkbench.activeAnomalyStateDurationSeconds}
                   activeAnomalyStatePreview={anomalyStateWorkbench.activeAnomalyStatePreview}

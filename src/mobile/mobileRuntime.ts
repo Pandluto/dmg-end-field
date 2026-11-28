@@ -6,6 +6,18 @@ import type {
 } from '../core/calculators/operatorPanelCalculator';
 import { calculateSkillButtonDamageV2 } from '../core/calculators/skillButtonDamageCalculatorV2';
 import { calculateBuffTotals } from '../core/calculators/buffCalculator';
+import { MINGHE_ID } from '../core/calculators/mingheManualBuffs';
+import { resolveFollowUpBuffs } from '../core/services/followUpAttacks';
+import { summarizeDamageReportElements } from '../core/services/damageReportElements';
+import {
+  resolveOperatorActionBuffs, resolveOperatorActionHits, resolveOperatorPotentialBuffs, isLegacyOperatorConditionalSkill,
+} from '../core/calculators/operatorConditionalMultiplier';
+import {
+  isInkSettlement,
+  replayTimelineMechanics,
+  type MechanicAction,
+  type MechanicReplay,
+} from '../core/calculators/timelineMechanics';
 import type {
   ResolvedHitTemplate,
   ResolvedSkillDamageTemplate,
@@ -197,43 +209,58 @@ function buildLegacyHits(
   ));
 }
 
+export function findMobileSandboxSkill(
+  character: Character,
+  skillType: SkillType,
+  runtimeSkillId?: string,
+  displayName?: string,
+) {
+  const skills = character.sandboxSkills?.filter((skill) => skill.buttonType === skillType);
+  const legacyIndex = runtimeSkillId?.match(/^skill-(\d+)$/);
+  return skills?.find((skill) => skill.id === runtimeSkillId)
+    ?? skills?.find((skill) => skill.displayName === displayName)
+    ?? (legacyIndex ? skills?.[Number(legacyIndex[1]) - 1] : undefined)
+    ?? skills?.[0];
+}
+
 export function resolveMobileSkillTemplate(
   character: Character,
   config: MobileOperatorConfig,
   action: MobileTimelineAction,
+  legacyConditionalActionPresent = false,
 ): ResolvedSkillDamageTemplate {
-  const sandboxSkill = character.sandboxSkills?.find((skill) => (
-    skill.id === action.runtimeSkillId || skill.buttonType === action.skillType
-  ));
+  const sandboxSkill = findMobileSandboxSkill(character, action.skillType, action.runtimeSkillId, action.skillName);
   const levelKey = config.skillLevels[action.skillType] ?? 'M3';
-  const frozenHits = action.customHits?.map((hit) => ({
-    key: hit.key,
-    displayName: hit.displayName,
-    multiplier: hit.levels?.[levelKey] ?? hit.multiplier,
-    element: hit.element,
-    skillType: hit.skillType,
-  })) ?? [];
-  const sandboxHits = sandboxSkill?.customHits?.map((hit) => ({
-    key: hit.key,
-    displayName: hit.displayName,
-    multiplier: hit.levels?.[levelKey] ?? hit.multiplier,
-    element: hit.element,
-    skillType: hit.skillType,
-  })) ?? [];
+  const hitDefinitions = action.customHits ?? sandboxSkill?.customHits;
   const legacySkill = legacySkillForType(character, action.skillType);
-  const hits = frozenHits.length > 0
-    ? frozenHits
-    : sandboxHits.length > 0
-      ? sandboxHits
-    : buildLegacyHits(legacySkill, action.skillType, character, levelKey);
+  const hits = hitDefinitions?.map((hit) => ({
+    key: hit.key,
+    displayName: hit.displayName,
+    multiplier: hit.levels?.[config.skillLevels[hit.levelSourceType ?? hit.skillType] ?? levelKey] ?? hit.multiplier,
+    element: hit.element,
+    skillType: hit.skillType,
+  })) ?? buildLegacyHits(legacySkill, action.skillType, character, levelKey);
+  const runtimeSkillId = action.runtimeSkillId || `${character.id}-${action.skillType}`;
 
   return {
     characterId: character.id,
     characterName: character.name,
-    runtimeSkillId: action.runtimeSkillId || `${character.id}-${action.skillType}`,
+    runtimeSkillId,
     displayName: action.skillName || sandboxSkill?.displayName || legacySkill?.name || action.skillType,
+    description: sandboxSkill?.description,
     buttonType: action.skillType,
-    hits,
+    hits: resolveOperatorActionHits(hits, mobileConfiguredSkill(character, config, runtimeSkillId, legacyConditionalActionPresent),
+      action.combatFacts?.mingheSprintHits),
+  };
+}
+
+function mobileConfiguredSkill(character: Character, config: MobileOperatorConfig, runtimeSkillId: string, legacyLayerActionPresent: boolean) {
+  return {
+    operatorId: character.id, runtimeSkillId, potential: config.potential, legacyLayerActionPresent,
+    multiplierOf: (skillId: string) => {
+      const source = character.sandboxSkills?.find((skill) => skill.id === skillId)?.customHits?.[0];
+      return source && (source.levels?.[config.skillLevels[source.skillType] ?? 'M3'] ?? source.multiplier);
+    },
   };
 }
 
@@ -313,16 +340,23 @@ function calculateMobileSlot(
   config: MobileOperatorConfig,
   snapshot: ConfigSnapshot,
   operatorSnapshots: Record<string, ConfigSnapshot>,
+  legacyConditionalActionPresent: boolean,
   sourceFilter?: DamageReportSourceFilter,
   sourceSidecar?: RdpsSourceSidecar,
 ): MobileSlotCalculation | null {
   const character = getCharacterById(catalog, action.operatorId);
   if (!character) return null;
-  const template = resolveMobileSkillTemplate(character, config, action);
-  if (template.hits.length === 0) return null;
+  const runtimeTemplate = resolveMobileSkillTemplate(character, config, action, legacyConditionalActionPresent);
+  const isInkAction = isInkSettlement(character.id, runtimeTemplate.runtimeSkillId);
+  const template = isInkAction ? { ...runtimeTemplate, hits: [] } : runtimeTemplate;
+  if (template.hits.length === 0 && !character.sandboxSkills?.some((skill) => (
+    skill.id === action.runtimeSkillId && skill.hitCount === 0
+  ))) return null;
   const globallyDisabled = new Set(action.globallyDisabledBuffIds);
-  const enabledBuffs = applyMobileSourceFilter(action.id, action.buffs, sourceFilter, sourceSidecar)
+  const selectedBuffs = applyMobileSourceFilter(action.id, action.buffs, sourceFilter, sourceSidecar)
     .filter((buff) => !globallyDisabled.has(buff.id));
+  const enabledBuffs = resolveOperatorActionBuffs(resolveOperatorPotentialBuffs(selectedBuffs, (id) => operatorSnapshots[id]?.operator.potential),
+    mobileConfiguredSkill(character, config, template.runtimeSkillId, legacyConditionalActionPresent));
   const modifierBuffs = enabledBuffs.filter((buff) => buff.effectKind !== 'extraHit');
   const extraHitBuffs = enabledBuffs.filter((buff): buff is SkillButtonBuff & {
     effectKind: 'extraHit';
@@ -340,6 +374,9 @@ function calculateMobileSlot(
     sourceFilter,
     sourceSidecar,
   );
+  const minghe = operatorSnapshots[MINGHE_ID];
+  const minghePanel = minghe ? { atk:minghe.panel.display.atk,sourceSkill:minghe.panel.display.sourceSkill,
+    damageBonus:resolveMobileRuntimeDamageBonus(minghe,sourceFilter?.imbalanceEnabled!==false) } : undefined;
   const combinedModifierBuffs = [...modifierBuffs, ...stateDerivedBuffs, ...anomalyStateBuffs];
   const resolvedSingleHitBuffTargets = resolveSingleHitMultiplierBonusTargets(
     combinedModifierBuffs,
@@ -371,7 +408,8 @@ function calculateMobileSlot(
     damageBonus: effectiveDamageBonus,
     targetResistance: action.targetResistance,
   });
-  const specialSegments = buildAnomalyDamageSegments({
+  const specialSegments = isInkAction ? [] : buildAnomalyDamageSegments({
+    minghePanel,
     panelBase: buildPanelBase(snapshot),
     panelData: {
       atk: snapshot.panel.display.atk,
@@ -388,7 +426,7 @@ function calculateMobileSlot(
     damageBonus: effectiveDamageBonus,
     targetResistance: action.targetResistance,
     fullCombinedModifierBuffList: combinedModifierBuffs,
-    extraHitBuffList: extraHitBuffs,
+    extraHitBuffList: resolveFollowUpBuffs(extraHitBuffs, action.skillType, config.skillLevels.Q ?? 'M3'),
     buffStackCounts: action.buffStackCounts,
     buffStackCountsBySegmentKey: action.buffStackCountsByHitKey,
     manuallyDisabledBuffIdsBySegmentKey: action.disabledBuffIdsByHitKey,
@@ -422,6 +460,58 @@ function calculateMobileSlot(
   };
 }
 
+function calculateMobileSlots(
+  draft: MobileDraft,
+  catalog: MobileCatalog,
+  operatorSnapshots: Record<string, ConfigSnapshot>,
+  sourceFilter?: DamageReportSourceFilter,
+  sourceSidecar?: RdpsSourceSidecar,
+): Record<string, MobileSlotCalculation> {
+  const calculations: Record<string, MobileSlotCalculation> = {};
+  const legacyConditionalActors = new Set(draft.slots.flatMap(({ action }) => (
+    action && isLegacyOperatorConditionalSkill(action.operatorId, action.runtimeSkillId) ? [action.operatorId] : []
+  )));
+  for (const { id, action } of draft.slots) {
+    if (!action) continue;
+    const config = draft.operatorConfigs[action.operatorId];
+    const snapshot = operatorSnapshots[action.operatorId];
+    if (!config || !snapshot) continue;
+    const calculation = calculateMobileSlot(id, action, catalog, config, snapshot, operatorSnapshots,
+      legacyConditionalActors.has(action.operatorId), sourceFilter, sourceSidecar);
+    if (calculation) calculations[id] = calculation;
+  }
+  return calculations;
+}
+
+function replayMobileMechanics(
+  draft: MobileDraft,
+  calculations: Record<string, MobileSlotCalculation>,
+): MechanicReplay {
+  if (!draft.slots.some(({ action }) => isInkSettlement(action?.operatorId, action?.runtimeSkillId))) {
+    return { events: [], settlements: [] };
+  }
+  const actions: MechanicAction[] = [];
+  for (const [index, {id, action}] of draft.slots.entries()) {
+    if (!action) continue;
+    const config = draft.operatorConfigs[action.operatorId];
+    const calculation = calculations[id];
+    if (!config || !calculation) continue;
+    const direct = calculation.result.hits;
+    actions.push({
+      id: action.id, characterId: action.operatorId, characterName: calculation.operatorName, skillName: calculation.skillName,
+      runtimeSkillId: action.runtimeSkillId, nodeNumber: index + 1, facts: action.combatFacts,
+      skillLevel: config.skillLevels.B, potential: config.potential.includes('满') ? 5 : Number.parseInt(config.potential, 10) || 0,
+      hits: [
+        ...direct.map((hit) => ({ key:hit.hit.key, name:hit.hit.displayName, expected:hit.expected.final, crit:hit.crit.final, nonCrit:hit.nonCrit.final,
+          disabled:hit.isDisabled })),
+        ...(calculation.specialSegments ?? []).map((hit) => ({ key:hit.key, name:hit.title, expected:hit.expectedValue, crit:hit.critValue, nonCrit:hit.nonCritValue,
+          disabled:hit.isDisabled || action.disabledHitKeys.includes(hit.key) })),
+      ],
+    });
+  }
+  return replayTimelineMechanics(actions);
+}
+
 function buildRows(
   entries: Array<{ id: string; label: string; expected: number }>,
   totalExpected: number,
@@ -437,27 +527,48 @@ function buildRows(
 
 function buildMobileDamageReport(
   calculations: MobileSlotCalculation[],
+  mechanics: MechanicReplay,
+  catalog: MobileCatalog,
 ): MobileDamageReport {
-  const totalExpected = calculations.reduce((sum, item) => sum + item.result.summary.totalExpected, 0);
-  const totalCrit = calculations.reduce((sum, item) => sum + item.result.summary.totalCrit, 0);
-  const totalNonCrit = calculations.reduce((sum, item) => sum + item.result.summary.totalNonCrit, 0);
+  const totalExpected = calculations.reduce((sum, item) => sum + item.result.summary.totalExpected, 0)
+    + mechanics.events.reduce((sum, item) => sum + item.expected, 0);
+  const totalCrit = calculations.reduce((sum, item) => sum + item.result.summary.totalCrit, 0)
+    + mechanics.events.reduce((sum, item) => sum + item.crit, 0);
+  const totalNonCrit = calculations.reduce((sum, item) => sum + item.result.summary.totalNonCrit, 0)
+    + mechanics.events.reduce((sum, item) => sum + item.nonCrit, 0);
   const operatorMap = new Map<string, { label: string; expected: number }>();
   const skillMap = new Map<string, { label: string; expected: number }>();
-  calculations.forEach((item) => {
-    const expected = item.result.summary.totalExpected;
-    const operator = operatorMap.get(item.operatorId) ?? { label: item.operatorName, expected: 0 };
+  const record = (operatorId: string, operatorName: string, skillName: string, expected: number) => {
+    const operator = operatorMap.get(operatorId) ?? { label: operatorName, expected: 0 };
     operator.expected += expected;
-    operatorMap.set(item.operatorId, operator);
-    const skillId = `${item.operatorId}:${item.skillName}`;
-    const skill = skillMap.get(skillId) ?? { label: `${item.operatorName} · ${item.skillName}`, expected: 0 };
+    operatorMap.set(operatorId, operator);
+    const skillId = `${operatorId}:${skillName}`;
+    const skill = skillMap.get(skillId) ?? { label: `${operatorName} · ${skillName}`, expected: 0 };
     skill.expected += expected;
     skillMap.set(skillId, skill);
+  };
+  calculations.forEach((item) => {
+    record(item.operatorId, item.operatorName, item.skillName, item.result.summary.totalExpected);
   });
+  mechanics.events.forEach((event) => {
+    const owner = getCharacterById(catalog, event.ownerId);
+    record(event.ownerId, owner?.name ?? event.ownerId, event.label, event.expected);
+  });
+  const hitElements = calculations.flatMap((calculation) => [
+    ...calculation.result.hits.map((hit) => ({
+      element: hit.hit.element, expected: hit.expected.final, crit: hit.crit.final, nonCrit: hit.nonCrit.final,
+    })),
+    ...(calculation.specialSegments ?? []).map((hit) => ({
+      element: hit.elementKey, expected: hit.expectedValue, crit: hit.critValue, nonCrit: hit.nonCritValue,
+    })),
+  ]);
   return {
     totalExpected,
     totalCrit,
     totalNonCrit,
     slotCount: calculations.length,
+    byElement: summarizeDamageReportElements([...hitElements, ...mechanics.events]),
+    ...(mechanics.events.length ? { mechanics: { events: mechanics.events } } : {}),
     byOperator: buildRows(
       [...operatorMap].map(([id, item]) => ({ id, ...item })),
       totalExpected,
@@ -674,24 +785,10 @@ function evaluateMobileRdpsTotal(
     enabledSourceKeys,
     imbalanceEnabled: false,
   };
-  return draft.slots.reduce((sum, slot) => {
-    const action = slot.action;
-    if (!action) return sum;
-    const config = draft.operatorConfigs[action.operatorId];
-    const snapshot = operatorSnapshots[action.operatorId];
-    if (!config || !snapshot) return sum;
-    const calculation = calculateMobileSlot(
-      slot.id,
-      action,
-      catalog,
-      config,
-      snapshot,
-      operatorSnapshots,
-      sourceFilter,
-      sourceSidecar,
-    );
-    return sum + (calculation?.result.summary.totalExpected ?? 0);
-  }, 0);
+  const calculations = calculateMobileSlots(draft, catalog, operatorSnapshots, sourceFilter, sourceSidecar);
+  const mechanicDamage = replayMobileMechanics(draft, calculations).events
+    .reduce((total, event) => total + event.expected, 0);
+  return Object.values(calculations).reduce((sum, item) => sum + item.result.summary.totalExpected, mechanicDamage);
 }
 
 function evaluateMobileDirectDamageByCharacter(
@@ -706,27 +803,15 @@ function evaluateMobileDirectDamageByCharacter(
     unattributedBuffsEnabled: false,
     imbalanceEnabled: false,
   };
-  for (const slot of draft.slots) {
-    const action = slot.action;
-    if (!action) continue;
-    const config = draft.operatorConfigs[action.operatorId];
-    const snapshot = operatorSnapshots[action.operatorId];
-    if (!config || !snapshot) continue;
-    const calculation = calculateMobileSlot(
-      slot.id,
-      action,
-      catalog,
-      config,
-      snapshot,
-      operatorSnapshots,
-      directDamageFilter,
-      sourceSidecar,
-    );
-    const directDamage = calculation?.result.summary.totalExpected ?? 0;
-    directDamageByCharacter.set(
-      action.operatorId,
-      (directDamageByCharacter.get(action.operatorId) ?? 0) + directDamage,
-    );
+  const calculations = calculateMobileSlots(draft, catalog, operatorSnapshots, directDamageFilter, sourceSidecar);
+  const add = (id: string, expected: number) => {
+    directDamageByCharacter.set(id, (directDamageByCharacter.get(id) ?? 0) + expected);
+  };
+  for (const calculation of Object.values(calculations)) {
+    add(calculation.operatorId, calculation.result.summary.totalExpected);
+  }
+  for (const event of replayMobileMechanics(draft, calculations).events) {
+    add(event.ownerId, event.expected);
   }
   return directDamageByCharacter;
 }
@@ -743,18 +828,22 @@ export function buildMobileRuntimeState(
     operatorSnapshots[operatorId] = buildMobileOperatorSnapshot(character, config, catalog);
   });
 
-  const slotCalculations: Record<string, MobileSlotCalculation> = {};
-  draft.slots.forEach((slot) => {
-    if (!slot.action) return;
-    const config = draft.operatorConfigs[slot.action.operatorId];
-    const snapshot = operatorSnapshots[slot.action.operatorId];
-    if (!config || !snapshot) return;
-    const calculation = calculateMobileSlot(slot.id, slot.action, catalog, config, snapshot, operatorSnapshots);
-    if (calculation) slotCalculations[slot.id] = calculation;
-  });
-
+  const slotCalculations = calculateMobileSlots(draft, catalog, operatorSnapshots);
   const availableBuffs = buildAvailableBuffs(catalog.buffs, operatorSnapshots);
-  const report = buildMobileDamageReport(Object.values(slotCalculations));
+  const mechanics = replayMobileMechanics(draft, slotCalculations);
+  const report = buildMobileDamageReport(Object.values(slotCalculations), mechanics, catalog);
+  const slotsByActionId = new Map(Object.values(slotCalculations).map((item) => [item.actionId, item]));
+  for (const settlement of mechanics.settlements) {
+    const calculation = slotsByActionId.get(settlement.actionId);
+    if (calculation) calculation.inkSettlement = settlement;
+  }
+  for (const event of mechanics.events) {
+    const calculation = slotsByActionId.get(event.buttonId);
+    if (!calculation) continue;
+    calculation.result.summary.totalExpected += event.expected;
+    calculation.result.summary.totalCrit += event.crit;
+    calculation.result.summary.totalNonCrit += event.nonCrit;
+  }
   if (draft.activePage === 'report') {
     const resolution = buildMobileRdpsResolution(draft, catalog, operatorSnapshots, availableBuffs);
     const characterNameById = new Map(

@@ -40,6 +40,7 @@ type MutableButtonRecord = AnyRecord & {
 
 /** Fields owned by timeline structure and skill identity. */
 const BUTTON_STRUCTURE_KEYS = [
+  'combatFacts',
   'id',
   'characterId',
   'characterName',

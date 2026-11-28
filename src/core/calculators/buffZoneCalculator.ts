@@ -3,6 +3,7 @@ import type { DamageBonusSnapshot, SkillButtonBuff } from '../../types/storage';
 import type { SupportedBuffZone, BuffTypeMatchRule } from '../domain/buffTypeRegistry';
 import { getBuffTypeRegistryEntry } from '../domain/buffTypeRegistry';
 import { normalizeBuffMultiplier } from '../domain/buffMultiplier';
+import { isSweetpieWeaponReturnBuff } from './operatorConditionalMultiplier';
 
 export interface ResolvedBuffInstanceValue {
   buffId: string;
@@ -206,9 +207,15 @@ export function calculateHitBuffZones(input: {
   damageBonus: DamageBonusSnapshot;
   baseSkillMultiplier: number;
 }): HitBuffZoneResults {
-  const contributions = input.buffs
-    .map((buff) => toContribution(buff, input.context, input.stackCounts ?? {}))
-    .filter((contribution): contribution is BuffContribution => contribution !== null);
+  const stackCounts = input.stackCounts ?? {};
+  const contributions = input.buffs.flatMap((buff) => {
+    const effect = toContribution(buff, input.context, stackCounts);
+    if (!effect) return [];
+    if (input.context.element === 'nature' && isSweetpieWeaponReturnBuff(buff)) {
+      return [effect, { ...effect, type: 'natureDmgBonus' }];
+    }
+    return [effect];
+  });
 
   return {
     damageBonus: createZoneResult('damageBonus', contributions, 1 + readPanelDamageBonus(input.damageBonus, input.context)),

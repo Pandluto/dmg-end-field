@@ -679,6 +679,23 @@
   gap: 8px;
 }
 
+.anomaly-special-conductive {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+
+.anomaly-special-conductive input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+}
+
 .anomaly-inline-control {
   min-width: 0;
   position: relative;

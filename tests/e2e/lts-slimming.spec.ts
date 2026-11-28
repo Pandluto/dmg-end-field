@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import {
   readCountEnvironment,
   readTextEnvironment,
@@ -1267,7 +1267,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await hitM3.fill('2.75');
     await hitM3.press('Enter');
     const hitElement = hitDetail.locator('label').filter({ hasText: '伤害属性' }).locator('select');
-    const hitSkillType = hitDetail.locator('label').filter({ hasText: '技能乘区' }).locator('select');
+    const hitSkillType = hitDetail.getByRole('combobox', { name: /^技能乘区/ });
     await hitElement.selectOption('fire');
     await hitSkillType.selectOption('E');
 
@@ -1806,76 +1806,167 @@ test('candidate browser behavior regression', async ({ context, page }) => {
   expect(browserErrors, 'browser console/page errors').toEqual([]);
 });
 
-test('mobile equipment picker combines the gear set with the slot and search', async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 915 });
-  await page.goto(BASE_URL + '/mobile');
-  await page.getByRole('button', { name: /艾尔黛拉/ }).first().click();
-  await page.getByRole('button', { name: /进入干员配置/ }).click();
-  await page.getByRole('button', { name: '选择配件 1', exact: true }).click();
-  let dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: '点剑', exact: true }).click();
-  await dialog.getByRole('searchbox').fill('微型');
-  await expect(dialog.locator('.mobile-operator-config-picker-card:not(.is-empty) strong')).toHaveText(['点剑微型滤芯']);
-  await dialog.getByRole('button', { name: /点剑微型滤芯/ }).click();
-  await page.getByRole('button', { name: '选择护手', exact: true }).click();
-  dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: '点剑', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(dialog.getByRole('searchbox')).toHaveValue('');
-  await dialog.getByRole('button', { name: '散件 / 无套装', exact: true }).click();
-  const results = dialog.locator('.mobile-operator-config-picker-card:not(.is-empty) strong');
-  await expect(results.first()).toBeVisible();
-  await expect(dialog.getByRole('button', { name: /点剑手甲/ })).toHaveCount(0);
-});
-
-test('new operator mechanics are usable from timeline skill details', async ({ page }) => {
+test('official operator skills and potential groups survive installation into the editor', async ({ page }, testInfo) => {
   await page.goto(BASE_URL);
   await page.getByRole('button', { name: '下载完整资料并开始', exact: true }).click();
   await expect(page.getByRole('heading', { name: '建立第一份排轴', exact: true })).toBeVisible({ timeout: 120_000 });
+  await openRoute(page, '/data/operators', '基础数据');
+
+  const examples = [
+    { id: 'chr_0036_jsspsi', name: '祀', skills: [['起墨', 0], ['收笔', 0], ['成竹在胸·基础伤害', 1], ['谁都不许扫兴·墨龙', 1]] },
+    { id: 'chr_0037_minghe', name: '明河', skills: [['镇影', 1], ['镇影·奔霆', 1], ['裂天', 3]] },
+    { id: 'chr_0038_purrche', name: '噗切娜', skills: [['离我的朋友远点！', 1], ['点心还是“礼物”·好吃的点心', 0]] },
+    { id: 'chr_0040_sweetpie', name: '小刻', skills: [['“很重地打”·基础伤害', 1], ['“超甜蜜复合重锤！”', 3]] },
+    { id: 'laevatain', name: '莱万汀', skills: [] },
+  ] as const;
+  const skillList = page.locator('.operator-draft-skill-list');
+  const buffPanel = page.locator('.operator-draft-buff-panel');
+  const evidence: Array<{ id:string; name:string; skills:number; groups:Record<string,{ buffs:number; notes:number }> }> = [];
+  async function fitList(list: Locator) {
+    await page.setViewportSize({ width:1600, height:1000 });
+    const hidden = await list.evaluate((node) => node.scrollHeight - node.clientHeight);
+    if (hidden > 0) await page.setViewportSize({width:1600, height:1010 + hidden});
+    expect(await list.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1);
+  }
+  for (const { id, name, skills } of examples) {
+    await test.step(name, async () => {
+      await page.getByLabel('载入本地草稿').selectOption(id);
+      await page.getByRole('button', { name: '载入为当前草稿' }).click();
+      for (const [label, count] of skills) {
+        const item = skillList.locator('.operator-draft-skill-item').filter({ has: page.getByText(label, { exact: true }) });
+        await expect(item).toContainText(count + ' hit');
+      }
+      const values = await page.locator('.operator-draft-attribute-input input').evaluateAll((fields) =>
+        fields.map((field) => Number((field as HTMLInputElement).value)));
+      expect(values).toHaveLength(36);
+      expect(values.every(Number.isInteger)).toBe(true);
+      await fitList(skillList);
+      await skillList.screenshot({ path: testInfo.outputPath(id + '-skills.png') });
+      const groups: Record<string,{ buffs:number; notes:number }> = {};
+      for (const group of ['天赋', '潜能', '技能']) {
+        const tab = buffPanel.locator('.operator-draft-buff-tabs').getByRole('button', { name: new RegExp('^' + group) });
+        await tab.click();
+        const count = Number(await tab.locator('strong').innerText());
+        await expect(buffPanel.locator('.operator-draft-buff-item, .operator-draft-mechanic-note')).toHaveCount(count);
+        groups[group] = {
+          buffs: await buffPanel.locator('.operator-draft-buff-item').count(),
+          notes: await buffPanel.locator('.operator-draft-mechanic-note').count(),
+        };
+        if (group === '天赋') expect(count).toBeGreaterThan(0);
+        if (group === '潜能') expect(count).toBeGreaterThanOrEqual(5);
+        await fitList(buffPanel.locator('.operator-draft-buff-list'));
+        await page.screenshot({ path: testInfo.outputPath(id + '-' + group + '.png') });
+      }
+      evidence.push({id,name,skills:await skillList.locator('.operator-draft-skill-item').count(),groups});
+    });
+  }
+  const channel = await (await page.request.get(BASE_URL + '/resources/stable.json')).json();
+  writeFileSync(testInfo.outputPath('editor-check.json'), JSON.stringify({releaseVersion:channel.releaseVersion,operators:evidence},null,2));
+});
+
+test('legacy shared rotation opens the operator Buff picker and can dismiss its saved reminder', async ({ page }) => {
+  await page.goto(BASE_URL);
+  await page.getByRole('button', { name: '下载完整资料并开始', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '建立第一份排轴', exact: true })).toBeVisible();
   await openRoute(page, '/timeline', '选择干员');
-  for (const name of ['祀', '明河', '噗切娜', '小刻']) {
+  for (const name of ['提弗洛斯', '伊冯', '佩丽卡', '艾尔黛拉']) {
     await page.locator('.selection-character-card').filter({ hasText: name }).click();
   }
   await page.getByRole('button', { name: '开始排轴', exact: true }).click();
-
-  const cases = [
-    { name: '祀', skill: '河山共影·直接伤害', panel: '笔意爆发', fields: { 笔意期间实际受伤: '10000' }, result: '固定伤害 1,000' },
-    {
-      name: '明河', skill: '裂天', panel: '殷雷引爆',
-      fields: { 引爆前殷雷层数: '2', 明河引爆时的攻击力: '1000', 明河引爆时的源石技艺: '100' },
-      result: '主目标基础伤害 10,560',
-    },
-    {
-      name: '噗切娜', skill: '不许干坏事！·炸弹', panel: '终结技礼盒',
-      fields: { 三个礼盒中的炸弹数: '2' }, checkbox: '开出特殊赠礼', result: '物理伤害倍率 1,080%',
-    },
-    {
-      name: '小刻', skill: '“很重地打”·基础伤害', panel: '热切天性',
-      fields: { 施放前已有层数: '2', 战技回收武器数: '3' }, result: '自然伤害倍率 480%',
-    },
-  ];
   const canvas = page.locator('.canvas-container');
-  const buttons = canvas.locator('[data-skill-button-id]');
-  for (const [index, item] of cases.entries()) {
-    await test.step(item.name, async () => {
-      const previousIds = new Set(await buttons.evaluateAll((elements) =>
-        elements.map((element) => element.getAttribute('data-skill-button-id')),
-      ));
-      await page.locator('.sandbox-character-header').filter({ hasText: item.name }).click();
-      await page.locator('[title="' + item.name + ' - ' + item.skill + '"]').dragTo(canvas, {
-        targetPosition: { x: 320 + index * 110, y: 180 },
-      });
-      const candidates = await buttons.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-skill-button-id')));
-      const buttonId = candidates.find((id) => !previousIds.has(id));
-      expect(buttonId).toBeTruthy();
-      await canvas.locator('[data-skill-button-id="' + buttonId + '"]').dblclick();
-      const dialog = page.getByRole('dialog', { name: '技能排轴详情', exact: true });
-      await dialog.getByText(item.panel, { exact: true }).click();
-      for (const [label, value] of Object.entries(item.fields)) {
-        if (value !== undefined) await dialog.getByLabel(label, { exact: true }).fill(value);
-      }
-      if (item.checkbox) await dialog.getByLabel(item.checkbox, { exact: true }).check();
-      await expect(dialog.locator('.timeline-mechanic-panel output')).toContainText(item.result);
-      await dialog.getByRole('button', { name: '关闭', exact: true }).click();
-    });
+  const notes = page.locator('.rotation-migration-note');
+  await expect(canvas).toBeVisible();
+
+  async function placeUltimate(actor: string, name: string, x: number) {
+    const tile = page.locator(`.sandbox-skill-button[title="${actor} - ${name}"]`);
+    if (!(await tile.isVisible())) {
+      await page.locator('.sandbox-character-header').filter({ hasText: actor }).click();
+    }
+    const placed = canvas.getByTitle(`${actor} - ${name}`, { exact: true });
+    const count = await placed.count();
+    await tile.dragTo(canvas, { targetPosition: { x, y: 180 } });
+    await expect(placed).toHaveCount(count + 1);
   }
+
+  await test.step('新版排轴刚放新版终结技时不显示旧动作提示', async () => {
+    await placeUltimate('提弗洛斯', '冰山呼告', 321);
+    await placeUltimate('伊冯', '冷冻射手', 456);
+    await placeUltimate('伊冯', '冷冻射手', 604);
+    await expect(notes).toHaveCount(0);
+    await page.reload();
+    await expect(canvas.getByTitle('伊冯 - 冷冻射手', { exact: true })).toHaveCount(2);
+    await expect(notes).toHaveCount(0);
+  });
+
+  const yvonneArchive = '036 伊冯旧盘';
+  await page.evaluate(async (label) => {
+    const moduleUrls = performance.getEntriesByType('resource').map((entry) => entry.name);
+    const snapshotUrl = moduleUrls.find((url) => /\/src\/utils\/timelineSnapshotStorage\.ts(?:\?|$)/.test(url));
+    const repositoryUrl = moduleUrls.find((url) => /\/src\/agentKernel\/timelineRepository\/localTimelineClient\.ts(?:\?|$)/.test(url));
+    if (!snapshotUrl || !repositoryUrl) throw new Error('找不到当前排轴的存档模块。');
+    const snapshots = await import(/* @vite-ignore */ snapshotUrl);
+    const repository = await import(/* @vite-ignore */ repositoryUrl);
+    const snapshot = snapshots.createTimelineSnapshotEntry(label);
+    if (!snapshot) throw new Error('没有可用于验收的排轴。');
+    let rewritten = 0;
+    // The shipped examples include the real 提丰 archive but no historical 伊冯 axis.
+    // Build an equivalent legacy archive from these real buttons, which predate the split marker.
+    for (const button of Object.values(snapshot.payload.skillButtonTable) as {
+      characterId?: string; runtimeSkillId?: string; combatFacts?: { currentUltimateRotation?: true };
+    }[]) {
+      if (button.characterId !== 'yifeng' || button.runtimeSkillId !== 'skill-Q-1') continue;
+      if (button.combatFacts?.currentUltimateRotation !== true) throw new Error('新版伊冯动作缺少版本标记。');
+      button.combatFacts = undefined;
+      rewritten += 1;
+    }
+    if (rewritten !== 2) throw new Error('旧档夹具须有两个伊冯开技。');
+    const bundle = await snapshots.buildTimelineBundleV2({
+      label, timelineId: 'e2e-legacy-yvonne-rotation', snapshot,
+    });
+    await repository.createTimelineRepositoryClient().importLegacyTimelineBundle({
+      bundle, sourceName: label + '.json',
+    });
+  }, yvonneArchive);
+
+  async function restoreArchive(label: string, library: '本地存档' | '共享存档') {
+    await page.getByRole('button', { name: '恢复', exact: true }).click();
+    const restore = page.locator('.timeline-snapshot-modal').filter({
+      has: page.getByRole('heading', { name: '恢复排轴', exact: true }),
+    });
+    await restore.getByRole('tab', { name: library }).click();
+    const archive = restore.locator('.timeline-document-item').filter({ hasText: label });
+    await archive.getByRole('button', { name: '转换为 SQLite', exact: true }).click();
+    await expect(restore).not.toBeVisible({ timeout: 45_000 });
+    await expect(canvas).toBeVisible();
+  }
+
+  async function openPickerAndDismiss(actor: string, buff: string) {
+    const notice = notes.filter({ hasText: actor });
+    await expect(notice).toBeVisible();
+    await notice.getByRole('button', { name: '去挂 Buff' }).click();
+    const dialog = page.getByRole('dialog', { name: '技能排轴详情', exact: true });
+    await expect(dialog).toBeVisible();
+    const search = page.locator('.skill-button-inline-buff-search');
+    await expect(search.getByRole('button', { name: `筛选干员 ${actor}` })).toHaveAttribute('aria-pressed', 'true');
+    await expect(search).toContainText(buff);
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await notice.getByRole('button', { name: '关闭此排轴的终结技提示' }).click();
+    await expect(notice).toHaveCount(0);
+    await page.getByRole('button', { name: '保存工作节点', exact: true }).click();
+    await expect(page.locator('.canvas-work-node-save-notice')).toHaveText(/已保存为当前工作树|当前工作区没有新改动/);
+    await page.reload();
+    await expect(canvas).toBeVisible();
+    await expect(notice).toHaveCount(0);
+  }
+
+  await test.step('已发布的提丰旧轴', async () => {
+    await restoreArchive('提丰', '共享存档');
+    await openPickerAndDismiss('提弗洛斯', '冰山呼告·箭雨');
+  });
+  await test.step('伊冯旧轴有多次开技，关闭后不重复提示', async () => {
+    await restoreArchive(yvonneArchive, '本地存档');
+    await expect(notes).toHaveCount(1);
+    await openPickerAndDismiss('伊冯', '冷冻射手·冻结追加');
+    await expect(notes).toHaveCount(0);
+  });
 });

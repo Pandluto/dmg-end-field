@@ -1,0 +1,55 @@
+.ink-settlement {
+  display: grid;
+  gap: .7rem;
+  min-width: 0;
+  padding: .8rem;
+  margin-block: .6rem;
+  border: 1px solid var(--border-color, #778581);
+  border-radius: .5rem;
+  font-size: .875rem;
+}
+.ink-settlement h3,
+.ink-settlement p { margin: 0; }
+.ink-hit-selection {
+  min-inline-size: 0;
+  padding: .45rem .6rem;
+  border: 1px solid var(--border-color, #778581);
+  border-radius: .35rem;
+  margin: 0;
+}
+.ink-hit-options { display: grid; max-height: 12rem; overflow-y: auto; }
+.ink-hit-options label { display: flex; align-items: flex-start; min-height: 1.8rem; gap: .45rem; }
+.ink-hit-options input { flex: none; margin-top: .2rem; }
+.ink-hit-range, .ink-hit-actors { display: flex; flex-wrap: wrap; align-items: end; gap: .35rem; margin-block: .25rem .5rem; }
+.ink-hit-range label { display: grid; gap: .15rem; }
+.ink-settlement .ink-hit-range button,
+.ink-settlement .ink-hit-actors button {
+  min-height: 1.95rem;
+  width: auto;
+  padding: .15rem .45rem;
+  border: 1px solid #558fa8;
+  border-radius: .35rem;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.ink-hit-range select { min-height: 1.95rem; max-width: 100%; color: inherit; }
+.ink-settlement .ink-hit-actors button { display: inline-flex; align-items: center; gap: .3rem; }
+.ink-hit-actors img { width: 1.5rem; height: 1.5rem; object-fit: cover; border-radius: 50%; }
+.ink-hit-actors button[aria-checked="false"] { opacity: .58; border-style: dashed; }
+.ink-settlement table { width: 100%; border-collapse: collapse; }
+.ink-settlement th,
+.ink-settlement td { padding: .22rem .35rem; border-block-end: 1px solid var(--border-color, #778581); text-align: end; }
+.ink-settlement th:first-child { text-align: start; font-weight: 550; }
+.ink-settlement td { font-variant-numeric: tabular-nums; }
+.ink-settlement [data-ink-output] { font-weight: 700; }
+.ink-override { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.ink-override input { min-width: 8rem; max-width: 100%; }
+.canvas-skill-button[data-ink-settlement-node]:not(.selected):not(.dragging):not(:hover) { z-index: 16; }
+.canvas-skill-button[data-ink-settlement-node] .skill-button-base,
+.canvas-skill-button[data-ink-highlight="selected"] .skill-button-orb {
+  outline: 2px solid #42a3d0;
+  outline-offset: 2px;
+}
+.canvas-skill-button[data-ink-highlight="dim"] { opacity: .4; }

@@ -96,11 +96,13 @@ export interface SandboxSkillHit {
   levels?: Record<string, number>;
   element: ElementType;
   skillType: HitSkillType;
+  levelSourceType?: HitSkillType;
 }
 
 export interface SandboxSkill {
   id: string;
   displayName: string;
+  description?: string;
   buttonType: SkillType;
   iconUrl?: string;
   hitCount: number;

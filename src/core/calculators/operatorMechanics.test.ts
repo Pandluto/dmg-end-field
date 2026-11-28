@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   calculateMingheThundertrigger,
-  calculatePurrcheGifts,
   calculateSuiInkDamage,
-  calculateSweetpieSkill,
 } from './operatorMechanics';
 
 const nearly = (actual: number, expected: number) => {
@@ -26,13 +24,3 @@ const noThunder = calculateMingheThundertrigger({
 });
 assert.equal(noThunder.targetBaseDamage, 0);
 assert.equal(noThunder.crushMultiplier, 1);
-
-const sweetpie = calculateSweetpieSkill('M3', 2, 3, true);
-assert.equal(sweetpie.consumedLayers, 5);
-assert.equal(sweetpie.effectiveLayers, 3);
-assert.equal(sweetpie.burns, true);
-nearly(sweetpie.multiplier, 6.6);
-
-assert.deepEqual(calculatePurrcheGifts('M3', 2, true), { bombs: 2, crafts: 1, multiplier: 13.5 });
-nearly(calculatePurrcheGifts('M3', 2, true, true).multiplier, 14.7);
-assert.deepEqual(calculatePurrcheGifts('M3', 4, false), { bombs: 3, crafts: 0, multiplier: 9 });

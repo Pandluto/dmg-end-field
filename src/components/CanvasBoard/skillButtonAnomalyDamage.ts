@@ -1,3 +1,4 @@
+import { forcedBurnCards } from '../../core/services/forcedCombustion';
 import {
   calculateBuffTotals,
   calculateResistanceZone,
@@ -7,6 +8,7 @@ import {
   type HitBuffZoneResults,
 } from '../../core/calculators/buffZoneCalculator';
 import { getBuffTypeRegistryEntry } from '../../core/domain/buffTypeRegistry';
+import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, type MinghePanel } from '../../core/calculators/mingheManualBuffs';
 import {
   resolveExtraHitBaseScaling,
   resolveSpecialDamageLevelCoefficient,
@@ -32,6 +34,7 @@ interface HitCardRef {
 }
 
 interface BuildAnomalyDamageSegmentsParams {
+  minghePanel?: MinghePanel;
   panelBase: SkillDamagePanelBase | null;
   panelData: SkillDamagePanel | null;
   hitCards: HitCardRef[];
@@ -316,6 +319,7 @@ export function buildAnomalyDamageSegments({
   singleHitBuffTargetByBuffId = {},
   disabledHitKeys = [],
   getEffectiveCharacterSourceSkillBoost,
+  minghePanel,
 }: BuildAnomalyDamageSegmentsParams): AnomalyDamageSegmentView[] {
   if (!panelData) {
     return [];
@@ -323,7 +327,7 @@ export function buildAnomalyDamageSegments({
 
   const currentOperatorLevel = 90;
   let anomalySequenceOffset = 0;
-  const anomalySegments = selectedAnomalyDamages.flatMap<AnomalyDamageSegmentView>((card) => {
+  const anomalySegments = [...selectedAnomalyDamages, ...forcedBurnCards(extraHitBuffList)].flatMap<AnomalyDamageSegmentView>((card) => {
     const segmentStackCounts = {
       ...buffStackCounts,
       ...(buffStackCountsBySegmentKey[card.id] ?? {}),
@@ -336,7 +340,7 @@ export function buildAnomalyDamageSegments({
     const baseAppliedBuffs = card.selectedBuffIds.length === 0
       ? [...fullCombinedModifierBuffList]
       : [...fullCombinedModifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id) || buff.source === 'anomaly_state')];
-    const appliedBuffs = baseAppliedBuffs.filter((buff) => (
+    const appliedBuffs = baseAppliedBuffs.filter((buff) => !isMingheSmashBonus(buff) || card.key === 'smash').filter((buff) => (
       isSingleHitMultiplierBonusBuff(buff)
         ? singleHitBuffTargetByBuffId[buff.id] === card.id
         : !disabledBuffIds.has(buff.id)
@@ -537,9 +541,16 @@ export function buildAnomalyDamageSegments({
   let extraHitSequenceOffset = 0;
   const extraHitSegments = extraHitBuffList.flatMap<AnomalyDamageSegmentView>((buff) => {
     const extraHitConfig = buff.extraHitConfig;
+    if (buff.extraHitConfig.trigger === 'forcedCombustion') return [];
     const elementKey = extraHitConfig.damageType;
     const stackCount = normalizeExtraHitStackCount(buff, buffStackCounts);
-    const hitCount = buff.category === 'countable' ? stackCount : 1;
+    const actorAttack = extraHitConfig.mingheThunder && buttonCharacterId === MINGHE_ID && panelBase
+      ? buildPanelFromBase(panelBase, panelData, fullCombinedModifierBuffList, buffStackCounts)?.atk : undefined;
+    const panelForThunder = minghePanel && { ...minghePanel, atk: actorAttack ?? minghePanel.atk,
+      sourceSkill: sourceArtsAtButton(minghePanel.sourceSkill, buttonCharacterId, fullCombinedModifierBuffList, buffStackCounts) };
+    if (stackCount === 0) return [];
+    const thunder = mingheThunderBase(extraHitConfig,stackCount,panelForThunder);
+    const hitCount = thunder ? 1 : (buff.category === 'countable' ? stackCount : 1);
     const baseSegmentKey = `buff-extra-hit-${buff.id}`;
     const segments = Array.from({ length: hitCount }).flatMap<AnomalyDamageSegmentView>((_, hitIndex) => {
       const sequenceNumber = hitCards.length + anomalySegments.length + extraHitSequenceOffset + hitIndex + 1;
@@ -555,7 +566,7 @@ export function buildAnomalyDamageSegments({
         ...(manuallyDisabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(manuallyDisabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => (
+      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => !isMingheSmashBonus(item) && (!thunder || appliesToThunder(item, buttonCharacterId))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
           : !disabledBuffIds.has(item.id)
@@ -573,19 +584,21 @@ export function buildAnomalyDamageSegments({
         currentCharacterSourceSkillBoost,
         currentOperatorLevel,
       );
+      if (thunder) baseScaling.scaledBaseMultiplier=thunder.multiplier;
+      const sourceBonus = thunder ? (minghePanel?.damageBonus ?? {} as DamageBonusSnapshot) : damageBonus;
       const zoneResults = calculateSpecialHitBuffZones({
         element: elementKey,
         skillType: extraHitConfig.skillType,
         buffs: combinedAppliedBuffs,
         stackCounts: segmentStackCounts,
-        damageBonus,
+        damageBonus:sourceBonus,
         baseSkillMultiplier: baseScaling.scaledBaseMultiplier,
       });
-      const elementBonus = readPanelElementBonus(damageBonus, elementKey)
+      const elementBonus = readPanelElementBonus(sourceBonus, elementKey)
         + sumAdditiveContributions(zoneResults, ELEMENT_DAMAGE_BONUS_TYPES);
-      const skillBonus = readPanelSkillBonus(damageBonus, extraHitConfig.skillType)
+      const skillBonus = readPanelSkillBonus(sourceBonus, extraHitConfig.skillType)
         + sumAdditiveContributions(zoneResults, SKILL_DAMAGE_BONUS_TYPES);
-      const allDamageBonus = (damageBonus.allDmgBonus || 0)
+      const allDamageBonus = (sourceBonus.allDmgBonus || 0)
         + sumAdditiveContributions(zoneResults, ALL_DAMAGE_BONUS_TYPES);
       const damageBonusRate = zoneResults.damageBonus.finalValue;
       const resistance = calculateResistanceZone(elementKey, targetResistance, buffTotals);
@@ -599,9 +612,9 @@ export function buildAnomalyDamageSegments({
       const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (damageBonus.imbalanceDmgBonus || 0) : 0);
       const defenseZone = 0.5;
       const finalMultiplier = zoneResults.skillMultiplier.finalValue;
-      const extraHitAtk = segmentPanel.atk;
-      const extraHitCritRate = segmentPanel.critRate;
-      const extraHitCritDmg = segmentPanel.critDmg;
+      const extraHitAtk = thunder?.atk ?? segmentPanel.atk;
+      const extraHitCritRate = thunder ? 0 : segmentPanel.critRate;
+      const extraHitCritDmg = thunder ? 0 : segmentPanel.critDmg;
       const critMultiplier = 1 + extraHitCritDmg;
       const expectedMultiplier = 1 + extraHitCritRate * extraHitCritDmg;
       const baseNonCrit = extraHitAtk * finalMultiplier;
@@ -613,7 +626,7 @@ export function buildAnomalyDamageSegments({
         key: segmentKey,
         sourceKind: 'buff-extra-hit',
         isDisabled,
-        title: `${sequenceNumber}段 · ${buff.displayName}${layerSuffix}`,
+        title: `${sequenceNumber}段 · ${buff.displayName}${thunder ? ' · '+thunder.count+'层' : layerSuffix}`,
         sequenceTitle: `额外伤害 · ${buff.displayName}${layerSuffix}`,
         compactTitle: `${buff.displayName}${layerSuffix}`,
         buffText: appliedBuffTags.length > 0 ? `+${appliedBuffTags.length} Buff` : '无 Buff',
@@ -624,9 +637,9 @@ export function buildAnomalyDamageSegments({
         panelAtkText: extraHitAtk.toFixed(0),
         critRateText: `${(extraHitCritRate * 100).toFixed(1)}%`,
         critDmgText: `${(extraHitCritDmg * 100).toFixed(1)}%`,
-        sourceSkillBoostText: baseScaling.formulaMode === 'sourceSkill' ? baseScaling.sourceSkill.toFixed(1) : '-',
+        sourceSkillBoostText: thunder ? thunder.arts.toFixed(1) : baseScaling.formulaMode === 'sourceSkill' ? baseScaling.sourceSkill.toFixed(1) : '-',
         levelCoefficientText: baseScaling.formulaMode === 'sourceSkill' ? baseScaling.levelCoefficient.toFixed(3) : '-',
-        sourceSkillZoneText: baseScaling.formulaMode === 'sourceSkill' ? baseScaling.sourceSkillZone.toFixed(3) : '-',
+        sourceSkillZoneText: thunder ? thunder.sourceSkillZone.toFixed(3) : baseScaling.formulaMode === 'sourceSkill' ? baseScaling.sourceSkillZone.toFixed(3) : '-',
         baseMultiplierText: `${(extraHitConfig.baseMultiplier * 100).toFixed(1)}%`,
         multiplierText: `${(finalMultiplier * 100).toFixed(1)}%`,
         multiplierFormulaText: `(${(baseScaling.scaledBaseMultiplier * 100).toFixed(1)}% + ${(zoneResults.skillMultiplier.additiveTotal * 100).toFixed(1)}%) × ${zoneResults.skillMultiplier.multiplierProduct.toFixed(3)}`,
@@ -636,7 +649,8 @@ export function buildAnomalyDamageSegments({
         expectedValue: expected,
         critValue: crit,
         nonCritValue: nonCrit,
-        formulaText: baseScaling.formulaMode === 'sourceSkill'
+        ...(thunder && {baseDamageFormulaText: thunder.formula}),
+        formulaText: thunder ? `${(extraHitConfig.baseMultiplier * 100).toFixed(1)}% × ${thunder.count} × ${thunder.sourceSkillZone.toFixed(3)} × ${extraHitConfig.mingheThunder?.nearbyFactor ?? 1} = ${(finalMultiplier * 100).toFixed(1)}%` : baseScaling.formulaMode === 'sourceSkill'
           ? `(${(extraHitConfig.baseMultiplier * 100).toFixed(1)}% × ${baseScaling.levelCoefficient.toFixed(3)} × ${baseScaling.sourceSkillZone.toFixed(3)} + ${(zoneResults.skillMultiplier.additiveTotal * 100).toFixed(1)}%) × ${zoneResults.skillMultiplier.multiplierProduct.toFixed(3)} = ${(finalMultiplier * 100).toFixed(1)}%`
           : `(${(extraHitConfig.baseMultiplier * 100).toFixed(1)}% + ${(zoneResults.skillMultiplier.additiveTotal * 100).toFixed(1)}%) × ${zoneResults.skillMultiplier.multiplierProduct.toFixed(3)} = ${(finalMultiplier * 100).toFixed(1)}%`,
         elementBonusText: `${(elementBonus * 100).toFixed(1)}%`,
@@ -677,7 +691,8 @@ export function buildAnomalyBuffOptionsBySegmentKey(
   selectedAnomalyDamages: SelectedAnomalyCard[],
   fullCombinedModifierBuffList: SkillButtonBuff[],
   extraHitBuffList: Array<SkillButtonBuff & { effectKind: 'extraHit'; extraHitConfig: NonNullable<SkillButtonBuff['extraHitConfig']> }>,
-  buffStackCounts: Record<string, number> = {}
+  buffStackCounts: Record<string, number> = {},
+  actor = '',
 ): Record<string, AppliedBuffTagViewModel[]> {
   const nextMap: Record<string, AppliedBuffTagViewModel[]> = {};
 
@@ -685,15 +700,16 @@ export function buildAnomalyBuffOptionsBySegmentKey(
     const appliedBuffs = card.selectedBuffIds.length === 0
       ? [...fullCombinedModifierBuffList]
       : [...fullCombinedModifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id) || buff.source === 'anomaly_state')];
-    nextMap[card.id] = buildAppliedBuffTags(appliedBuffs, buffStackCounts);
+    nextMap[card.id] = buildAppliedBuffTags(appliedBuffs.filter((buff) => card.key === 'smash' || !isMingheSmashBonus(buff)), buffStackCounts);
   });
 
   extraHitBuffList.forEach((buff) => {
     const baseSegmentKey = `buff-extra-hit-${buff.id}`;
-    const appliedBuffTags = buildAppliedBuffTags(fullCombinedModifierBuffList, buffStackCounts);
+    const availableBuffs = fullCombinedModifierBuffList.filter((item) => !isMingheSmashBonus(item) && (!buff.extraHitConfig.mingheThunder || appliesToThunder(item, actor)));
+    const appliedBuffTags = buildAppliedBuffTags(availableBuffs, buffStackCounts);
     nextMap[baseSegmentKey] = appliedBuffTags;
     const stackCount = normalizeExtraHitStackCount(buff, buffStackCounts);
-    if (buff.category === 'countable') {
+    if (buff.category === 'countable' && !buff.extraHitConfig.mingheThunder) {
       Array.from({ length: stackCount }, (_, index) => {
         nextMap[`${baseSegmentKey}-${index + 1}`] = appliedBuffTags;
       });

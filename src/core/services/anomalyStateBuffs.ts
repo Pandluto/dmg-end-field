@@ -65,22 +65,23 @@ export function buildAnomalyStateSnapshotBuffs(
 ): SkillButtonBuff[] {
   return snapshots.flatMap((snapshot): SkillButtonBuff[] => {
     if (snapshot.key === 'conductive') {
-      return [{
+      const magic: SkillButtonBuff = {
         id: `anomaly-state-snapshot-${snapshot.id}`,
         name: snapshot.key,
-        displayName: '导电',
+        displayName: snapshot.special ? '特殊导电' : '导电',
         sourceName: snapshot.sourceCharacterName,
         level: `${snapshot.level}层`,
         type: 'magicFragile',
         value: snapshot.effectValue,
-        description: '导电提供法术易伤',
+        description: snapshot.special ? '明河施加的导电，物理与法术均享受同一快照易伤。' : '导电提供法术易伤',
         source: 'anomaly_state_snapshot',
         condition: '异常状态快照',
         refCount: 1,
         target: { mode: 'all' },
         ownerCharacterId: snapshot.sourceCharacterId,
         ownerBuffDomain: 'operator',
-      }];
+      };
+      return snapshot.special ? [magic, { ...magic, id: magic.id + '-physical', type: 'physicalFragile' }] : [magic];
     }
 
     if (snapshot.key === 'armor-break') {

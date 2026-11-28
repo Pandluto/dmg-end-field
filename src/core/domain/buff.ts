@@ -18,7 +18,8 @@ export interface BuffMultiplier {
 export interface BuffCalculationMeta {
   multiplier?: BuffMultiplier;
 }
-export type BuffExtraHitTrigger = 'physicalAbnormal';
+export type BuffExtraHitTrigger = 'physicalAbnormal' | 'normalAttack' | 'forcedCombustion';
+export type FollowUpAttack = 'rain' | 'finalRain' | 'frozenFinisher';
 export type BuffExtraHitDamageType = 'physical' | 'magic' | 'fire' | 'electric' | 'ice' | 'nature';
 export type BuffExtraHitSkillType = '' | 'A' | 'B' | 'E' | 'Q' | 'Dot';
 export type BuffExtraHitFormulaMode = 'inherited' | 'sourceSkill';
@@ -29,9 +30,15 @@ export interface BuffExtraHitConfig {
   damageType: BuffExtraHitDamageType;
   skillType: BuffExtraHitSkillType;
   baseMultiplier: number;
+  /** User-selected 殷雷 card. A stack is one thunder layer, not a separate impact. */
+  mingheThunder?: { artsPerPoint: number; nearbyFactor?: number };
   imbalanceValue: number;
   cooldownSeconds: number;
   trigger: BuffExtraHitTrigger;
+  durationSeconds?: number;
+  attackOrder?: FollowUpAttack;
+  sourceSkillLevelType?: 'Q';
+  levels?: Record<string, number>;
   /** 缺省为 inherited，保证旧数据继续使用原有额外伤害公式。 */
   formulaMode?: BuffExtraHitFormulaMode;
   /** 仅 sourceSkill 模式使用；缺省为物理异常等级曲线。 */

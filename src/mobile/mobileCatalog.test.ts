@@ -6,7 +6,10 @@ import {
   createEmptyMobileDraft,
   normalizeMobileDraft,
 } from './mobileDraft';
-import { buildMobileRuntimeState } from './mobileRuntime';
+import { buildMobileRuntimeState, resolveMobileSkillTemplate } from './mobileRuntime';
+import { INK_SETTLEMENT_SKILL, SUI_OPERATOR } from '../core/calculators/timelineMechanics';
+import type { Character } from '../types';
+import type { MobileTimelineAction } from './model';
 import {
   mobileDraftToTimelinePayload,
   timelinePayloadToMobileDraft,
@@ -204,6 +207,106 @@ try {
   );
   assert.ok(Math.abs(runtimeWithRdps.report.rdps.residualTotal) < 1e-6);
   assert.ok(runtimeWithRdps.report.rdps.accountingError < 1e-6);
+
+  const sui = catalog.characters.find((candidate) => candidate.id === SUI_OPERATOR);
+  assert.ok(sui);
+  const suiWithStages: Character = {
+    ...sui,
+    sandboxSkills: [
+      ...(sui.sandboxSkills ?? []).filter((entry) => !['skill-B-2', 'skill-B-3', INK_SETTLEMENT_SKILL].includes(entry.id)),
+      { id: 'skill-B-2', buttonType: 'B', displayName: '起墨', hitCount: 0, customHits: [] },
+      { id: 'skill-B-3', buttonType: 'B', displayName: '收笔', hitCount: 0, customHits: [] },
+      { id: INK_SETTLEMENT_SKILL, buttonType: 'B', displayName: '笔意结算', hitCount: 0, customHits: [] },
+    ],
+  };
+  const mechanicsCatalog = {
+    ...catalog,
+    characters: catalog.characters.map((candidate) => candidate.id === SUI_OPERATOR ? suiWithStages : candidate),
+  };
+  const newAction = (
+    actor: Character, key: string, id: string, facts?: MobileTimelineAction['combatFacts'],
+  ): MobileTimelineAction => {
+    const selectedSkill = actor.sandboxSkills?.find((candidate) => candidate.id === key);
+    assert.ok(selectedSkill, `${actor.name} ${key}`);
+    return {
+      id, operatorId: actor.id, skillType: selectedSkill.buttonType,
+      runtimeSkillId: key, skillName: selectedSkill.displayName, combatFacts: facts,
+      buffs: [], buffStackCounts: {}, buffStackCountsByHitKey: {}, globallyDisabledBuffIds: [],
+      disabledBuffIdsByHitKey: {}, disabledHitKeys: [], targetResistance: {},
+    };
+  };
+  const withMechanics = createEmptyMobileDraft(200);
+  withMechanics.selectedOperatorIds = [sui.id, character.id];
+  for (const actor of [suiWithStages, character]) {
+    withMechanics.operatorConfigs[actor.id] = createDefaultMobileOperatorConfig(actor);
+  }
+  withMechanics.activeOperatorId = sui.id;
+  withMechanics.operatorConfigs[sui.id].skillLevels.B = 'M3';
+  withMechanics.slots[0].action = newAction(suiWithStages, 'skill-B-2', 'ink-start');
+  withMechanics.slots[1].action = newAction(character, skill.id, 'before');
+  const settlement = newAction(suiWithStages, INK_SETTLEMENT_SKILL, 'ink-settle');
+  withMechanics.slots[2].action = settlement;
+  withMechanics.slots[3].action = newAction(suiWithStages, 'skill-B-3', 'ink-end');
+  const after = newAction(character, skill.id, 'after');
+  withMechanics.slots[4].action = after;
+  const unset = buildMobileRuntimeState(withMechanics, mechanicsCatalog);
+  assert.equal(unset.report.mechanics, undefined);
+  const withSelections = [
+    { actionId: 'before', hitKey: unset.slotCalculations[withMechanics.slots[1].id].result.hits[0].hit.key },
+    { actionId: 'after', hitKey: unset.slotCalculations[withMechanics.slots[4].id].result.hits[0].hit.key },
+  ];
+  settlement.combatFacts = { inkSelection: withSelections };
+  const played = buildMobileRuntimeState(withMechanics, mechanicsCatalog);
+  const playedSlot = (index: number) => played.slotCalculations[withMechanics.slots[index].id];
+  const ink = played.report.mechanics?.events.find((event) => event.kind === 'ink');
+  assert.equal(ink?.buttonId, 'ink-settle');
+  assert.equal(ink?.element, 'ice');
+  assert.equal(playedSlot(0).result.hits.length, 0);
+  assert.equal(playedSlot(3).result.hits.length, 0);
+  assert.equal(playedSlot(2).result.hits.length, 0);
+  assert.equal(playedSlot(2).inkSettlement?.hits.length, 2);
+  const recordedHits = [playedSlot(1), playedSlot(4)].map((row) => row.result.hits[0]);
+  assert.ok(ink && Math.abs(ink.expected - recordedHits.reduce((sum, row) => sum + row.expected.final, 0) * 0.13) < 1e-8);
+  assert.equal(playedSlot(2).result.summary.totalExpected, ink.expected);
+  assert.ok(Math.abs(ink.crit - recordedHits.reduce((sum, row) => sum + row.crit.final, 0) * 0.13) < 1e-8);
+  assert.ok(Math.abs(ink.nonCrit - recordedHits.reduce((sum, row) => sum + row.nonCrit.final, 0) * 0.13) < 1e-8);
+  assert.ok(Math.abs(played.report.totalExpected - unset.report.totalExpected - ink.expected) < 1e-8);
+  const coldTotal = (report: typeof played.report) => report.byElement?.find((row) => row.element === '寒冷')?.expected ?? 0;
+  assert.ok(Math.abs(coldTotal(played.report) - coldTotal(unset.report) - ink.expected) < 1e-8);
+
+  // These are real Buff instances attached to the actual settlement slot.
+  settlement.buffs = ['iceAmplify', 'iceVulnerability', 'critRateBoost'].map((type) => ({
+    id: 'test-' + type, name: type, displayName: type, sourceName: '测试', type, value: 0.8, refCount: 1,
+  }));
+  settlement.targetResistance = { iceResistance: 80 };
+  const buffed = buildMobileRuntimeState(withMechanics, mechanicsCatalog);
+  assert.deepEqual(buffed.report.mechanics?.events, played.report.mechanics?.events);
+  assert.equal(buffed.report.totalExpected, played.report.totalExpected);
+  settlement.buffs = [];
+  settlement.targetResistance = {};
+  after.disabledHitKeys = [withSelections[1].hitKey];
+  assert.equal(buildMobileRuntimeState(withMechanics, mechanicsCatalog).slotCalculations[withMechanics.slots[2].id].inkSettlement?.hits.length, 1);
+  after.disabledHitKeys = [];
+
+  withMechanics.activePage = 'report';
+  const replayWithRdps = buildMobileRuntimeState(withMechanics, mechanicsCatalog).report;
+  assert.ok(replayWithRdps.rdps && replayWithRdps.rdps.accountingError < 1e-6);
+  assert.ok(Math.abs(replayWithRdps.totalExpected - played.report.totalExpected) < 1e-8);
+  const roundTrip = timelinePayloadToMobileDraft(mobileDraftToTimelinePayload(withMechanics, mechanicsCatalog), mechanicsCatalog);
+  const recovered = roundTrip.slots.find((slot) => slot.action?.id === 'ink-settle')?.action;
+  assert.deepEqual(recovered?.combatFacts, { inkSelection: withSelections });
+  assert.equal(recovered?.runtimeSkillId, INK_SETTLEMENT_SKILL);
+  assert.equal(recovered?.skillName, '笔意结算');
+  assert.deepEqual(buildMobileRuntimeState(roundTrip, mechanicsCatalog).report.mechanics?.events, played.report.mechanics?.events);
+
+  const crossTypeConfig = createDefaultMobileOperatorConfig(suiWithStages);
+  crossTypeConfig.skillLevels.E = 'L1';
+  const crossTypeAction = newAction(suiWithStages, 'skill-B-1', 'cross-type-hit');
+  crossTypeAction.customHits = [{
+    key: 'different-skill-type', displayName: '战技按键连携伤害', element: 'nature',
+    skillType: 'E', multiplier: 1, levels: { L1: 2, M3: 5 },
+  }];
+  assert.equal(resolveMobileSkillTemplate(suiWithStages, crossTypeConfig, crossTypeAction).hits[0].multiplier, 2);
 } finally {
   globalThis.fetch = originalFetch;
   if (originalWindow) {

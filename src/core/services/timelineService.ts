@@ -24,6 +24,7 @@ import {
   loadTimelineData as loadTimelineRepo,
 } from '../repositories';
 import { cleanupBuffsOnButtonRemove, recomputeSkillButtonPanel } from './buffService';
+import { isMigratedUltimate } from './legacyRotationNotice';
 
 /**
  * 创建空的 Timeline 数据
@@ -328,6 +329,7 @@ export function addSkillButton(
     skillDisplayName: buttonData.skillDisplayName,
     skillIconUrl: buttonData.skillIconUrl,
     customHits: buttonData.customHits,
+    ...(isMigratedUltimate(buttonData) ? { combatFacts: { currentUltimateRotation: true } } : {}),
     selectedBuff: [],
     panelConfig: {
       selectedBuff: [],
@@ -688,6 +690,12 @@ export function updateSkillButtonType(
       skillDisplayName: nextSkillDisplayName,
       skillIconUrl: nextSkillIconUrl,
       customHits: nextCustomHits,
+      ...(isMigratedUltimate({
+        characterId: existingPersistedButton.characterId,
+        skillType: nextSkillType,
+        runtimeSkillId: nextRuntimeSkillId,
+        skillDisplayName: nextSkillDisplayName,
+      }) ? { combatFacts: { ...existingPersistedButton.combatFacts, currentUltimateRotation: true } } : {}),
       updatedAt: Date.now(),
     };
     upsertSkillButton(updatedPersistedButton);

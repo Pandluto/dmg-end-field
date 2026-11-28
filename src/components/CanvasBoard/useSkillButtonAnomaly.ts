@@ -1,3 +1,5 @@
+import { MINGHE_ID, sourceArtsAtButton } from '../../core/calculators/mingheManualBuffs';
+import { calculateStateEffectEnhancement } from '../../core/calculators/anomalyStateEffect';
 import { useCallback, useMemo, useState } from 'react';
 import { calculateBuffTotals } from '../../core/calculators/buffCalculator';
 import { getCharacterSourceSkillBoostSnapshot } from '../../core/repositories/operatorConfigRepository';
@@ -36,6 +38,7 @@ interface UseSkillButtonAnomalyParams {
   characterName: string;
   selectedCharacters: CharacterRef[];
   modifierBuffList: SkillButtonBuff[];
+  buffStackCounts?: Record<string, number>;
 }
 
 function buildMockAnomalyCard(
@@ -151,6 +154,7 @@ export function useSkillButtonAnomaly({
   characterName,
   selectedCharacters,
   modifierBuffList,
+  buffStackCounts,
 }: UseSkillButtonAnomalyParams) {
   const [activeAnomalyGroup, setActiveAnomalyGroup] = useState<AnomalyCategory>('magic');
   const [activeAnomalyKey, setActiveAnomalyKey] = useState<string | null>(null);
@@ -161,6 +165,8 @@ export function useSkillButtonAnomaly({
   const [activeAnomalyStateKey, setActiveAnomalyStateKey] = useState<'conductive' | 'corrosion' | 'armor-break' | null>(null);
   const [activeAnomalyStateLevel, setActiveAnomalyStateLevel] = useState(1);
   const [activeAnomalyStateSourceId, setActiveAnomalyStateSourceId] = useState<string | null>(null);
+  const [specialOverride, setSpecialOverride] = useState<boolean>();
+  const specialConductive = activeAnomalyStateKey === 'conductive' && (specialOverride ?? activeAnomalyStateSourceId === MINGHE_ID);
   const [activeAnomalyStateDurationSeconds, setActiveAnomalyStateDurationSeconds] = useState(0);
   const [selectedStatusCards, setSelectedStatusCards] = useState<SelectedAnomalyCard[]>([]);
   const [selectedAnomalyDamages, setSelectedAnomalyDamages] = useState<SelectedAnomalyCard[]>([]);
@@ -269,15 +275,17 @@ export function useSkillButtonAnomaly({
     if (buffs.length === 0) {
       return baseSourceSkillBoost;
     }
-    return baseSourceSkillBoost + calculateBuffTotals(buffs).sourceSkillBoost;
-  }, [getCharacterSourceSkillBoost]);
+    return baseSourceSkillBoost + calculateBuffTotals(buffs, buffStackCounts).sourceSkillBoost;
+  }, [buffStackCounts, getCharacterSourceSkillBoost]);
 
   const activeAnomalyStateSourceSkillBoost = useMemo(
-    () => getEffectiveCharacterSourceSkillBoost(
+    () => activeAnomalyStateSourceId === MINGHE_ID
+      ? sourceArtsAtButton(getCharacterSourceSkillBoostSnapshot(MINGHE_ID), buttonCharacterId, modifierBuffList, buffStackCounts)
+      : getEffectiveCharacterSourceSkillBoost(
       activeAnomalyStateSourceId,
       activeAnomalyStateSourceId === buttonCharacterId ? fullCombinedModifierBuffList : []
     ),
-    [activeAnomalyStateSourceId, buttonCharacterId, fullCombinedModifierBuffList, getEffectiveCharacterSourceSkillBoost]
+    [activeAnomalyStateSourceId, buttonCharacterId, modifierBuffList, buffStackCounts, fullCombinedModifierBuffList, getEffectiveCharacterSourceSkillBoost]
   );
 
   const activeAnomalyPreview = useMemo(() => {
@@ -369,9 +377,7 @@ export function useSkillButtonAnomaly({
       return null;
     }
 
-    const effectEnhancement = activeAnomalyStateSourceSkillBoost > 0
-      ? (2 * activeAnomalyStateSourceSkillBoost) / (activeAnomalyStateSourceSkillBoost + 300)
-      : 0;
+    const effectEnhancement = calculateStateEffectEnhancement(activeAnomalyStateSourceSkillBoost);
 
     if (activeAnomalyStateOption.key === 'conductive') {
       const baseRate = [0.12, 0.16, 0.2, 0.24][activeAnomalyStateLevel - 1] ?? 0.12;
@@ -383,7 +389,7 @@ export function useSkillButtonAnomaly({
           `源石技艺强度快照: ${activeAnomalyStateSourceSkillBoost.toFixed(1)}`,
           `源石技艺强度区: × ${(1 + effectEnhancement).toFixed(3)}`,
           `异常等级: ${activeAnomalyStateLevel} 层`,
-          `快照效果: ${(effectValue * 100).toFixed(1)}% 法术易伤`,
+          `快照效果: ${(effectValue * 100).toFixed(1)}% ${specialConductive ? '物理与法术易伤' : '法术易伤'}`,
         ],
       };
     }
@@ -426,7 +432,7 @@ export function useSkillButtonAnomaly({
         `当前计算口径: ${currentSeconds.toFixed(0)}s = ${currentCorrosion.toFixed(2)} 点全属性降抗`,
       ],
     };
-  }, [activeAnomalyStateDurationSeconds, activeAnomalyStateLevel, activeAnomalyStateOption, activeAnomalyStateSourceCharacter?.name, activeAnomalyStateSourceSkillBoost]);
+  }, [activeAnomalyStateDurationSeconds, activeAnomalyStateLevel, activeAnomalyStateOption, activeAnomalyStateSourceCharacter?.name, activeAnomalyStateSourceSkillBoost, specialConductive]);
 
   const availableAnomalyStateSnapshots = useMemo(() => {
     const selectedIdSet = new Set(selectedAnomalyStateSnapshotIds);
@@ -464,7 +470,8 @@ export function useSkillButtonAnomaly({
     setActiveAnomalyStateDurationSeconds(option?.supportsDuration ? (
       option.key === 'corrosion' ? 0 : (getAnomalyDurationOptions({ ...option, kind: 'state', supportsSource: true } as AnomalyOption)[0] ?? 0)
     ) : 0);
-    setActiveAnomalyStateSourceId(sourceCharacters[0]?.id ?? buttonCharacterId);
+    setActiveAnomalyStateSourceId(buttonCharacterId || sourceCharacters[0]?.id);
+    setSpecialOverride(undefined);
   }, [buttonCharacterId, sourceCharacters]);
 
   const handleApplyActiveAnomaly = useCallback(() => {
@@ -504,7 +511,8 @@ export function useSkillButtonAnomaly({
     };
     const snapshot = createAnomalyStateSnapshot({
       key: activeAnomalyStateOption.key,
-      label: activeAnomalyStateOption.label,
+      label: specialConductive ? '特殊导电' : activeAnomalyStateOption.label,
+      ...(specialConductive && {special: true}),
       level: activeAnomalyStateLevel,
       sourceButtonId: buttonId,
       sourceCharacterId: activeAnomalyStateSourceCharacter.id,
@@ -516,7 +524,7 @@ export function useSkillButtonAnomaly({
       maxCorrosion: corrosionPreview.maxCorrosion,
       currentCorrosion: corrosionPreview.currentCorrosion,
       durationSeconds: activeAnomalyStateOption.supportsDuration ? activeAnomalyStateDurationSeconds : undefined,
-      primaryText: `${activeAnomalyStateOption.label} Lv${activeAnomalyStateLevel} · 来源 ${activeAnomalyStateSourceCharacter.name}`,
+      primaryText: `${specialConductive ? '特殊导电' : activeAnomalyStateOption.label} Lv${activeAnomalyStateLevel} · 来源 ${activeAnomalyStateSourceCharacter.name}`,
       secondaryText: activeAnomalyStatePreview.lines[5] ?? activeAnomalyStatePreview.lines[4] ?? activeAnomalyStateOption.label,
       tertiaryText: activeAnomalyStateOption.key === 'corrosion'
         ? `当前 ${activeAnomalyStateDurationSeconds}s`
@@ -533,7 +541,7 @@ export function useSkillButtonAnomaly({
     ];
     refreshCachedAnomalyStateSnapshots();
     applyAnomalyCards(selectedStatusCards, selectedAnomalyDamages, nextIds);
-  }, [activeAnomalyStateDurationSeconds, activeAnomalyStateLevel, activeAnomalyStateOption, activeAnomalyStatePreview, activeAnomalyStateSourceCharacter, activeAnomalyStateSourceSkillBoost, applyAnomalyCards, buttonId, refreshCachedAnomalyStateSnapshots, selectedAnomalyDamages, selectedAnomalyStateSnapshotIds, selectedStatusCards]);
+  }, [activeAnomalyStateDurationSeconds, activeAnomalyStateLevel, activeAnomalyStateOption, activeAnomalyStatePreview, activeAnomalyStateSourceCharacter, activeAnomalyStateSourceSkillBoost, applyAnomalyCards, buttonId, refreshCachedAnomalyStateSnapshots, selectedAnomalyDamages, selectedAnomalyStateSnapshotIds, selectedStatusCards, specialConductive]);
 
   const removeAnomalyCard = useCallback((kind: AnomalyCardKind, cardId: string) => {
     if (kind === 'state') {
@@ -634,7 +642,9 @@ export function useSkillButtonAnomaly({
     setActiveAnomalySourceId,
     setActiveAnomalyStateDurationSeconds,
     setActiveAnomalyStateLevel,
-    setActiveAnomalyStateSourceId,
+    setActiveAnomalyStateSourceId: (id: string) => {setActiveAnomalyStateSourceId(id); setSpecialOverride(undefined);},
+    specialConductive,
+    setSpecialConductive: setSpecialOverride,
     setActiveDurationSeconds,
     setIncludeDotInTotal: (value: boolean) => setBurnDamageMode(value ? 'dotOnly' : 'initialOnly'),
     setBurnDamageMode,

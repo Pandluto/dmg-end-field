@@ -418,7 +418,16 @@ export function validateDraftBuffEffects(draft: { buffs: OperatorBuffs }) {
   ));
 }
 
+export function getBuffEffectTypeLabel(effect: OperatorBuffEffect) {
+  if (effect.effectKind === 'extraHit') return '额外伤害段';
+  if (effect.type) return getOperatorBuffTypeDisplayLabel(effect.type);
+  return effect.description ? '机制说明' : '未设置类型';
+}
+
 export function getBuffEffectSummary(effect: OperatorBuffEffect) {
+  if (effect.effectKind === 'extraHit' && effect.extraHitConfig?.trigger === 'forcedCombustion') {
+    return `直接施加燃烧 · 每秒一次 · 持续 ${effect.extraHitConfig.durationSeconds} 秒`;
+  }
   const mode = effect.effectKind === 'extraHit'
     ? `${effect.extraHitConfig ? formatExtraHitFormulaLabel(effect.extraHitConfig) : '普通继承段'} / ${((effect.extraHitConfig?.baseMultiplier ?? 1) * 100).toFixed(0)}% ${effect.extraHitConfig?.damageType ?? 'physical'} / ${effect.extraHitConfig?.skillType || '空'} / ${effect.category === 'countable' ? `计段/${effect.maxStacks ?? 1}` : '条件单段'}`
     : effect.category === 'condition' ? '条件' : effect.category === 'countable' ? `计层/${effect.maxStacks ?? 1}` : '常驻';

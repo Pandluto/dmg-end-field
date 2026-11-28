@@ -32,6 +32,10 @@ import {
 export type { PersistedSkillButton, SkillButtonTable, BuffList };
 
 const isClient = typeof window !== 'undefined';
+const inkInputKeys = new Set<string>([
+  STORAGE_KEYS.SKILL_BUTTON_TABLE, STORAGE_KEYS.ALL_BUFF_LIST, STORAGE_KEYS.CHARACTER_INPUT_MAP,
+  STORAGE_KEYS.CHARACTER_COMPUTED_MAP, STORAGE_KEYS.OPERATOR_CONFIG_PAGE_CACHE,
+]);
 const DEFAULT_SKILL_LEVEL_MODE_MAP: Record<SkillPanelKey, SkillLevelMode> = {
   A: 'L9',
   B: 'L9',
@@ -57,6 +61,9 @@ export const safeSessionStorage = {
 
   setItem(key: string, value: string): void {
     if (!isClient) return;
+    if (inkInputKeys.has(key) && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('timeline-ink-input-changed'));
+    }
     if (setUserWorkspaceStorageItem(key, value)) return;
     try {
       window.sessionStorage.setItem(key, value);

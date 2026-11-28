@@ -100,7 +100,7 @@ function formatSnapshotValue(snapshot: AnomalyStateSnapshot): string {
 function formatSnapshotField(snapshot: AnomalyStateSnapshot): string {
   switch (snapshot.key) {
     case 'conductive':
-      return '法术易伤';
+      return snapshot.special ? '物理与法术易伤' : '法术易伤';
     case 'armor-break':
       return '物伤易伤';
     case 'corrosion':
@@ -255,6 +255,8 @@ export function SkillButtonStatePanel({
 }
 
 interface SkillButtonAnomalyStatePanelProps {
+  specialConductive: boolean;
+  onSetSpecialConductive: (special: boolean) => void;
   activeAnomalyStateOption: AnomalyStateOption | null;
   activeAnomalyStateLevel: number;
   activeAnomalyStateDurationSeconds: number;
@@ -271,6 +273,8 @@ interface SkillButtonAnomalyStatePanelProps {
 }
 
 export function SkillButtonAnomalyStatePanel({
+  specialConductive,
+  onSetSpecialConductive,
   activeAnomalyStateOption,
   activeAnomalyStateLevel,
   activeAnomalyStateDurationSeconds,
@@ -307,8 +311,8 @@ export function SkillButtonAnomalyStatePanel({
           <div className="anomaly-inline-panel">
             <div className="anomaly-inline-panel-head">
               <div>
-                <p className="anomaly-config-title">{activeAnomalyStateOption.label}</p>
-                <p className="anomaly-config-subtitle">异常状态快照 Buff</p>
+                <p className="anomaly-config-title">{specialConductive ? '特殊导电' : activeAnomalyStateOption.label}</p>
+                <p className="anomaly-config-subtitle">{specialConductive ? '电磁异常伤害 / 物理与法术易伤' : '异常状态快照 Buff'}</p>
               </div>
               <button className="anomaly-apply-btn" onClick={onCreateSnapshot}>创建快照</button>
             </div>
@@ -343,6 +347,10 @@ export function SkillButtonAnomalyStatePanel({
                   onSelect={(value) => onSetActiveAnomalyStateDurationSeconds(Number(value))}
                 />
               ) : null}
+              {activeAnomalyStateOption.key === 'conductive' && <label className="anomaly-special-conductive">
+                <input type="checkbox" checked={specialConductive} onChange={(event) => onSetSpecialConductive(event.target.checked)} />
+                特殊导电（物理与法术易伤）
+              </label>}
             </div>
 
             <div className="anomaly-live-preview">
@@ -382,6 +390,7 @@ export function SkillButtonAnomalyStatePanel({
                   >
                     <span className="anomaly-board-card-title">{formatSnapshotName(snapshot)}</span>
                     <span>{snapshot.sourceCharacterName}</span>
+                    {snapshot.special && <span>电磁异常伤害 / 物理与法术易伤</span>}
                   </div>
                 ))
               )}

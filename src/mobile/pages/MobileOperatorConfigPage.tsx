@@ -18,7 +18,6 @@ import type {
   MobileOperatorConfig,
 } from '../model';
 import { MobilePortal } from '../components/MobilePortal';
-import { EquipmentSetFilter, getEquipmentPickerChoices } from '../../components/EquipmentSetFilter';
 import { normalizeAssetUrl, resolveAvatarUrl, resolveSkillIconUrl } from '../../utils/assetResolver';
 import './MobileOperatorConfigPage.css';
 
@@ -223,8 +222,6 @@ export function MobileOperatorConfigPage({
 }: MobileOperatorConfigPageProps) {
   const [isPanelDetailOpen, setIsPanelDetailOpen] = useState(false);
   const [picker, setPicker] = useState<ConfigPicker | null>(null);
-  const [equipmentSetFilter, setEquipmentSetFilter] = useState('');
-  const [equipmentSearch, setEquipmentSearch] = useState('');
 
   const selectedCharacters = useMemo(() => {
     const characterMap = new Map(
@@ -320,7 +317,9 @@ export function MobileOperatorConfigPage({
   const pickerEquipmentSlot = picker?.kind === 'equipment'
     ? EQUIPMENT_SLOTS.find(({ key }) => key === picker.slotKey) ?? null
     : null;
-  const equipmentChoices = getEquipmentPickerChoices(equipment, pickerEquipmentSlot?.part, equipmentSetFilter, equipmentSearch);
+  const pickerEquipmentItems = pickerEquipmentSlot
+    ? equipmentItems.filter((item) => item.part === pickerEquipmentSlot.part)
+    : [];
   const pickerEquipmentSelection = pickerEquipmentSlot
     ? currentConfig.equipment[pickerEquipmentSlot.key]
     : null;
@@ -591,10 +590,7 @@ export function MobileOperatorConfigPage({
                     <button
                       type="button"
                       className="mobile-operator-config-equipment-image"
-                      onClick={() => {
-                        setEquipmentSearch('');
-                        setPicker({ kind: 'equipment', slotKey: key });
-                      }}
+                      onClick={() => setPicker({ kind: 'equipment', slotKey: key })}
                       aria-label={`${selectedItem ? '更换' : '选择'}${label}`}
                       aria-haspopup="dialog"
                       aria-expanded={picker?.kind === 'equipment' && picker.slotKey === key}
@@ -707,16 +703,12 @@ export function MobileOperatorConfigPage({
                   <p>
                     {picker.kind === 'weapon'
                       ? `${compatibleWeapons.length} 件兼容武器`
-                      : `${equipmentChoices.items.length} 件${pickerEquipmentSlot?.part ?? '装备'}可选`}
+                      : `${pickerEquipmentItems.length} 件${pickerEquipmentSlot?.part ?? '装备'}可选`}
                   </p>
                 </div>
                 <button type="button" className="mobile-operator-config-picker-close" onClick={() => setPicker(null)} aria-label="关闭">×</button>
               </header>
 
-              {picker.kind === 'equipment' && (
-                <EquipmentSetFilter options={equipmentChoices.options} selected={equipmentChoices.selected}
-                  query={equipmentSearch} onSelect={setEquipmentSetFilter} onSearch={setEquipmentSearch} />
-              )}
               {picker.kind === 'weapon' ? (
                 <div className="mobile-operator-config-picker-grid">
                   <button
@@ -770,7 +762,7 @@ export function MobileOperatorConfigPage({
                     </span>
                     <span className="mobile-operator-config-picker-check" aria-hidden="true">{!pickerEquipmentSelection?.equipmentId ? '✓' : '＋'}</span>
                   </button>
-                  {equipmentChoices.items.map((item) => {
+                  {pickerEquipmentItems.map((item) => {
                     const selected = pickerEquipmentSelection?.equipmentId === item.equipmentId;
                     const effectLabels = Object.values(item.effects)
                       .filter((effect): effect is EquipmentEffect => Boolean(effect))

@@ -461,17 +461,11 @@ export function computeRdpsAttribution(
   return computeRdpsAttributionFromApplications({
     applications: collectRdpsAttributableApplications(inputs),
     actualTotal: evaluateDamageReportContext(inputs, undefined).totalExpected,
-    directDamageByCharacter: inputs.reduce((damageByCharacter, input) => {
-      const characterId = input.runtimeButton.characterId;
-      if (!characterId) return damageByCharacter;
-      const directDamage = evaluateDamageReportContext([input], {
-        enabledSourceKeys: NO_SOURCE_KEYS,
-        unattributedBuffsEnabled: false,
-        imbalanceEnabled: false,
-      }).totalExpected;
-      damageByCharacter.set(characterId, (damageByCharacter.get(characterId) ?? 0) + directDamage);
-      return damageByCharacter;
-    }, new Map<string, number>()),
+    directDamageByCharacter: evaluateDamageReportContext(inputs, {
+      enabledSourceKeys: NO_SOURCE_KEYS,
+      unattributedBuffsEnabled: false,
+      imbalanceEnabled: false,
+    }).expectedByCharacter,
     evaluateTotal: (enabledSourceKeys) => evaluateDamageReportContext(inputs, {
       enabledSourceKeys,
       imbalanceEnabled: false,

@@ -7,6 +7,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { Character, SkillType } from '../../types';
+import { isMigratedUltimate } from '../../core/services/legacyRotationNotice';
+import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
 import { getElementBackgroundColor } from '../../utils/assetResolver';
 import { MobilePortal } from '../components/MobilePortal';
 import { createMobileId } from '../mobileDraft';
@@ -67,7 +69,7 @@ const SKILL_LABELS: Record<SkillType, string> = {
 
 function getSkillOptions(character: Character): MobileTimelineSkillOption[] {
   if (character.sandboxSkills && character.sandboxSkills.length > 0) {
-    return character.sandboxSkills.map((skill) => ({
+    return character.sandboxSkills.filter((skill) => !isLegacyOperatorConditionalSkill(character.id, skill.id)).map((skill) => ({
       id: `${character.id}:${skill.id}`,
       runtimeSkillId: skill.id,
       skillType: skill.buttonType,
@@ -93,6 +95,10 @@ function buildAction(character: Character, skill: MobileTimelineSkillOption): Mo
     runtimeSkillId: skill.runtimeSkillId,
     skillName: skill.skillName,
     skillIconUrl: skill.skillIconUrl,
+    ...(isMigratedUltimate({
+      characterId: character.id, skillType: skill.skillType,
+      runtimeSkillId: skill.runtimeSkillId, skillDisplayName: skill.skillName,
+    }) ? { combatFacts: { currentUltimateRotation: true } } : {}),
     buffs: [],
     buffStackCounts: {},
     buffStackCountsByHitKey: {},
@@ -274,7 +280,8 @@ export function MobileTimelinePage({
 
   const chooseSkill = (skill: MobileTimelineSkillOption) => {
     if (!chooser?.operatorId || !chooserOperator) return;
-    onSetSlotAction(chooser.slotId, buildAction(chooserOperator, skill));
+    const action=buildAction(chooserOperator, skill);
+    onSetSlotAction(chooser.slotId, action);
     setChooser(null);
   };
 

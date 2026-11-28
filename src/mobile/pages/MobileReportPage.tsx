@@ -1200,7 +1200,7 @@ export function MobileReportPage({
   const [timelineNoteEditor, setTimelineNoteEditor] = useState<TimelineReportNoteEditor | null>(null);
   const exportStageRef = useRef<HTMLDivElement>(null);
   const exportPreviewUrlRef = useRef<string | null>(null);
-  const safeReport = report ?? {
+  const safeReport: MobileDamageReport = report ?? {
     totalExpected: 0,
     totalCrit: 0,
     totalNonCrit: 0,

@@ -280,6 +280,7 @@ export type SingleHitBuffTargetByBuffId = Record<string, string | null>;
 
 export interface SkillButtonPanelConfig {
   selectedBuff: string[];
+  legacyUltimateNoticeDismissed?: boolean;
   globallyDisabledBuffIds?: string[];
   manualDisabledBuffIdsBySegmentKey?: Record<string, string[]>;
   manualBuffStackCountsBySegmentKey?: Record<string, Record<string, number>>;
@@ -318,6 +319,7 @@ export interface PersistedAnomalyCard {
 
 export interface AnomalyStateSnapshot {
   id: number;
+  special?: boolean;
   key: 'conductive' | 'corrosion' | 'armor-break';
   label: string;
   level: number;
@@ -362,6 +364,7 @@ export interface SkillButtonResistanceConfig {
  * 存储在 skill-button 总表中
  */
 export interface PersistedSkillButton {
+  combatFacts?: import('../core/calculators/timelineMechanics').TimelineCombatFacts;
   id: string;                           // 按钮唯一 ID
   characterId?: string;                 // 干员 ID（兼容旧缓存可缺省）
   characterName: string;                // 干员名称

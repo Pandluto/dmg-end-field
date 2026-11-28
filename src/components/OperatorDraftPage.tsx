@@ -42,7 +42,6 @@ import {
   getNextDraftId,
   getNextHitKey,
   getNextSkillKeyByType,
-  getOperatorBuffTypeDisplayLabel,
   getSkillFilterKey,
   moveSkillKey,
   normalizeDraft,
@@ -383,6 +382,7 @@ export function OperatorDraftPage() {
   const selectedHit = selectedSkill && selectedHitKey ? selectedSkill.hitMeta[selectedHitKey] : null;
   const activeBuffGroup = draft.buffs[activeBuffGroupKey];
   const buffEffectEntries = Object.entries(activeBuffGroup.effects);
+  const mechanicNotes = Object.entries(draft.mechanicNotes?.[activeBuffGroupKey] ?? {});
   const selectedBuffEffect = selectedBuffEffectKey ? activeBuffGroup.effects[selectedBuffEffectKey] ?? null : null;
   const latestMessage = messages[0] ?? '';
 
@@ -920,9 +920,6 @@ export function OperatorDraftPage() {
     const nextDraft = cloneDraft(draft);
     const nextSkill = nextDraft.skills[selectedSkillKey];
     delete nextSkill.hitMeta[selectedHitKey];
-    if (Object.keys(nextSkill.hitMeta).length === 0) {
-      nextSkill.hitMeta.hit1 = createDefaultHit('hit1');
-    }
     syncHitCount(nextSkill);
     const nextSelectedHitKey = Object.keys(nextSkill.hitMeta)[0] ?? null;
     setDraft(nextDraft);
@@ -1423,6 +1420,14 @@ export function OperatorDraftPage() {
                           }
                         />
                       </label>
+                      <label className="is-wide">
+                        <span>技能说明</span>
+                        <textarea rows={3} value={selectedSkill.description ?? ''}
+                          onChange={(event) => {
+                            const description = event.currentTarget.value;
+                            updateSelectedSkill((skill) => ({ ...skill, description }));
+                          }} />
+                      </label>
                       <div className="operator-draft-inline-actions">
                         <span>{`hit 数：${selectedSkill.hitCount}`}</span>
                       </div>
@@ -1516,6 +1521,16 @@ export function OperatorDraftPage() {
                         {SKILL_BUTTON_TYPES.map((option) => <option key={option} value={option}>{option}</option>)}
                       </select>
                     </label>
+                    <label>
+                      <span>倍率取自</span>
+                      <select value={selectedHit.levelSourceType ?? ''} onChange={event => {
+                        const value = event.target.value as HitSkillType | '';
+                        updateSelectedHit(hit => ({ ...hit, levelSourceType: value || undefined }));
+                      }}>
+                        <option value="">与技能乘区相同</option>
+                        {SKILL_BUTTON_TYPES.map(option => <option key={option} value={option}>{option} 的技能等级</option>)}
+                      </select>
+                    </label>
                   </div>
                 ) : (
                   <p className="operator-draft-empty">当前没有选中的 hit。</p>
@@ -1527,7 +1542,7 @@ export function OperatorDraftPage() {
               <section className="operator-draft-buff-panel">
                 <div className="operator-draft-section-header">
                   <h3>干员 Buff</h3>
-                  <span>{buffEffectEntries.length} 个</span>
+                  <span>{buffEffectEntries.length} 个 Buff{mechanicNotes.length > 0 && ` · ${mechanicNotes.length} 条机制说明`}</span>
                 </div>
                 <div className="operator-draft-buff-tabs">
                   {OPERATOR_BUFF_GROUPS.map(({ key, label }) => (
@@ -1538,7 +1553,7 @@ export function OperatorDraftPage() {
                       onClick={() => setActiveBuffGroupKey(key)}
                     >
                       <span>{label}</span>
-                      <strong>{Object.keys(draft.buffs[key].effects).length}</strong>
+                      <strong>{Object.keys(draft.buffs[key].effects).length + Object.keys(draft.mechanicNotes?.[key] ?? {}).length}</strong>
                     </button>
                   ))}
                 </div>
@@ -1571,20 +1586,39 @@ export function OperatorDraftPage() {
                           }}
                         >
                           <strong>{effect.name || effectKey}</strong>
-                          <span>{effect.effectKind === 'extraHit' ? '额外伤害段' : effect.type ? getOperatorBuffTypeDisplayLabel(effect.type) : '未设置类型'}</span>
+                          <span>{draftBuffModel.getBuffEffectTypeLabel(effect)}</span>
                           <span>{draftBuffModel.getBuffEffectSummary(effect)}</span>
                         </button>
                       ))
-                    ) : (
-                      <p className="operator-draft-empty">当前分组没有 Buff effect。</p>
-                    )}
+                    ) : !mechanicNotes.length && <p className="operator-draft-empty">当前分组没有 Buff。</p>}
+                    {mechanicNotes.map(([key, note]) => (
+                      <details key={key} className="operator-draft-mechanic-note">
+                        <summary>{note.name}</summary>
+                        <label>机制说明
+                          <textarea value={note.description} onChange={(event) => {
+                            const description = event.target.value;
+                            setDraft((previous) => ({
+                              ...previous,
+                              mechanicNotes: {
+                                ...previous.mechanicNotes,
+                                [activeBuffGroupKey]: {
+                                  ...previous.mechanicNotes?.[activeBuffGroupKey],
+                                  [key]: { ...note, description },
+                                },
+                              },
+                            }));
+                          }} />
+                        </label>
+                      </details>
+                    ))}
                   </div>
                   {selectedBuffEffect ? (
                     <div className="operator-draft-buff-summary">
                       <strong>{selectedBuffEffect.name || selectedBuffEffect.effectId}</strong>
                       <span>{OPERATOR_BUFF_BUSINESS_TYPE_LABELS[draftBuffModel.deriveOperatorBuffBusinessType(selectedBuffEffect)]}</span>
-                      <span>{selectedBuffEffect.effectKind === 'extraHit' ? '额外伤害段' : selectedBuffEffect.type ? getOperatorBuffTypeDisplayLabel(selectedBuffEffect.type) : '未设置 typeKey'}</span>
+                      <span>{draftBuffModel.getBuffEffectTypeLabel(selectedBuffEffect)}</span>
                       <p>{draftBuffModel.getBuffEffectSummary(selectedBuffEffect)}</p>
+                      {selectedBuffEffect.description && <p>{selectedBuffEffect.description}</p>}
                       <button type="button" className="operator-draft-copy-button" onClick={() => setIsBuffDrawerOpen(true)}>打开编辑抽屉</button>
                     </div>
                   ) : null}

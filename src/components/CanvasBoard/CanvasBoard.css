@@ -23,6 +23,19 @@
   overflow: hidden;
 }
 
+.rotation-migration-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 12px;
+  line-height: 1.5;
+  font-size: 13px;
+  color: #463b20;
+  background: #fff5d8;
+}
+.rotation-migration-note button { flex: none; padding: 2px 8px; cursor: pointer; }
+
 .canvas-background-layer {
   position: absolute;
   inset: 0;

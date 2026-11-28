@@ -921,6 +921,26 @@ export function DamageReportPptPage() {
       </div>
       {reportMode === 'desktop' ? (
         <div className="report-ppt-scroll">
+          {Boolean(snapshot.mechanics?.events.length || snapshot.byElement?.length) && (
+            <section className="report-ppt-damage-breakdown" aria-label="伤害统计">
+              {Boolean(snapshot.mechanics?.events.length) && (
+                <details>
+                  <summary>排轴机制明细 · {snapshot.mechanics?.events.length} 次结算</summary>
+                  {snapshot.mechanics?.events.map((event) => (
+                    <p key={event.buttonId}>{event.label} · 寒冷真实伤害 · 期望 {formatInteger(event.expected)} · 暴击 {formatInteger(event.crit)} · 非暴 {formatInteger(event.nonCrit)}</p>
+                  ))}
+                </details>
+              )}
+              {Boolean(snapshot.byElement?.length) && (
+                <details>
+                  <summary>按伤害属性统计</summary>
+                  {snapshot.byElement?.map((row) => (
+                    <p key={row.element}>{row.element} · 期望 {formatInteger(row.expected)} · 暴击 {formatInteger(row.crit)} · 非暴 {formatInteger(row.nonCrit)}</p>
+                  ))}
+                </details>
+              )}
+            </section>
+          )}
           <TeamSlide
             characters={reportOperators}
             reportCharacters={snapshot.characters}

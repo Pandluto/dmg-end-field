@@ -21,6 +21,7 @@ export interface ResolvedSkillDamageTemplate {
   characterName: string;
   runtimeSkillId: string;
   displayName: string;
+  description?: string;
   buttonType: SkillType;
   hits: ResolvedHitTemplate[];
 }

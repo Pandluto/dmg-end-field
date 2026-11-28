@@ -1,4 +1,5 @@
 import type { Character, SandboxSkillHit } from '../types';
+import { normalizeCombatFacts } from '../core/calculators/timelineMechanics';
 import type {
   AnomalyStateSnapshot,
   HitResistanceInput,
@@ -121,6 +122,7 @@ function normalizeCustomHits(value: unknown): SandboxSkillHit[] {
     displayName: String(hit.displayName),
     multiplier: Number(hit.multiplier),
     ...(isRecord(hit.levels) ? { levels: normalizeNumberMap(hit.levels) } : {}),
+    ...(skillTypes.has(String(hit.levelSourceType)) ? { levelSourceType: hit.levelSourceType as SandboxSkillHit['skillType'] } : {}),
     element: hit.element as SandboxSkillHit['element'],
     skillType: hit.skillType as SandboxSkillHit['skillType'],
   }));
@@ -200,6 +202,7 @@ function normalizeAction(value: unknown): MobileTimelineAction | null {
         )),
       ) as HitResistanceInput
     : {};
+  const combatFacts = normalizeCombatFacts(value.combatFacts);
   return {
     id: value.id,
     operatorId: value.operatorId,
@@ -220,6 +223,7 @@ function normalizeAction(value: unknown): MobileTimelineAction | null {
     singleHitBuffTargetByBuffId,
     disabledHitKeys: normalizeStringArray(value.disabledHitKeys),
     targetResistance,
+    ...(combatFacts ? { combatFacts } : {}),
     anomalyStatuses: normalizeAnomalyCards(value.anomalyStatuses, 'state'),
     anomalyDamages: normalizeAnomalyCards(value.anomalyDamages, 'damage'),
     anomalyStateSnapshots: normalizeAnomalyStateSnapshots(value.anomalyStateSnapshots),

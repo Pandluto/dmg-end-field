@@ -178,3 +178,21 @@ const artsSourceSkillHit = buildSourceSkillExtraHit('artsBurst');
 assertEqual(artsSourceSkillHit.levelCoefficientText, '1.454', 'arts burst curve should use the 196 denominator');
 assertEqual(artsSourceSkillHit.multiplierFormulaText, '(290.8% + 0.0%) × 1.000', 'arts-burst source-skill formula should scale the base multiplier');
 assertClose(artsSourceSkillHit.nonCritValue, 1454.0816326530612, 'arts-burst source-skill extra hit should apply level and source-skill coefficients');
+
+const forcedConfig = { ...extraHitBuff.extraHitConfig, key: 'forced-combustion', damageType: 'fire' as const,
+  trigger: 'forcedCombustion' as const, durationSeconds: 5, baseMultiplier: 0 };
+const burnInputs = {
+  panelBase: null, panelData: { atk: 1000, critRate: 0.5, critDmg: 1 }, hitCards: [],
+  buttonCharacterId: 'chr_0040_sweetpie', element: 'nature', damageBonus: zeroDamageBonus,
+  fullCombinedModifierBuffList: [], manuallyDisabledBuffIdsBySegmentKey: {}, getEffectiveCharacterSourceSkillBoost: () => 80,
+};
+const forced = buildAnomalyDamageSegments({ ...burnInputs, selectedAnomalyDamages: [],
+  extraHitBuffList: [{ ...extraHitBuff, extraHitConfig: forcedConfig }] });
+const standard = buildAnomalyDamageSegments({ ...burnInputs, selectedAnomalyDamages: [
+  { ...anomalyCards[1], burnDamageMode: 'splitDot', durationSeconds: 5 },
+], extraHitBuffList: [] });
+assertEqual(forced.length, 5, 'a directly applied burn lasts five ticks without an arts attachment');
+forced.forEach((row, i) => {
+  assertClose(row.expectedValue, standard[i].expectedValue, 'forced burn uses ordinary burn damage');
+  assertClose(row.nonCritValue, standard[i].nonCritValue, 'forced burn uses ordinary noncritical damage');
+});
