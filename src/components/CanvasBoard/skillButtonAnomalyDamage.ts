@@ -8,7 +8,7 @@ import {
   type HitBuffZoneResults,
 } from '../../core/calculators/buffZoneCalculator';
 import { getBuffTypeRegistryEntry } from '../../core/domain/buffTypeRegistry';
-import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, type MinghePanel } from '../../core/calculators/mingheManualBuffs';
+import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, sourceAttackAtButton, type MinghePanel } from '../../core/calculators/mingheManualBuffs';
 import {
   resolveExtraHitBaseScaling,
   resolveSpecialDamageLevelCoefficient,
@@ -546,7 +546,7 @@ export function buildAnomalyDamageSegments({
     const stackCount = normalizeExtraHitStackCount(buff, buffStackCounts);
     const actorAttack = extraHitConfig.mingheThunder && buttonCharacterId === MINGHE_ID && panelBase
       ? buildPanelFromBase(panelBase, panelData, fullCombinedModifierBuffList, buffStackCounts)?.atk : undefined;
-    const panelForThunder = minghePanel && { ...minghePanel, atk: actorAttack ?? minghePanel.atk,
+    const panelForThunder = minghePanel && { ...minghePanel, atk: sourceAttackAtButton(minghePanel,buttonCharacterId,fullCombinedModifierBuffList,buffStackCounts,actorAttack),
       sourceSkill: sourceArtsAtButton(minghePanel.sourceSkill, buttonCharacterId, fullCombinedModifierBuffList, buffStackCounts) };
     if (stackCount === 0) return [];
     const thunder = mingheThunderBase(extraHitConfig,stackCount,panelForThunder);

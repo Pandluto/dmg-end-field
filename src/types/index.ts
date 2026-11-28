@@ -1,3 +1,4 @@
+import type { OperatorBuffMetadata, OperatorPotentialModifier } from '../core/domain/operatorModifier';
 /**
  * 全项目类型定义
  * 包含视图类型、技能类型、坐标/尺寸接口、干员数据结构、画布配置、应用状态等核心类型
@@ -120,7 +121,7 @@ export interface OperatorBuffDerivedValue {
   perPointValue: number;
 }
 
-export interface OperatorBuffEffect {
+export interface OperatorBuffEffect extends OperatorBuffMetadata {
   effectId: string;
   name: string;
   type: string;
@@ -154,6 +155,8 @@ export interface SkillButtonSkillChangePayload extends SkillButtonSkillOption {
  * avatarUrl / skillIconMap 为派生字段，由 AppContext 加载后注入，非 JSON 直写
  */
 export interface Character {
+  manualPotentialBuffs?: boolean;
+  potentialModifiers?: OperatorPotentialModifier[];
   id: string;
   name: string;
   nameEn: string;

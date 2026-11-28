@@ -1,0 +1,30 @@
+{
+  "chr_0036_jsspsi": [
+    {"potential": 3, "skill": "skill-Q-1", "field": "multiplier", "op": "multiply", "value": 1.2},
+    {"potential": 5, "skill": "skill-E-1", "field": "multiplier", "op": "add", "sourceSkill": "skill-E-2", "hitKey": "hit1", "skipWhenLegacyLayer": true},
+    {"potential": 5, "skill": "skill-E-1", "field": "multiplier", "op": "multiply", "value": 1.15},
+    {"potential": 5, "buffEffectId": "sui-infliction-per-layer", "field": "value", "op": "multiply", "value": 1.15},
+    {"potential": 3, "buffEffectId": "ultimate-ice-amp-m3", "field": "value", "op": "multiply", "value": 1.2},
+    {"potential": 3, "buffEffectId": "ultimate-fire-amp-m3", "field": "value", "op": "multiply", "value": 1.2}
+  ],
+  "chr_0037_minghe": [
+    {"potential": 5, "buffEffectId": "bronze-thunder-source-skill", "field": "value", "op": "add", "value": 15},
+    {"potential": 5, "buffEffectId": "talent-2-1-source-skill", "field": "value", "op": "add", "value": 15}
+  ],
+  "chr_0038_purrche": [
+    {"potential": 3, "skill": "skill-E-1", "field": "multiplier", "op": "multiply", "value": 1.2},
+    {"potential": 5, "buffEffectId": "purrche-ultimate-special-gift", "field": "extraHitMultiplier", "op": "multiply", "value": 1.2},
+    {"potential": 5, "buffEffectId": "special-gift-vulnerability-m3", "field": "value", "op": "multiply", "value": 1.2}
+  ],
+  "chr_0040_sweetpie": [
+    {"potential": 3, "skill": "skill-Q-1", "field": "multiplier", "op": "multiply", "value": 1.2},
+    {"potential": 5, "skill": "skill-E-1", "field": "multiplier", "op": "multiply", "value": 1.2},
+    {"potential": 3, "buffEffectId": "sweetpie-fervor-per-layer", "field": "value", "op": "multiply", "value": 1.2},
+    {"potential": 1, "buffEffectId": "weapon-return", "field": "value", "op": "add", "value": 0.02},
+    {"potential": 1, "buffEffectId": "talent-1-2-weapon-return", "field": "value", "op": "add", "value": 0.02},
+    {"potential": 1, "buffEffectId": "weapon-return-arts", "field": "value", "op": "add", "value": 0.02},
+    {"potential": 1, "buffEffectId": "weapon-return-nature", "field": "value", "op": "add", "value": 0.02},
+    {"potential": 1, "buffEffectId": "talent-1-2-arts", "field": "value", "op": "add", "value": 0.02},
+    {"potential": 1, "buffEffectId": "talent-1-2-nature", "field": "value", "op": "add", "value": 0.02}
+  ]
+}

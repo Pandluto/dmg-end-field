@@ -310,7 +310,7 @@ export function filterMobileBuffCandidates(input: {
       return buff.ownerBuffGroup === input.operatorBuffGroup;
     })
     .filter((buff) => {
-      if (input.mode !== 'operator' && !buff.extraHitConfig?.mingheThunder) return true;
+      if (buff.manualOperatorCard || (input.mode !== 'operator' && !buff.extraHitConfig?.mingheThunder)) return true;
       const required = getRequiredPotentialCount(buff.displayName || buff.name);
       if (required === null) return true;
       return (input.potentialCounts[buff.ownerCharacterId ?? ''] ?? 0) > required;

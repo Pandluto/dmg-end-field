@@ -329,7 +329,7 @@ export function addSkillButton(
     skillDisplayName: buttonData.skillDisplayName,
     skillIconUrl: buttonData.skillIconUrl,
     customHits: buttonData.customHits,
-    ...(isMigratedUltimate(buttonData) ? { combatFacts: { currentUltimateRotation: true } } : {}),
+    combatFacts: { manualOperatorBuffs: true, ...(isMigratedUltimate(buttonData) && { currentUltimateRotation: true }) },
     selectedBuff: [],
     panelConfig: {
       selectedBuff: [],

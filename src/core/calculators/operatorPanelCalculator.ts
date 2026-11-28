@@ -1,3 +1,4 @@
+import { operatorBuffValueAtLevel, type OperatorBuffMetadata } from '../domain/operatorModifier';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../domain/buff';
 import { getBuffTypeLabel } from '../domain/buffTypeMetadata';
 
@@ -66,7 +67,7 @@ export interface OperatorBuffDerivedValueInput {
   perPointValue: number;
 }
 
-export interface OperatorBuffEffectInput {
+export interface OperatorBuffEffectInput extends OperatorBuffMetadata {
   schemaVersion?: 2;
   effectId: string;
   name: string;
@@ -1199,6 +1200,17 @@ export function buildConfigSnapshot(input: OperatorPanelInput): ConfigSnapshot {
     input.operator.buffs ?? createEmptyOperatorBuffs(),
     operatorPotentialCount
   );
+  for (const groupName of ['talent', 'potential', 'skill'] as const) {
+    const group = operatorBuffs[groupName];
+    const entries = Object.entries(group.effects);
+    if (!entries.some(([, effect]) => effect.levelSourceSkill && effect.levels)) continue;
+    operatorBuffs[groupName] = { effects: Object.fromEntries(entries.map(([key, effect]) => {
+      const value = operatorBuffValueAtLevel(effect, input.operator.skillConfig);
+      if (value === undefined) return [key, effect];
+      if (effect.extraHitConfig) return [key, { ...effect, extraHitConfig: { ...effect.extraHitConfig, baseMultiplier: value } }];
+      return [key, { ...effect, value }];
+    })) };
+  }
   const fixedOperatorBuffTotals = buildOperatorBuffTotals(operatorBuffs);
   const mainField = resolveAbilityField(input.operator.mainStat);
   const subField = resolveAbilityField(input.operator.subStat);

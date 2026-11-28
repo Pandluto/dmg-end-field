@@ -16,7 +16,7 @@ export const EXTRA_HIT_DAMAGE_TYPES: BuffExtraHitDamageType[] = [
   'nature',
 ];
 
-export const EXTRA_HIT_TRIGGERS: BuffExtraHitTrigger[] = ['physicalAbnormal', 'normalAttack', 'forcedCombustion'];
+export const EXTRA_HIT_TRIGGERS: BuffExtraHitTrigger[] = ['physicalAbnormal', 'normalAttack', 'forcedCombustion', 'skillCast'];
 // The burning status execution table allows one tick per second up to maxTriggerCnt.
 const MAX_BURN_TICKS = 9999;
 const FOLLOW_UP_LEVELS = ['L1','L2','L3','L4','L5','L6','L7','L8','L9','M1','M2','M3'];

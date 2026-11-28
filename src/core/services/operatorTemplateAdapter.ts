@@ -1,3 +1,4 @@
+import { normalizeOperatorBuffMetadata, normalizePotentialModifiers } from '../domain/operatorModifier';
 /**
  * 干员模板适配器
  *
@@ -161,6 +162,7 @@ function normalizeBuffEffect(effectKey: string, rawEffect: unknown): OperatorDra
   const rawPerPointValue = rawDerivedValue.perPointValue ?? rawDerivedValue.scale;
   return {
     schemaVersion: 2,
+    ...normalizeOperatorBuffMetadata(rawSource),
     effectId: String(source.effectId || effectKey),
     name: String(source.name || effectKey),
     type: effectKind === 'extraHit' ? '' : String(source.type || ''),
@@ -227,6 +229,12 @@ function resolveAttributeSnapshot(attributes: OperatorDraftAttributeLevels, leve
 export function normalizeOperatorDraft(draft: OperatorDraft): OperatorDraft {
   draft.attributes = normalizeAttributeLevels(draft.attributes);
   draft.buffs = normalizeOperatorDraftBuffs(draft.buffs);
+  if (draft.manualPotentialBuffs === true) {
+    for (const group of Object.values(draft.buffs)) {
+      for (const effect of Object.values(group.effects)) effect.manualOperatorCard = true;
+    }
+  }
+  if (draft.potentialModifiers !== undefined) draft.potentialModifiers = normalizePotentialModifiers(draft.potentialModifiers);
   Object.entries(draft.skills).forEach(([skillKey, skill]) => {
     if (!skill.displayName?.trim()) {
       skill.displayName = createDefaultSkill(skill.buttonType, skillKey).displayName;
@@ -337,6 +345,8 @@ export function buildRuntimeOperatorTemplateFromDraft(
     attributes: resolveAttributeSnapshot(normalizedDraft.attributes, normalizedDraft.level),
     attributeLevels: normalizedDraft.attributes,
     buffs: normalizedDraft.buffs,
+    ...(normalizedDraft.manualPotentialBuffs && { manualPotentialBuffs: true }),
+    ...(normalizedDraft.potentialModifiers && { potentialModifiers: normalizedDraft.potentialModifiers }),
     source: 'local',
     skills,
   };
@@ -485,6 +495,8 @@ export function buildRuntimeOperatorTemplateFromOfficialCharacter(
     profession: character.profession || '',
     weapon: character.weapon || '',
     element: character.element || 'physical',
+    ...(character.manualPotentialBuffs && { manualPotentialBuffs: true }),
+    ...(character.potentialModifiers && { potentialModifiers: character.potentialModifiers }),
     mainStat: character.mainStat || '',
     subStat: character.subStat || '',
     level: 90,

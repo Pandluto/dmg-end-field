@@ -217,7 +217,7 @@ export default function BuffEffectEditorDrawer({
                 ) : null}
                 <label><span>伤害段 Key</span><input value={config.key} onChange={(event) => update({ ...effect, extraHitConfig: normalizeExtraHitConfig({ ...config, key: event.target.value }, config.key) })} /></label>
                 <label><span>伤害属性</span><select value={config.damageType} onChange={(event) => update({ ...effect, extraHitConfig: normalizeExtraHitConfig({ ...config, damageType: event.target.value as typeof config.damageType }, config.key) })}>{EXTRA_HIT_DAMAGE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
-                <label><span>技能类型</span><select value={config.skillType} onChange={(event) => update({ ...effect, extraHitConfig: normalizeExtraHitConfig({ ...config, skillType: event.target.value as typeof config.skillType }, config.key) })}><option value="">空</option>{['A', 'B', 'E', 'Q', 'Dot'].map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
+                <label><span>技能类型</span><select value={config.skillType} onChange={(event) => update({ ...effect, extraHitConfig: normalizeExtraHitConfig({ ...config, skillType: event.target.value as typeof config.skillType }, config.key) })}><option value="">{config.mingheThunder ? '无技能类别加成' : '空'}</option>{['A', 'B', 'E', 'Q', 'Dot'].map((type) => <option key={type} value={type}>{type}</option>)}</select></label>
                 {config.trigger === 'normalAttack' && config.levels ? Object.entries(config.levels).map(([level, multiplier]) => (
                   <label key={level}><span>终结技 {level} 倍率</span>
                     <DeferredNumberInput min={0} step="0.01" value={multiplier} onCommit={value => {

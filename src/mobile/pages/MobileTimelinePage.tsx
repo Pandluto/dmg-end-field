@@ -95,10 +95,10 @@ function buildAction(character: Character, skill: MobileTimelineSkillOption): Mo
     runtimeSkillId: skill.runtimeSkillId,
     skillName: skill.skillName,
     skillIconUrl: skill.skillIconUrl,
-    ...(isMigratedUltimate({
+    combatFacts: { manualOperatorBuffs: true, ...(isMigratedUltimate({
       characterId: character.id, skillType: skill.skillType,
       runtimeSkillId: skill.runtimeSkillId, skillDisplayName: skill.skillName,
-    }) ? { combatFacts: { currentUltimateRotation: true } } : {}),
+    }) && { currentUltimateRotation: true }) },
     buffs: [],
     buffStackCounts: {},
     buffStackCountsByHitKey: {},

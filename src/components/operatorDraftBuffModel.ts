@@ -1,3 +1,5 @@
+import { normalizeOperatorBuffMetadata } from '../core/domain/operatorModifier';
+import type { OperatorBuffMetadata } from '../core/domain/operatorModifier';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../core/domain/buff';
 import { normalizeBuffMultiplier, validateBuffMultiplierDefinition } from '../core/domain/buffMultiplier';
 import {
@@ -165,7 +167,7 @@ export interface OperatorBuffDerivedValue {
   perPointValue: number;
 }
 
-export interface OperatorBuffEffect {
+export interface OperatorBuffEffect extends OperatorBuffMetadata {
   schemaVersion?: 2;
   effectId: string;
   name: string;
@@ -336,6 +338,7 @@ export function normalizeBuffEffect(effectKey: string, rawEffect: unknown): Oper
   const rawPerPointValue = rawDerivedValue.perPointValue ?? rawDerivedValue.scale;
   return {
     schemaVersion: 2,
+    ...normalizeOperatorBuffMetadata(source),
     effectId: String(source.effectId || effectKey),
     name: String(source.name || effectKey),
     type: effectKind === 'extraHit' ? '' : isLegacySkillMultiplier ? 'multiplierBonus' : String(source.type || ''),
@@ -419,6 +422,12 @@ export function validateDraftBuffEffects(draft: { buffs: OperatorBuffs }) {
 }
 
 export function getBuffEffectTypeLabel(effect: OperatorBuffEffect) {
+  if (effect.manualEffects?.some((rule) => rule.field === 'inkRate')) return '笔意记录比例 · 仅笔意结算';
+  if (effect.manualEffects?.some((rule) => rule.field === 'thunderNearbyFactor')) return '旁目标系数 · 仅殷雷引爆';
+  if (effect.manualEffects?.some((rule) => rule.field === 'smashMultiplier')) return '猛击倍率乘算 · multiplierBonus';
+  if (effect.type === 'multiplierBonus' && effect.manualEffects && effect.multiplier) return '倍率乘算 · multiplierBonus';
+  if (effect.extraHitConfig?.trigger === 'forcedCombustion') return '施加燃烧';
+  if (effect.extraHitConfig?.trigger === 'skillCast') return '施放技能时追加伤害';
   if (effect.effectKind === 'extraHit') return '额外伤害段';
   if (effect.type) return getOperatorBuffTypeDisplayLabel(effect.type);
   return effect.description ? '机制说明' : '未设置类型';
@@ -429,8 +438,9 @@ export function getBuffEffectSummary(effect: OperatorBuffEffect) {
     return `直接施加燃烧 · 每秒一次 · 持续 ${effect.extraHitConfig.durationSeconds} 秒`;
   }
   const mode = effect.effectKind === 'extraHit'
-    ? `${effect.extraHitConfig ? formatExtraHitFormulaLabel(effect.extraHitConfig) : '普通继承段'} / ${((effect.extraHitConfig?.baseMultiplier ?? 1) * 100).toFixed(0)}% ${effect.extraHitConfig?.damageType ?? 'physical'} / ${effect.extraHitConfig?.skillType || '空'} / ${effect.category === 'countable' ? `计段/${effect.maxStacks ?? 1}` : '条件单段'}`
+    ? `${effect.extraHitConfig ? formatExtraHitFormulaLabel(effect.extraHitConfig) : '普通继承段'} / ${((effect.extraHitConfig?.baseMultiplier ?? 1) * 100).toFixed(0)}% ${effect.extraHitConfig?.damageType ?? 'physical'} / ${effect.extraHitConfig?.skillType || (effect.extraHitConfig?.mingheThunder ? '无技能类别加成' : '空')} / ${effect.category === 'countable' ? `计段/${effect.maxStacks ?? 1}` : '条件单段'}`
     : effect.category === 'condition' ? '条件' : effect.category === 'countable' ? `计层/${effect.maxStacks ?? 1}` : '常驻';
+  if (effect.effectKind === 'extraHit') return mode;
   if (effect.multiplier) {
     return `${mode} · 乘算 ×${effect.multiplier.coefficient}`;
   }

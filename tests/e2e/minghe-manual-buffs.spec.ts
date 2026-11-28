@@ -31,7 +31,7 @@ test('明河在队友动作上以自身面板引爆，普通与特殊导电可�
   await add.click();
   await detail.locator('.skill-button-inline-buff-search-mode').filter({hasText:'干员'}).click();
   const search = detail.getByPlaceholder('搜索组 / 项 / Buff / 类型 / 条件');
-  for (const name of ['殷雷引爆·突破 3·主目标·基础','霆曦宴夜·突破 3·全队源石技艺']) {
+  for (const name of ['天赋·掣电横天 殷雷引爆每层330%','奔霆后全队源石技艺+45','二潜·意志+20','二潜·源石技艺+16']) {
     await search.fill(name);
     await detail.locator('.skill-button-inline-buff-search-item').filter({hasText:name}).first().click();
   }

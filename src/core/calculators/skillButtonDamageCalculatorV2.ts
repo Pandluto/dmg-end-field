@@ -1,3 +1,4 @@
+import { manualHit } from './manualOperatorBuffs';
 import type { DamageBonusSnapshot, SkillButtonBuff } from '../../types/storage';
 import {
   calculateBuffTotals,
@@ -135,6 +136,7 @@ function calculateSingleHit(
       : !disabledBuffIds.has(buff.id)
   ));
   const effectiveBuffs = isDisabled ? [] : appliedBuffs;
+  hit = manualHit(hit,input.characterId,input.runtimeSkillId,effectiveBuffs);
   const hitStackCounts = {
     ...(input.buffStackCounts ?? {}),
     ...(input.buffStackCountsByHitKey?.[hit.key] ?? {}),

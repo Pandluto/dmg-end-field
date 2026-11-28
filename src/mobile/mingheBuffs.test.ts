@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { loadMobileCatalog } from './mobileCatalog';
 import { createDefaultMobileOperatorConfig, createEmptyMobileDraft, normalizeMobileDraft } from './mobileDraft';
 import { buildMobileRuntimeState } from './mobileRuntime';
@@ -14,6 +15,14 @@ Object.defineProperty(globalThis, 'window', {configurable: true, value: {locatio
 globalThis.fetch = async (input) => {
   const request = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const relative = new URL(request, fixtureOrigin).pathname.replace(/^\/+/, '');
+  // This regression exercises the original published combination cards with their original source data.
+  if (relative === 'resources/stable.json') {
+    const releaseVersion = '20261128.201655.2367e77c7c6c';
+    const path = 'resources/releases/' + releaseVersion + '/resource-release-manifest.json';
+    const manifest = readFileSync(new URL(path, publicRoot));
+    return Response.json({type:'dmg.resource-channel.v1',schemaVersion:1,channel:'stable',releaseVersion,
+      publishedAt:'2026-11-28T12:16:55.250Z',releaseManifest:{path,size:manifest.byteLength,sha256:createHash('sha256').update(manifest).digest('hex')}});
+  }
   try { return new Response(readFileSync(new URL(relative, publicRoot), 'utf8')); }
   catch { return new Response(null, {status:404}); }
 };

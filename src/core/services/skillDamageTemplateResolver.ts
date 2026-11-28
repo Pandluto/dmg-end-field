@@ -1,7 +1,7 @@
 import type { HitSkillType, SkillButton as SkillButtonType } from '../../types';
 import type { ResolvedHitTemplate, ResolvedSkillDamageTemplate } from '../calculators/skillDamage.types';
-import type { RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
-import { getCharacterInput, getRuntimeOperatorTemplateById } from '../../utils/storage';
+import type { RuntimeOperatorTemplate, RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
+import { getCharacterInput, getRuntimeOperatorTemplateById, getRuntimeOperatorTemplateMap } from '../../utils/storage';
 import type { SkillButtonBuff } from '../../types/storage';
 import { resolveOperatorActionBuffs, resolveOperatorActionHits, resolveOperatorPotentialBuffs } from '../calculators/operatorConditionalMultiplier';
 
@@ -79,9 +79,8 @@ function resolveLegacyRuntimeSkill(
 }
 
 export function resolveRuntimeTemplateSkill(
-  button: SkillButtonType
+  button: SkillButtonType, template = getRuntimeOperatorTemplateById(button.characterId)
 ): RuntimeOperatorTemplateSkill | null {
-  const template = getRuntimeOperatorTemplateById(button.characterId);
   if (!template) {
     return null;
   }
@@ -114,11 +113,13 @@ export function resolveSkillDamageTemplate(
   button: SkillButtonType,
   mingheSprintHits?: number,
   legacyConditionalActionPresent = false,
+  manualAction = false,
 ): ResolvedSkillDamageTemplate | null {
   const runtimeSkillId = button.runtimeSkillId ?? `${button.characterId}-${button.skillType}`;
   const displayName = button.skillDisplayName ?? button.skillType;
 
-  const runtimeSkill = resolveRuntimeTemplateSkill(button);
+  const template = getRuntimeOperatorTemplateById(button.characterId);
+  const runtimeSkill = resolveRuntimeTemplateSkill(button, template);
   if (runtimeSkill) {
     const resolved = normalizeHits(
       button,
@@ -137,7 +138,7 @@ export function resolveSkillDamageTemplate(
     );
     return {
       ...resolved,
-      hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id, legacyConditionalActionPresent), mingheSprintHits),
+      hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id, legacyConditionalActionPresent, template, manualAction), mingheSprintHits),
     };
   }
 
@@ -155,20 +156,29 @@ export function resolveSkillDamageTemplate(
   return null;
 }
 
-function configuredSkill(operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean) {
+function configuredSkill(operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean,
+  template: RuntimeOperatorTemplate | null, manualAction: boolean) {
   const input = getCharacterInput(operatorId);
   return {
-    operatorId, runtimeSkillId, potential: input?.potential, legacyLayerActionPresent,
+    operatorId, runtimeSkillId, potential: input?.potential, potentialModifiers: template?.potentialModifiers, legacyLayerActionPresent,
+    skillLevels: input?.skillLevels, buffs: template?.buffs, manualPotentialBuffs: template?.manualPotentialBuffs, manualAction,
     multiplierOf: (skillId: string) => {
-      const source = getRuntimeOperatorTemplateById(operatorId)?.skills.find((skill) => skill.id === skillId)?.hits[0];
+      const source = template?.skills.find((skill) => skill.id === skillId)?.hits[0];
       return source && resolveHitMultiplier(source, input?.skillLevels[source.skillType] ?? 'M3');
     },
   };
 }
 
 export function resolveDesktopOperatorActionBuffs(
-  buffs: SkillButtonBuff[], operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean,
+  buffs: SkillButtonBuff[], operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean, manualAction = false,
 ): SkillButtonBuff[] {
-  return resolveOperatorActionBuffs(resolveOperatorPotentialBuffs(buffs, (id) => getCharacterInput(id)?.potential),
-    configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent));
+  if (!buffs.length) return buffs;
+  const templates = getRuntimeOperatorTemplateMap();
+  manualAction ||= buffs.some((card) => card.manualOperatorCard);
+  const configured = resolveOperatorPotentialBuffs(buffs, (id) => {
+    const input = getCharacterInput(id);
+    const owner = templates[id];
+    return { potential: input?.potential, skillLevels: input?.skillLevels, potentialModifiers: owner?.potentialModifiers, buffs: owner?.buffs, manualPotentialBuffs:owner?.manualPotentialBuffs, manualAction };
+  });
+  return resolveOperatorActionBuffs(configured, configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent, templates[operatorId] ?? null, manualAction));
 }

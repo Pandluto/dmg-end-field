@@ -1,3 +1,5 @@
+import { storedOperatorBuffMetadata } from '../core/domain/operatorModifier';
+import { inkRateBonus } from '../core/calculators/manualOperatorBuffs';
 import { buildConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
 import type {
   ConfigSnapshot,
@@ -249,14 +251,15 @@ export function resolveMobileSkillTemplate(
     displayName: action.skillName || sandboxSkill?.displayName || legacySkill?.name || action.skillType,
     description: sandboxSkill?.description,
     buttonType: action.skillType,
-    hits: resolveOperatorActionHits(hits, mobileConfiguredSkill(character, config, runtimeSkillId, legacyConditionalActionPresent),
+    hits: resolveOperatorActionHits(hits, mobileConfiguredSkill(character, config, runtimeSkillId, legacyConditionalActionPresent, Boolean(action.combatFacts?.manualOperatorBuffs || action.buffs.some((card) => card.manualOperatorCard && !action.globallyDisabledBuffIds.includes(card.id)))),
       action.combatFacts?.mingheSprintHits),
   };
 }
 
-function mobileConfiguredSkill(character: Character, config: MobileOperatorConfig, runtimeSkillId: string, legacyLayerActionPresent: boolean) {
+function mobileConfiguredSkill(character: Character, config: MobileOperatorConfig, runtimeSkillId: string, legacyLayerActionPresent: boolean, manualAction: boolean) {
   return {
-    operatorId: character.id, runtimeSkillId, potential: config.potential, legacyLayerActionPresent,
+    operatorId: character.id, runtimeSkillId, potential: config.potential, potentialModifiers: character.potentialModifiers, legacyLayerActionPresent,
+    skillLevels: config.skillLevels, buffs: character.operatorBuffs,manualPotentialBuffs:character.manualPotentialBuffs,manualAction,
     multiplierOf: (skillId: string) => {
       const source = character.sandboxSkills?.find((skill) => skill.id === skillId)?.customHits?.[0];
       return source && (source.levels?.[config.skillLevels[source.skillType] ?? 'M3'] ?? source.multiplier);
@@ -355,8 +358,14 @@ function calculateMobileSlot(
   const globallyDisabled = new Set(action.globallyDisabledBuffIds);
   const selectedBuffs = applyMobileSourceFilter(action.id, action.buffs, sourceFilter, sourceSidecar)
     .filter((buff) => !globallyDisabled.has(buff.id));
-  const enabledBuffs = resolveOperatorActionBuffs(resolveOperatorPotentialBuffs(selectedBuffs, (id) => operatorSnapshots[id]?.operator.potential),
-    mobileConfiguredSkill(character, config, template.runtimeSkillId, legacyConditionalActionPresent));
+  const manualAction = Boolean(action.combatFacts?.manualOperatorBuffs || selectedBuffs.some((card) => card.manualOperatorCard));
+  const configuredBuffs = resolveOperatorPotentialBuffs(selectedBuffs, (id) => {
+    const owner = getCharacterById(catalog, id);
+    const panel = operatorSnapshots[id]?.operator;
+    return { potential: panel?.potential, skillLevels: panel?.skillConfig, potentialModifiers: owner?.potentialModifiers, buffs: owner?.operatorBuffs, manualPotentialBuffs:owner?.manualPotentialBuffs,manualAction };
+  });
+  const enabledBuffs = resolveOperatorActionBuffs(configuredBuffs,
+    mobileConfiguredSkill(character, config, template.runtimeSkillId, legacyConditionalActionPresent,manualAction));
   const modifierBuffs = enabledBuffs.filter((buff) => buff.effectKind !== 'extraHit');
   const extraHitBuffs = enabledBuffs.filter((buff): buff is SkillButtonBuff & {
     effectKind: 'extraHit';
@@ -375,7 +384,7 @@ function calculateMobileSlot(
     sourceSidecar,
   );
   const minghe = operatorSnapshots[MINGHE_ID];
-  const minghePanel = minghe ? { atk:minghe.panel.display.atk,sourceSkill:minghe.panel.display.sourceSkill,
+  const minghePanel = minghe ? { base:buildPanelBase(minghe),atk:minghe.panel.display.atk,sourceSkill:minghe.panel.display.sourceSkill,
     damageBonus:resolveMobileRuntimeDamageBonus(minghe,sourceFilter?.imbalanceEnabled!==false) } : undefined;
   const combinedModifierBuffs = [...modifierBuffs, ...stateDerivedBuffs, ...anomalyStateBuffs];
   const resolvedSingleHitBuffTargets = resolveSingleHitMultiplierBonusTargets(
@@ -457,6 +466,7 @@ function calculateMobileSlot(
     result: combinedResult,
     modifierBuffs: combinedModifierBuffs,
     specialSegments,
+    inkRateBonus: isInkAction && character.manualPotentialBuffs && manualAction ? inkRateBonus(enabledBuffs, character.id, template.runtimeSkillId) : undefined,
   };
 }
 
@@ -500,6 +510,7 @@ function replayMobileMechanics(
     actions.push({
       id: action.id, characterId: action.operatorId, characterName: calculation.operatorName, skillName: calculation.skillName,
       runtimeSkillId: action.runtimeSkillId, nodeNumber: index + 1, facts: action.combatFacts,
+      inkRateBonus:calculation.inkRateBonus,
       skillLevel: config.skillLevels.B, potential: config.potential.includes('满') ? 5 : Number.parseInt(config.potential, 10) || 0,
       hits: [
         ...direct.map((hit) => ({ key:hit.hit.key, name:hit.hit.displayName, expected:hit.expected.final, crit:hit.crit.final, nonCrit:hit.nonCrit.final,
@@ -610,6 +621,8 @@ function buildMobileConfigCandidateBuffs(
           ownerBuffDomain: 'operator',
           ownerCharacterId: snapshot.operator.id,
           ownerBuffGroup: groupKey,
+          ...storedOperatorBuffMetadata(effect),
+          ...(effect.condition && {condition: effect.condition}),
           valueMode: effect.valueMode,
           derivedValue: effect.derivedValue,
           effectKind: effect.effectKind,

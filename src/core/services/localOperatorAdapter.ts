@@ -267,6 +267,8 @@ export function adaptRuntimeTemplateToLegacyCharacter(
     librarySource: 'local',
     sandboxSkills,
     operatorBuffs: template.buffs,
+    ...(template.manualPotentialBuffs && { manualPotentialBuffs: true }),
+    ...(template.potentialModifiers && { potentialModifiers: template.potentialModifiers }),
   };
 }
 

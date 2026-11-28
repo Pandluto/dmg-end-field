@@ -80,7 +80,7 @@ function withBuffStackCount(
  * 用于全局去重：相同签名的 Buff 复用同一 buffId
  * 包含 target 字段，确保不同作用域的 Buff 不会错误合并
  */
-export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'displayName' | 'sourceName' | 'level' | 'type' | 'value' | 'condition' | 'source' | 'target' | 'effectKind' | 'extraHitConfig' | 'category' | 'maxStacks' | 'multiplier' | 'ownerBuffDomain' | 'ownerCharacterId' | 'ownerBuffGroup' | 'valueMode' | 'derivedValue'>): string {
+export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'displayName' | 'sourceName' | 'level' | 'type' | 'value' | 'condition' | 'source' | 'target' | 'effectKind' | 'extraHitConfig' | 'category' | 'maxStacks' | 'multiplier' | 'ownerBuffDomain' | 'ownerCharacterId' | 'ownerBuffGroup' | 'valueMode' | 'derivedValue' | 'manualEffects' | 'manualOperatorCard' | 'alternativeGroup' | 'alternativePriority' | 'additionalDamageBonusElement'>): string {
   const targetStr = buff.target ? JSON.stringify(buff.target) : 'all';
   const extraHitStr = buff.effectKind === 'extraHit'
     ? JSON.stringify(normalizeExtraHitConfig(buff.extraHitConfig))
@@ -89,7 +89,8 @@ export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'display
   const multiplierStr = multiplier ? String(multiplier.coefficient) : '';
   const derivedValueStr = buff.derivedValue ? JSON.stringify(buff.derivedValue) : '';
   const category = normalizeBuffCategory(buff.category, buff.effectKind);
-  return `${buff.name}||${buff.displayName}||${buff.sourceName}||${buff.level}||${buff.type}||${buff.value}||${buff.condition}||${buff.source}||${targetStr}||${buff.effectKind || 'modifier'}||${extraHitStr}||${category}||${category === 'countable' ? normalizeMaxStacks(buff.maxStacks) : ''}||${multiplierStr}||${buff.ownerBuffDomain ?? ''}||${buff.ownerCharacterId ?? ''}||${buff.ownerBuffGroup ?? ''}||${buff.valueMode ?? 'fixed'}||${derivedValueStr}`;
+  const selectedRules = buff.manualOperatorCard ? JSON.stringify([buff.manualEffects ?? [], buff.alternativeGroup, buff.alternativePriority, buff.additionalDamageBonusElement]) : '';
+  return `${buff.name}||${buff.displayName}||${buff.sourceName}||${buff.level}||${buff.type}||${buff.value}||${buff.condition}||${buff.source}||${targetStr}||${buff.effectKind || 'modifier'}||${extraHitStr}||${category}||${category === 'countable' ? normalizeMaxStacks(buff.maxStacks) : ''}||${multiplierStr}||${buff.ownerBuffDomain ?? ''}||${buff.ownerCharacterId ?? ''}||${buff.ownerBuffGroup ?? ''}||${buff.valueMode ?? 'fixed'}||${derivedValueStr}${selectedRules}`;
 }
 
 /**

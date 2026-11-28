@@ -1,3 +1,4 @@
+import { storedOperatorBuffMetadata, type StoredOperatorBuffMetadata } from '../../core/domain/operatorModifier';
 import type { BuffExtraHitConfig, BuffMultiplier, CandidateBuff } from '../../core/domain/buff';
 import { calculateBuffedPanel, getBuffEffectiveValue } from '../../core/calculators/buffCalculator';
 import { formatExtraHitFormulaLabel } from '../../core/services/buffExtraHit';
@@ -100,7 +101,7 @@ export interface AnomalyDamageSegmentView {
   sourceBuffName?: string;
 }
 
-export interface LocalBuffSearchResult {
+export interface LocalBuffSearchResult extends StoredOperatorBuffMetadata {
   key: string;
   sourceKind: 'local' | 'candidate';
   ownerBuffDomain?: CandidateBuff['ownerBuffDomain'];
@@ -165,9 +166,10 @@ export function formatBuffCardSummary(buff: {
     const segmentLabel = buff.category === 'countable'
       ? `计段/${maxStacks}`
       : '条件单段';
+    if (buff.extraHitConfig?.trigger === 'forcedCombustion') return '施加燃烧 · 持续 ' + buff.extraHitConfig.durationSeconds + ' 秒';
     const baseMultiplier = buff.extraHitConfig?.baseMultiplier ?? 1;
     const damageType = buff.extraHitConfig?.damageType ?? 'physical';
-    const skillType = buff.extraHitConfig?.skillType || '空';
+    const skillType = buff.extraHitConfig?.skillType || (buff.extraHitConfig?.mingheThunder ? '无技能类别加成' : '空');
     const cooldownSeconds = buff.extraHitConfig?.cooldownSeconds ?? 0;
     return `${segmentLabel} / ${formulaLabel} / 倍率 ${(baseMultiplier * 100).toFixed(1)}% / ${damageType} / ${skillType} / CD ${cooldownSeconds}s`;
   }
@@ -463,6 +465,7 @@ export function readCandidateBuffSearchEntries(): LocalBuffSearchResult[] {
       ownerBuffDomain,
       ownerCharacterId: buff.ownerCharacterId,
       ownerBuffGroup: buff.ownerBuffGroup,
+      ...storedOperatorBuffMetadata(buff),
       groupId: '',
       groupName: sourcePath.groupName,
       itemId: '',

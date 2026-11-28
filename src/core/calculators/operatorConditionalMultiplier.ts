@@ -1,109 +1,136 @@
+import { operatorEffectId, projectManualOperatorBuffs } from './manualOperatorBuffs';
+import type { ElementType } from '../../types';
 import type { SkillButtonBuff } from '../../types/storage';
+import { normalizePotentialModifiers, operatorBuffValueAtLevel, type OperatorBuffMetadata, type OperatorPotentialModifier } from '../domain/operatorModifier';
+import { publishedBuffElements } from '../data/publishedBuffElements';
+import publishedRules from '../data/publishedOperatorModifiers.json';
 import type { ResolvedHitTemplate } from './skillDamage.types';
 
-const SUI = 'chr_0036_jsspsi';
-const MINGHE = 'chr_0037_minghe';
-const PURRCHE = 'chr_0038_purrche';
-const SWEETPIE = 'chr_0040_sweetpie';
+const publishedModifiers = new Map(Object.entries(publishedRules).map(([id, rules]) => [id, normalizePotentialModifiers(rules) ?? []]));
 
-const layerBuffs = [
-  { operatorId: SUI, skill: 'skill-E-1', legacySkill: 'skill-E-2', effectId: 'sui-infliction-per-layer' },
-  { operatorId: SWEETPIE, skill: 'skill-B-1', legacySkill: 'skill-B-2', effectId: 'sweetpie-fervor-per-layer' },
-  { operatorId: 'luoxi', skill: 'skill-E-2', legacySkill: 'skill-E-3', effectId: 'luoxi-infliction-per-layer' },
-];
-
-const purrcheGifts = [
-  { effectId: 'purrche-ultimate-bomb', sourceSkill: 'skill-Q-1' },
-  { effectId: 'purrche-ultimate-craft', sourceSkill: 'skill-Q-2' },
-  { effectId: 'purrche-ultimate-special-gift', sourceSkill: 'skill-Q-3' },
+// Earlier resources kept the action-dependent base values on separate skill buttons.
+const actionBuffBindings = [
+  { operator: 'chr_0036_jsspsi', skill: 'skill-E-1', sourceSkill: 'skill-E-2', effectId: 'sui-infliction-per-layer', layer: true },
+  { operator: 'chr_0040_sweetpie', skill: 'skill-B-1', sourceSkill: 'skill-B-2', effectId: 'sweetpie-fervor-per-layer', layer: true },
+  { operator: 'luoxi', skill: 'skill-E-2', sourceSkill: 'skill-E-3', effectId: 'luoxi-infliction-per-layer', layer: true },
+  { operator: 'chr_0038_purrche', skill: 'skill-Q-4', sourceSkill: 'skill-Q-1', effectId: 'purrche-ultimate-bomb', layer: false },
+  { operator: 'chr_0038_purrche', skill: 'skill-Q-4', sourceSkill: 'skill-Q-2', effectId: 'purrche-ultimate-craft', layer: false },
+  { operator: 'chr_0038_purrche', skill: 'skill-Q-4', sourceSkill: 'skill-Q-3', effectId: 'purrche-ultimate-special-gift', layer: false },
 ];
 
 function potentialRank(value?: string): number {
   return value === '满潜' ? 5 : Number.parseInt(value ?? '', 10) || 0;
 }
 
-function operatorEffectId(buff: SkillButtonBuff): string {
-  const key = buff.id.startsWith('mobile-operator:') ? buff.id : buff.name;
-  return key.slice(key.lastIndexOf(':') + 1);
-}
-
-export function isSweetpieWeaponReturnBuff(buff: SkillButtonBuff): boolean {
-  if (buff.ownerCharacterId !== SWEETPIE || buff.type !== 'magicDmgBonus') return false;
-  const effectId = operatorEffectId(buff);
-  return effectId === 'weapon-return' || effectId === 'talent-1-2-weapon-return';
+export function additionalDamageBonusElement(buff: SkillButtonBuff): ElementType | undefined {
+  if (buff.additionalDamageBonusElement) return buff.additionalDamageBonusElement;
+  const legacy = publishedBuffElements[buff.ownerCharacterId ?? '']?.[operatorEffectId(buff)];
+  return legacy && legacy.type === buff.type ? legacy.element : undefined;
 }
 
 export function isLegacyOperatorConditionalSkill(operatorId: string, skillId: string | undefined): boolean {
   return (operatorId === 'kamiao' && skillId === 'skill-E-2')
-    || (operatorId === PURRCHE && /^(skill-Q-[123])$/.test(skillId ?? ''))
-    || layerBuffs.some((rule) => rule.operatorId === operatorId && rule.legacySkill === skillId);
+    || actionBuffBindings.some((binding) => binding.operator === operatorId && binding.sourceSkill === skillId);
 }
 
-interface ConfiguredSkill {
+interface ConfiguredSkill extends BuffOwner {
   operatorId: string;
   runtimeSkillId: string;
-  potential?: string;
   legacyLayerActionPresent?: boolean;
   multiplierOf: (skillId: string) => number | undefined;
 }
 
-/** Level choices change the buff value, while the existing buff controls own the layer count. */
-export function resolveOperatorActionBuffs(buffs: SkillButtonBuff[], scope: ConfiguredSkill): SkillButtonBuff[] {
-  const { operatorId, runtimeSkillId, potential, legacyLayerActionPresent, multiplierOf } = scope;
+interface BuffOwner {
+  manualPotentialBuffs?: boolean;
+  manualAction?: boolean;
+  potential?: string;
+  potentialModifiers?: OperatorPotentialModifier[];
+  skillLevels?: Partial<Record<string, string>>;
+  buffs?: Partial<Record<'talent' | 'potential' | 'skill', { effects: Record<string, OperatorBuffMetadata> }>>;
+}
+
+function findOwnerEffect(owner: BuffOwner | undefined, group: SkillButtonBuff['ownerBuffGroup'], effectId: string) {
+  if (group === 'skill' || group === 'potential' || group === 'talent') return owner?.buffs?.[group]?.effects[effectId];
+  return Object.values(owner?.buffs ?? {}).find((entry) => entry.effects[effectId])?.effects[effectId];
+}
+
+function ownerRules(id: string, owner?: BuffOwner) {
+  const explicit = owner?.manualPotentialBuffs ? (owner.manualAction ? [] : undefined) : owner?.potentialModifiers;
+  return activeRules(id, owner?.potential, explicit);
+}
+
+function activeRules(owner: string, potential: string | undefined, explicit?: OperatorPotentialModifier[]) {
   const rank = potentialRank(potential);
-  return buffs.flatMap((buff) => {
+  return (explicit ?? publishedModifiers.get(owner) ?? []).filter((rule) => rule.potential <= rank);
+}
+
+function applyRules(base: number, rules: OperatorPotentialModifier[], scope?: ConfiguredSkill): number {
+  return rules.reduce((current, rule) => {
+    if (rule.skipWhenLegacyLayer && scope?.legacyLayerActionPresent) return current;
+    const value = rule.sourceSkill ? scope?.multiplierOf(rule.sourceSkill) : rule.value;
+    if (value === undefined) return current;
+    return rule.op === 'multiply' ? current * value : current + value;
+  }, base);
+}
+
+/** Resolve the level-bound base before potential modifiers. Legacy separate actions suppress the equivalent extra layer. */
+export function resolveOperatorActionBuffs(buffs: SkillButtonBuff[], scope: ConfiguredSkill): SkillButtonBuff[] {
+  const rules = ownerRules(scope.operatorId, scope);
+  const prepared = buffs.flatMap((buff) => {
     const effectId = operatorEffectId(buff);
-    const layer = layerBuffs.find((rule) => rule.effectId === effectId);
-    if (layer) {
-      if (layer.operatorId !== operatorId || layer.skill !== runtimeSkillId || legacyLayerActionPresent) return [];
-      const value = multiplierOf(layer.legacySkill) ?? buff.value ?? 0;
-      const factor = operatorId === SUI && rank >= 5 ? 1.15 : operatorId === SWEETPIE && rank >= 3 ? 1.2 : 1;
-      return [{ ...buff, value: value * factor }];
+    const binding = actionBuffBindings.find((entry) => entry.effectId === effectId && (!buff.ownerCharacterId || entry.operator === buff.ownerCharacterId));
+    if (!binding) return [buff];
+    if (binding.operator !== scope.operatorId || binding.skill !== scope.runtimeSkillId) return [];
+    const effect = findOwnerEffect(scope, buff.ownerBuffGroup, effectId);
+    const source = operatorBuffValueAtLevel(effect, scope.skillLevels) ?? scope.multiplierOf(binding.sourceSkill);
+    if (binding.layer) {
+      if (scope.legacyLayerActionPresent) return [];
+      const modifiers = rules.filter((rule) => rule.buffEffectId === effectId && rule.field === 'value');
+      return [{ ...buff, value: applyRules(source ?? buff.value ?? 0, modifiers, scope) }];
     }
-    const gift = purrcheGifts.find((rule) => rule.effectId === effectId);
-    if (!gift) return [buff];
-    if (operatorId !== PURRCHE || runtimeSkillId !== 'skill-Q-4' || !buff.extraHitConfig) return [];
-    const value = multiplierOf(gift.sourceSkill) ?? buff.extraHitConfig.baseMultiplier;
-    const factor = gift.sourceSkill === 'skill-Q-3' && rank >= 5 ? 1.2 : 1;
-    return [{ ...buff, extraHitConfig: { ...buff.extraHitConfig, baseMultiplier: value * factor } }];
+    if (!buff.extraHitConfig) return [];
+    const modifiers = rules.filter((rule) => rule.buffEffectId === effectId && rule.field === 'extraHitMultiplier');
+    const baseMultiplier = applyRules(source ?? buff.extraHitConfig.baseMultiplier, modifiers, scope);
+    return [{ ...buff, extraHitConfig: { ...buff.extraHitConfig, baseMultiplier } }];
   });
+  return projectManualOperatorBuffs(prepared,scope.operatorId,scope.multiplierOf,scope.legacyLayerActionPresent);
 }
 
 export function resolveOperatorActionHits(hits: ResolvedHitTemplate[], scope: ConfiguredSkill, sprintHits?: number): ResolvedHitTemplate[] {
-  const { operatorId, runtimeSkillId, potential, legacyLayerActionPresent, multiplierOf } = scope;
-  const rank = potentialRank(potential);
-  let factor = 1;
-  let firstHitBonus = 0;
-  if (operatorId === SUI) {
-    if (runtimeSkillId === 'skill-Q-1' && rank >= 3) factor = 1.2;
-    if (runtimeSkillId === 'skill-E-1' && rank >= 5) {
-      factor = 1.15;
-      if (!legacyLayerActionPresent) firstHitBonus = multiplierOf('skill-E-2') ?? 0;
-    }
-  }
-  if (operatorId === SWEETPIE && ((runtimeSkillId === 'skill-Q-1' && rank >= 3)
-    || (runtimeSkillId === 'skill-E-1' && rank >= 5))) factor = 1.2;
-  if (operatorId === PURRCHE && runtimeSkillId === 'skill-E-1' && rank >= 3) factor = 1.2;
-  const sprintScale = operatorId === MINGHE && runtimeSkillId === 'skill-Q-1' && sprintHits !== undefined
+  const rules = ownerRules(scope.operatorId, scope)
+    .filter((rule) => rule.skill === scope.runtimeSkillId && rule.field === 'multiplier');
+  const sprintScale = scope.operatorId === 'chr_0037_minghe' && scope.runtimeSkillId === 'skill-Q-1' && sprintHits !== undefined
     ? Math.max(0, Math.min(7, sprintHits)) / 7 : 1;
-  if (factor === 1 && firstHitBonus === 0 && sprintScale === 1) return hits;
-  return hits.map((hit, index) => ({
-    ...hit,
-    multiplier: index === 0 ? (hit.multiplier * sprintScale + firstHitBonus) * factor : hit.multiplier * factor,
-  }));
+  if (!rules.length && sprintScale === 1) return hits;
+  return hits.map((hit, index) => {
+    const base = index === 0 ? hit.multiplier * sprintScale : hit.multiplier;
+    const modifiers = rules.filter((rule) => !rule.hitKey || rule.hitKey === hit.key);
+    return { ...hit, multiplier: applyRules(base, modifiers, scope) };
+  });
 }
 
-export function resolveOperatorPotentialBuffs(buffs: SkillButtonBuff[], potentialOf: (characterId: string) => string | undefined): SkillButtonBuff[] {
+export function resolveOperatorPotentialBuffs(buffs: SkillButtonBuff[], ownerOf: (id: string) => BuffOwner | string | undefined): SkillButtonBuff[] {
   return buffs.map((buff) => {
-    const owner = buff.ownerCharacterId;
-    if (!owner || typeof buff.value !== 'number') return buff;
-    const suffix = operatorEffectId(buff);
-    const rank = potentialRank(potentialOf(owner));
-    if (owner === SUI && rank >= 3 && /^ultimate-(ice|fire)-amp-m3$/.test(suffix)) return { ...buff, value: buff.value * 1.2 };
-    if (owner === PURRCHE && rank >= 5 && suffix === 'special-gift-vulnerability-m3') return { ...buff, value: buff.value * 1.2 };
-    if (rank >= 1 && (isSweetpieWeaponReturnBuff(buff)
-      || (owner === SWEETPIE && /^(?:weapon-return|talent-1-2)-(?:arts|nature)$/.test(suffix)))) return { ...buff, value: buff.value + 0.02 };
-    if (owner === MINGHE && rank >= 5 && (suffix === 'bronze-thunder-source-skill' || suffix === 'talent-2-1-source-skill')) return { ...buff, value: buff.value + 15 };
-    return buff;
+    const id = buff.ownerCharacterId;
+    if (!id || (buff.ownerBuffDomain && buff.ownerBuffDomain !== 'operator')) return buff;
+    const stored = ownerOf(id);
+    const owner = typeof stored === 'string' ? { potential: stored } : stored;
+    const effectId = operatorEffectId(buff);
+    const effect = owner?.manualPotentialBuffs && !owner.manualAction && !buff.manualEffects ? undefined : findOwnerEffect(owner, buff.ownerBuffGroup, effectId);
+    const levelValue = operatorBuffValueAtLevel(effect, owner?.skillLevels);
+    const base = levelValue ?? buff.value;
+    const result = effect?.additionalDamageBonusElement
+      ? { ...buff, additionalDamageBonusElement: effect.additionalDamageBonusElement } : buff;
+    // An action binding must get its level-specific base multiplier before a potential adjustment.
+    if (actionBuffBindings.some((entry) => entry.operator === id && entry.effectId === effectId)) return result;
+    const rules = ownerRules(id, owner).filter((rule) => rule.buffEffectId === effectId);
+    if (buff.extraHitConfig) {
+      const modifiers = rules.filter((rule) => rule.field === 'extraHitMultiplier');
+      const baseMultiplier = applyRules(levelValue ?? buff.extraHitConfig.baseMultiplier, modifiers);
+      return baseMultiplier === buff.extraHitConfig.baseMultiplier ? result : { ...result, extraHitConfig: { ...buff.extraHitConfig, baseMultiplier } };
+    }
+    if (base === undefined) return result;
+    const value = applyRules(base, rules.filter((rule) => rule.field === 'value'));
+    return value === result.value ? result : { ...result, value };
   });
 }

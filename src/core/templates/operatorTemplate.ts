@@ -1,3 +1,4 @@
+import type { OperatorBuffMetadata, OperatorPotentialModifier } from '../domain/operatorModifier';
 /**
  * 运行时干员模板类型定义
  *
@@ -25,7 +26,7 @@ export interface OperatorBuffDerivedValue {
   source: OperatorBuffDerivedSource;
   perPointValue: number;
 }
-export interface OperatorDraftBuffEffect {
+export interface OperatorDraftBuffEffect extends OperatorBuffMetadata {
   schemaVersion?: 2;
   effectId: string;
   name: string;
@@ -90,6 +91,8 @@ export interface RuntimeOperatorTemplateSkill {
  * 官方和本地角色的统一运行时结构
  */
 export interface RuntimeOperatorTemplate {
+  manualPotentialBuffs?: boolean;
+  potentialModifiers?: OperatorPotentialModifier[];
   /** 干员唯一标识 */
   id: string;
   /** 显示名称 */
@@ -166,6 +169,8 @@ export interface OperatorDraftSkill {
  * 用于 /draft 页面和本地角色库
  */
 export interface OperatorDraft {
+  manualPotentialBuffs?: boolean;
+  potentialModifiers?: OperatorPotentialModifier[];
   id: string;
   name: string;
   avatarUrl: string;

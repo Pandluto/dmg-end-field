@@ -17,6 +17,7 @@ export interface InkHitRef {
 }
 
 export interface TimelineCombatFacts {
+  manualOperatorBuffs?: true;
   atSeconds?: number;
   mingheSprintHits?: number;
   currentUltimateRotation?: true;
@@ -37,6 +38,7 @@ export function normalizeCombatFacts(raw: unknown): TimelineCombatFacts | undefi
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const src = raw as Record<string, unknown>;
   const result: TimelineCombatFacts = {};
+  if (src.manualOperatorBuffs === true) result.manualOperatorBuffs = true;
   if (src.currentUltimateRotation === true) result.currentUltimateRotation = true;
   const sprintHits = finite(src.mingheSprintHits);
   if (sprintHits !== undefined && Number.isSafeInteger(sprintHits) && sprintHits <= 7) {
@@ -78,6 +80,7 @@ export interface MechanicAction {
   skillName?: string;
   skillLevel?: string;
   potential?: number;
+  inkRateBonus?: number;
   hits: (DamageTotals & { key: string; name?: string; disabled?: boolean })[];
 }
 
@@ -163,7 +166,7 @@ export function replayTimelineMechanics(actions: readonly MechanicAction[]): Mec
       recorded.crit += hit.crit;
       recorded.nonCrit += hit.nonCrit;
     }
-    const rate = calculateSuiInkDamage(1, source.skillLevel ?? 'L9', (source.potential ?? 0) >= 1).rate;
+    const rate = calculateSuiInkDamage(1, source.skillLevel ?? 'L9', source.inkRateBonus === undefined && (source.potential ?? 0) >= 1).rate + (source.inkRateBonus ?? 0);
     const override = source.facts?.inkOverride;
     const explosion = {
       expected: override ?? recorded.expected * rate,

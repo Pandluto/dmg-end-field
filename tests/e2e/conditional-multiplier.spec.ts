@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const operators = [
-  { name: '祀', title: '成竹在胸·基础伤害', hidden: '成竹在胸·每层附着追加倍率', type: 'E', buff: '成竹在胸·每层附着额外倍率', maxStacks: 4, base: 750, withTwo: 950 },
-  { name: '小刻', title: '“很重地打”·基础伤害', hidden: '“很重地打”·每层热切天性追加', type: 'B', buff: '“很重地打”·每层热切天性追加', maxStacks: 3, base: 300, withTwo: 500 },
+  { name: '祀', title: '成竹在胸·基础伤害', hidden: '成竹在胸·每层附着追加倍率', type: 'E', buff: '连携·成竹在胸 每层附着倍率+100%', maxStacks: 4, base: 750, withTwo: 950 },
+  { name: '小刻', title: '“很重地打”·基础伤害', hidden: '“很重地打”·每层热切天性追加', type: 'B', buff: '战技·很重地打 每层热切天性倍率+100%', maxStacks: 3, base: 300, withTwo: 500 },
   { name: '洛茜', title: '燎影时刻·二段', hidden: '燎影时刻·消耗附着（每层）', type: 'E', buff: '连携二段·每层附着额外倍率', maxStacks: 4, base: 300, withTwo: 660 },
 ] as const;
 
@@ -163,15 +163,17 @@ test('one Purrche ultimate shows its added gifts and Minghe keeps a single sprin
   await expect(dialog.getByText('暂无 Hit', { exact: true })).toBeVisible();
   const summary = dialog.locator('.timeline-summary-card');
   await expect(summary.getByText('期望 0', { exact: true })).toBeVisible();
-  const bomb = await addOperatorBuff(page, dialog, '噗切娜', '不许干坏事！·炸弹');
+  const bombName = '终结技·不许干坏事！ 炸弹 300%';
+  const specialGiftName = '终结技·不许干坏事！ 特殊赠礼 600%';
+  const bomb = await addOperatorBuff(page, dialog, '噗切娜', bombName);
   await setTwoStacks(bomb, 3);
-  await addOperatorBuff(page, dialog, '噗切娜', '不许干坏事！·代言人的特殊赠礼');
+  await addOperatorBuff(page, dialog, '噗切娜', specialGiftName);
   const hits = dialog.locator('.timeline-detail-hit-list .timeline-detail-hit');
   await expect(hits).toHaveCount(3);
-  await expect(hits.filter({ hasText: '不许干坏事！·炸弹' })).toHaveCount(2);
-  await expect(hits.filter({ hasText: '不许干坏事！·代言人的特殊赠礼' })).toHaveCount(1);
-  await expect(hits.filter({ hasText: '不许干坏事！·炸弹' }).locator('em')).toHaveText([/300\.0%/, /300\.0%/]);
-  await expect(hits.filter({ hasText: '不许干坏事！·代言人的特殊赠礼' }).locator('em')).toContainText('600.0%');
+  await expect(hits.filter({ hasText: '炸弹' })).toHaveCount(2);
+  await expect(hits.filter({ hasText: '特殊赠礼' })).toHaveCount(1);
+  await expect(hits.filter({ hasText: '炸弹' }).locator('em')).toHaveText([/300\.0%/, /300\.0%/]);
+  await expect(hits.filter({ hasText: '特殊赠礼' }).locator('em')).toContainText('600.0%');
   await expect(summary.locator('strong').first()).toHaveText(/^期望 [1-9]\d*/);
   await summary.getByRole('button', { name: '展开伤害组成', exact: true }).click();
   await expect(summary.locator('.timeline-summary-formula-parts > div')).toHaveCount(3);

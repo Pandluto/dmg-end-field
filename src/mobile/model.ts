@@ -102,6 +102,7 @@ export interface MobileOperatorRuntime {
 }
 
 export interface MobileSlotCalculation {
+  inkRateBonus?: number;
   slotId: string;
   actionId: string;
   operatorId: string;

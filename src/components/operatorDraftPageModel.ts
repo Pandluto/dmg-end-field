@@ -1,3 +1,4 @@
+import type { OperatorBuffMetadata, OperatorPotentialModifier } from '../core/domain/operatorModifier';
 import { pinyin } from 'pinyin-pro';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../core/domain/buff';
 import * as draftBuffModel from './operatorDraftBuffModel';
@@ -68,7 +69,7 @@ export interface OperatorBuffDerivedValue {
   perPointValue: number;
 }
 
-export interface OperatorBuffEffect {
+export interface OperatorBuffEffect extends OperatorBuffMetadata {
   schemaVersion?: 2;
   effectId: string;
   name: string;
@@ -105,6 +106,8 @@ export interface SkillDraft {
 }
 
 export interface OperatorDraft {
+  manualPotentialBuffs?: boolean;
+  potentialModifiers?: OperatorPotentialModifier[];
   id: string;
   name: string;
   avatarUrl: string;

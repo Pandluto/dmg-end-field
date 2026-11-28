@@ -1,3 +1,4 @@
+import { storedOperatorBuffMetadata } from '../core/domain/operatorModifier';
 import { buildAnomalyStateSnapshotBuffs } from '../core/services/anomalyStateBuffs';
 import { formatExtraHitFormulaLabel } from '../core/services/buffExtraHit';
 import {
@@ -337,6 +338,7 @@ export function buffFromSearchResult(entry: LocalBuffSearchResult): SkillButtonB
     ownerBuffDomain: entry.ownerBuffDomain,
     ownerCharacterId: entry.ownerCharacterId,
     ownerBuffGroup: entry.ownerBuffGroup,
+    ...storedOperatorBuffMetadata(entry),
     valueMode: entry.valueMode,
     derivedValue: entry.derivedValue,
     effectKind: entry.effectKind,

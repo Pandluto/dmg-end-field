@@ -1,25 +1,36 @@
 import type { BuffExtraHitConfig } from '../domain/buff';
 import type { DamageBonusSnapshot, SkillButtonBuff } from '../../types/storage';
 import { getBuffTypeRegistryEntry } from '../domain/buffTypeRegistry';
-import { getBuffEffectiveValue } from './buffCalculator';
+import { calculateBuffedPanel, getBuffEffectiveValue } from './buffCalculator';
+import type { SkillDamagePanelBase } from './skillDamage.types';
 
 export const MINGHE_ID = 'chr_0037_minghe';
 export interface MinghePanel {
   atk: number;
   sourceSkill: number;
+  base?: SkillDamagePanelBase;
   damageBonus?: DamageBonusSnapshot;
 }
 
 export function sourceArtsAtButton(arts: number, actor: string, buffs: SkillButtonBuff[], counts: Record<string, number> = {}): number {
   return buffs.reduce((total, buff) => {
-    if (buff.type !== 'sourceSkillBoost') return total;
+    if (buff.type !== 'sourceSkillBoost' || buff.manualEffects?.length) return total;
     const description = [buff.id, buff.name, buff.displayName, buff.description, buff.condition].join(' ');
     const affectsTeam = /霆曦宴夜|bronze-thunder-source-skill|全队|全体(?:队友|干员)|所有(?:队友|干员)/.test(description);
-    return actor === MINGHE_ID || affectsTeam ? total + getBuffEffectiveValue(buff, counts) : total;
+    return actor === MINGHE_ID || affectsTeam || (buff.manualOperatorCard && buff.ownerCharacterId === MINGHE_ID) ? total + getBuffEffectiveValue(buff, counts) : total;
   }, arts);
 }
 
+export function sourceAttackAtButton(panel: MinghePanel, actor: string, buffs: SkillButtonBuff[], counts: Record<string, number>, actorAttack?: number): number {
+  if (actor === MINGHE_ID) return actorAttack ?? panel.atk;
+  const ownerStats = buffs.filter((buff) => buff.manualOperatorCard && buff.ownerCharacterId === MINGHE_ID
+    && !buff.manualEffects?.length && ['willBoost', 'strengthBoost', 'agilityBoost', 'intelligenceBoost', 'flatAtk', 'atkPercentBoost'].includes(buff.type ?? ''));
+  if (!panel.base || !ownerStats.length) return panel.atk;
+  return panel.atk + calculateBuffedPanel(panel.base,ownerStats,counts).atk - calculateBuffedPanel(panel.base,[],counts).atk;
+}
+
 export function isMingheSmashBonus(buff: SkillButtonBuff): boolean {
+  if (buff.manualEffects) return buff.manualEffects.some((effect) => effect.field === 'smashMultiplier') && !!buff.multiplier;
   return [buff.id, buff.name, buff.displayName].some((name) => /minghe-smash-boost-|殷雷[·・]猛击增伤/.test(name || ''));
 }
 

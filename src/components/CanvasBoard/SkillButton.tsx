@@ -1,3 +1,5 @@
+import { manualBuffSelectionNotices } from '../../core/calculators/manualOperatorBuffs';
+import { storedOperatorBuffMetadata } from '../../core/domain/operatorModifier';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
@@ -401,7 +403,7 @@ export function SkillButtonComponent({
       if (buffSearchMode === 'operator' && operatorBuffGroupFilter && entry.ownerBuffGroup !== operatorBuffGroupFilter) {
         return false;
       }
-      if (entry.ownerBuffGroup !== 'potential' || (buffSearchMode !== 'operator' && !entry.extraHitConfig?.mingheThunder)) {
+      if (entry.manualOperatorCard || entry.ownerBuffGroup !== 'potential' || (buffSearchMode !== 'operator' && !entry.extraHitConfig?.mingheThunder)) {
         return true;
       }
 
@@ -730,16 +732,18 @@ export function SkillButtonComponent({
     return { A: 'L9', B: 'L9', E: 'L9', Q: 'L9', Dot: 'M3' };
   }, [button.characterId]);
 
+  const activeManualCard = buffList.some((card) => card.manualOperatorCard && !globallyDisabledBuffIds.includes(card.id));
   const loadResolvedTemplate = useCallback(() => {
-    const sprintHits = getSkillButtonById(button.id)?.combatFacts?.mingheSprintHits;
-    const template = resolveSkillDamageTemplate(button, sprintHits, legacyConditionalActionPresent);
+    const facts = getSkillButtonById(button.id)?.combatFacts;
+    const manualAction = Boolean(facts?.manualOperatorBuffs || activeManualCard);
+    const template = resolveSkillDamageTemplate(button, facts?.mingheSprintHits, legacyConditionalActionPresent, manualAction);
     if (!template) {
       setResolvedTemplate(null);
       return;
     }
 
     setResolvedTemplate(template);
-  }, [button, legacyConditionalActionPresent]);
+  }, [button, legacyConditionalActionPresent, activeManualCard]);
 
   /**
    * 从 sessionStorage 加载面板数据 
@@ -793,6 +797,7 @@ export function SkillButtonComponent({
       ownerBuffDomain: entry.ownerBuffDomain,
       ownerCharacterId: entry.ownerCharacterId,
       ownerBuffGroup: entry.ownerBuffGroup,
+      ...storedOperatorBuffMetadata(entry),
       valueMode: entry.valueMode,
       derivedValue: entry.derivedValue,
       effectKind: entry.effectKind,
@@ -940,9 +945,13 @@ export function SkillButtonComponent({
     loadPanelData();
   }, [button.id, clearManualBuffStackCountForBuff, loadBuffList, loadPanelData]);
 
-  const calculatedBuffList = useMemo(() => resolveDesktopOperatorActionBuffs(buffList, button.characterId,
-    resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId ?? '', legacyConditionalActionPresent),
-  [buffList, button.characterId, button.runtimeSkillId, resolvedTemplate, legacyConditionalActionPresent]);
+  const enabledActionCards = useMemo(() => buffList.filter((card) => !globallyDisabledBuffIds.includes(card.id)),
+    [buffList, globallyDisabledBuffIds]);
+  const selectionNotices = useMemo(() => manualBuffSelectionNotices(enabledActionCards, button.characterId, button.runtimeSkillId),
+    [enabledActionCards, button.characterId, button.runtimeSkillId]);
+  const calculatedBuffList = useMemo(() => resolveDesktopOperatorActionBuffs(enabledActionCards, button.characterId,
+    resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId ?? '', legacyConditionalActionPresent, getSkillButtonById(button.id)?.combatFacts?.manualOperatorBuffs),
+  [enabledActionCards, button.id, button.characterId, button.runtimeSkillId, resolvedTemplate, legacyConditionalActionPresent]);
   const modifierBuffList = useMemo(
     () => calculatedBuffList.filter((buff) => isModifierBuff(buff) && !globallyDisabledBuffIds.includes(buff.id)),
     [calculatedBuffList, globallyDisabledBuffIds]
@@ -1668,6 +1677,7 @@ export function SkillButtonComponent({
         data-liquid-glass-skill="true"
         data-skill-button-id={button.id}
         data-skill-type={skillType}
+        title={selectionNotices.length ? selectionNotices.join('\n') : undefined}
         data-ink-settlement-node={isInkAction || undefined}
         data-ink-highlight={inkPreviewActive && !isInkAction ? (inkPreviewSelected ? 'selected' : 'dim') : undefined}
         aria-disabled={isDragDisabled}
@@ -1828,6 +1838,7 @@ export function SkillButtonComponent({
         <TimelineSkillDetailWorkbench
           mechanicsPanel={(
             <>
+            {selectionNotices.map((message) => <p role="status" key={message}>{message}</p>)}
             <MingheBuffSummary cards={extraHitBuffList} counts={buttonStackCounts}
               segmentFor={(id) => anomalyDamageSegments.find((segment) => segment.key === 'buff-extra-hit-' + id)} />
             <MingheSprintHitsField

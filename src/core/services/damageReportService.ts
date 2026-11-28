@@ -1,3 +1,4 @@
+import { inkRateBonus } from '../calculators/manualOperatorBuffs';
 import type { SkillButton as RuntimeSkillButton, SkillType } from '../../types';
 import type { DamageBonusSnapshot, PersistedAnomalyCard, PersistedSkillButton, SkillButtonBuff } from '../../types/storage';
 import type { DamageReportSourceFilter, RdpsAttributionSummary } from './rdpsAttribution.types';
@@ -19,7 +20,7 @@ import { getCharacterComputed, getCharacterConfig, getCharacterInput, getRuntime
 import { getBuffById, getSkillButtonTable, loadTimelineData } from '../repositories';
 import { resolveDesktopOperatorActionBuffs, resolveSkillDamageTemplate } from './skillDamageTemplateResolver';
 import { calculateSkillButtonDamageV2 } from '../calculators/skillButtonDamageCalculatorV2';
-import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, type MinghePanel } from '../calculators/mingheManualBuffs';
+import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, sourceAttackAtButton, type MinghePanel } from '../calculators/mingheManualBuffs';
 import { readMingheConfiguredPanel } from './mingheConfiguredPanel';
 import { loadLocalOperatorDraftMap } from './localOperatorAdapter';
 import { buildAnomalyStateDerivedBuffs, buildAnomalyStateSnapshotBuffs } from './anomalyStateBuffs';
@@ -901,7 +902,7 @@ function buildAnomalyReportHits(
     const actor = button.characterId ?? '';
     const actorAttack = config.mingheThunder && actor === MINGHE_ID && panelBase
       ? buildDamageReportPanel(panelBase, panel, modifierBuffList, stackCounts).atk : undefined;
-    const panelForThunder = minghePanel && { ...minghePanel, atk: actorAttack ?? minghePanel.atk,
+    const panelForThunder = minghePanel && { ...minghePanel, atk: sourceAttackAtButton(minghePanel,actor,modifierBuffList,stackCounts,actorAttack),
       sourceSkill: sourceArtsAtButton(minghePanel.sourceSkill, actor, modifierBuffList, stackCounts) };
     if (stackCount === 0) return [];
     const thunder = mingheThunderBase(config,stackCount,panelForThunder);
@@ -967,7 +968,7 @@ function buildAnomalyReportHits(
 /** 一次 resolve 得到的按钮级不可变计算输入（反事实循环中不再读取存储）。 */
 export interface ResolvedButtonInputs {
   minghePanel?: MinghePanel;
-  mechanicConfig?: { potential: number; skillLevel?: string };
+  mechanicConfig?: { potential: number; skillLevel?: string; inkRateBonus?: number };
   button: PersistedSkillButton;
   orderIndex: number;
   runtimeButton: ReturnType<typeof buildRuntimeButton>;
@@ -999,7 +1000,11 @@ function resolveButtonInputs(
   resolution?: RdpsResolutionContext
 ): ResolvedButtonInputs {
   const runtimeButton = buildRuntimeButton(button);
-  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton, button.combatFacts?.mingheSprintHits, legacyConditionalActionPresent);
+  const disabledIds = new Set(button.panelConfig?.globallyDisabledBuffIds ?? []);
+  const rawCards = getButtonBuffs(button);
+  const activeCards = rawCards.filter((card) => !disabledIds.has(card.id));
+  const manualAction = Boolean(button.combatFacts?.manualOperatorBuffs || activeCards.some((card) => card.manualOperatorCard));
+  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton, button.combatFacts?.mingheSprintHits, legacyConditionalActionPresent, manualAction);
   const characterConfig = getCharacterConfig(button.characterId || button.characterName);
   const damageBonus = characterConfig?.infoSnap ?? EMPTY_DAMAGE_BONUS;
   const snapshot = characterConfig?.panelSnapshot;
@@ -1029,8 +1034,8 @@ function resolveButtonInputs(
         ])
       )
     : {};
-  const allBuffs = resolveDesktopOperatorActionBuffs(getButtonBuffs(button), runtimeButton.characterId,
-    resolvedTemplate?.runtimeSkillId ?? runtimeButton.runtimeSkillId ?? '', legacyConditionalActionPresent);
+  const allBuffs = resolveDesktopOperatorActionBuffs(activeCards, runtimeButton.characterId,
+    resolvedTemplate?.runtimeSkillId ?? runtimeButton.runtimeSkillId ?? '', legacyConditionalActionPresent, manualAction).concat(rawCards.filter((card) => disabledIds.has(card.id)));
   const globallyDisabledBuffIds = new Set(button.panelConfig?.globallyDisabledBuffIds ?? []);
   const anomalyStatuses = button.anomalyConfig?.selectedStatuses ?? [];
   const anomalyStateSnapshots = getAnomalyStateSnapshotsByIds(button.anomalyConfig?.selectedStateSnapshotIds ?? []);
@@ -1038,6 +1043,7 @@ function resolveButtonInputs(
   return {
     minghePanel: allBuffs.some((buff) => buff.extraHitConfig?.mingheThunder) ? readMingheConfiguredPanel() : undefined,
     mechanicConfig: isInkSettlement(runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId) ? {
+      inkRateBonus: manualAction && getRuntimeOperatorTemplateById(runtimeButton.characterId)?.manualPotentialBuffs ? inkRateBonus(activeCards, runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId) : undefined,
       potential: sourceConfig ? Math.max(0, sourceConfig.potentialCount - 1) : characterConfig?.characterPotential === '满潜' ? 5 : Number.parseInt(characterConfig?.characterPotential ?? '', 10) || 0,
       skillLevel: getCharacterInput(runtimeButton.characterId)?.skillLevels?.B ?? characterConfig?.skillLevelModeMap?.B ?? 'L9',
     } : undefined,
@@ -1241,7 +1247,7 @@ function applyTimelineMechanics(inputs: readonly ResolvedButtonInputs[], rows: D
     return {
       id: button.id, characterId: runtimeButton.characterId, characterName: button.characterName,
       runtimeSkillId: template?.runtimeSkillId ?? button.runtimeSkillId, skillName: row?.skillName ?? button.skillDisplayName, nodeNumber: button.nodeIndex + 1,
-      facts: button.combatFacts, skillLevel: input.mechanicConfig?.skillLevel, potential: input.mechanicConfig?.potential,
+      facts: button.combatFacts, skillLevel: input.mechanicConfig?.skillLevel, potential: input.mechanicConfig?.potential, inkRateBonus:input.mechanicConfig?.inkRateBonus,
       hits: (row?.hits ?? []).map((hit) => ({
         key: hit.hitKey ?? hit.id, name: hit.title, expected: hit.expected, crit: hit.crit ?? hit.nonCrit, nonCrit: hit.nonCrit,
         disabled: input.disabledHitKeys.includes(hit.hitKey ?? hit.id),
@@ -1396,7 +1402,8 @@ function buildContextFingerprint(inputs: readonly ResolvedButtonInputs[]): strin
     const buffFingerprints = input.allBuffs.map((buff) => {
       const key = buffApplicationKeyOf(input.button.id, buff);
       const source = sourceKeyFromSidecar(input.resolvedSourceSidecar, key);
-      return `${buff.id}:${buff.name ?? ''}:${String(buff.value ?? '')}:${buff.category ?? ''}:${source ?? 'unresolved'}`;
+      return JSON.stringify([buff.id, buff.name, buff.type, buff.value, buff.category, source, buff.alternativeGroup,
+        buff.alternativePriority, buff.manualEffects, buff.extraHitConfig]);
     }).join(',');
     const anomalyFingerprints = input.anomalyStatuses.map((card) => `${card.id}:${card.key}:${String(card.sourceCharacterId ?? '')}`).join(',');
     const snapshotFingerprints = input.anomalyStateSnapshots.map((snapshot) => `${snapshot.id}:${snapshot.key}:${snapshot.sourceCharacterId}:${snapshot.special === true}:${snapshot.effectValue}`).join(',');

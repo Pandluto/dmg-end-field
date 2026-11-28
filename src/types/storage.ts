@@ -1,3 +1,4 @@
+import type { StoredOperatorBuffMetadata } from '../core/domain/operatorModifier';
 import { EquipmentConfig } from '../utils/equipmentParser';
 import type { BuffCategory, BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../core/domain/buff';
 import type { ConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
@@ -245,7 +246,7 @@ export type SkillButtonBuffTarget =
  * Buff 完整类型（v2 扩展）
  * 所有字段必须包含，确保 Buff 内容完整
  */
-export interface SkillButtonBuff {
+export interface SkillButtonBuff extends StoredOperatorBuffMetadata {
   schemaVersion?: 2;     // Buff 计算定义 schema
   id: string;              // 稳定独立 ID
   name: string;            // 内部名称

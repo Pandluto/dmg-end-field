@@ -1,3 +1,4 @@
+import { storedOperatorBuffMetadata } from '../domain/operatorModifier';
 import type { ConfigSnapshot, WeaponSkillDetail } from '../calculators/operatorPanelCalculator';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier, CandidateBuff } from '../domain/buff';
 import { getCandidateBuffList, getOperatorConfigPageCache, setCandidateBuffList } from '../repositories';
@@ -163,6 +164,7 @@ function buildOperatorBuffCandidate(
     ownerBuffDomain: 'operator',
     ownerCharacterId: snapshot.operator.id,
     ownerBuffGroup: groupKey,
+    ...storedOperatorBuffMetadata(normalizedEffect),
     displayName: normalizedEffect.name || effectKey,
     name: `operator-studio:${snapshot.operator.id}:${groupKey}:${normalizedEffect.effectId || effectKey}`,
     level: groupKey,
@@ -171,7 +173,7 @@ function buildOperatorBuffCandidate(
     source: sourceName,
     sourceName,
     description: normalizedEffect.description || normalizedEffect.raw || `${normalizedEffect.name || effectKey} ${normalizedEffect.value ?? ''}`.trim(),
-    condition: category === 'condition' ? 'condition' : category === 'countable' ? 'countable' : 'passive',
+    condition: normalizedEffect.condition || category,
     category,
     ...(category === 'countable' && typeof normalizedEffect.maxStacks === 'number' && Number.isFinite(normalizedEffect.maxStacks)
       ? { maxStacks: Math.max(1, Math.floor(normalizedEffect.maxStacks)) }

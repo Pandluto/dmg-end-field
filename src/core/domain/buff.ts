@@ -1,3 +1,4 @@
+import type { StoredOperatorBuffMetadata } from './operatorModifier';
 /**
  * Buff 领域类型定义
  * 区分候选 Buff 和已选 Buff 实体
@@ -18,7 +19,7 @@ export interface BuffMultiplier {
 export interface BuffCalculationMeta {
   multiplier?: BuffMultiplier;
 }
-export type BuffExtraHitTrigger = 'physicalAbnormal' | 'normalAttack' | 'forcedCombustion';
+export type BuffExtraHitTrigger = 'physicalAbnormal' | 'normalAttack' | 'forcedCombustion' | 'skillCast';
 export type FollowUpAttack = 'rain' | 'finalRain' | 'frozenFinisher';
 export type BuffExtraHitDamageType = 'physical' | 'magic' | 'fire' | 'electric' | 'ice' | 'nature';
 export type BuffExtraHitSkillType = '' | 'A' | 'B' | 'E' | 'Q' | 'Dot';
@@ -45,7 +46,7 @@ export interface BuffExtraHitConfig {
   levelCurve?: BuffExtraHitLevelCurve;
 }
 
-export interface CandidateBuff {
+export interface CandidateBuff extends StoredOperatorBuffMetadata {
   schemaVersion?: 2;
   displayName: string;  // Buff 显示名称，用于在 UI 中显示
   name: string;         // Buff 名称

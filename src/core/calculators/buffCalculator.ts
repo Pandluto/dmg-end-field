@@ -6,7 +6,7 @@
 
 import { HitResistanceInput, SkillButtonBuff } from '../../types/storage';
 import { normalizeBuffMultiplier } from '../domain/buffMultiplier';
-import { isSweetpieWeaponReturnBuff } from './operatorConditionalMultiplier';
+import { additionalDamageBonusElement } from './operatorConditionalMultiplier';
 
 /**
  * Buff 汇总计算结果
@@ -228,6 +228,7 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
   };
 
   buffs.forEach(buff => {
+    if (buff.manualEffects?.length) return;
     if (buff.multiplier) {
       const multiplier = normalizeBuffMultiplier(buff.multiplier);
       if (multiplier) {
@@ -245,6 +246,8 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
     }
     if (buff.type && buff.value !== undefined) {
       const v = getBuffEffectiveValue(buff, stackCounts);
+      const additionalElement = additionalDamageBonusElement(buff);
+      if (additionalElement) result[`${additionalElement}DmgBonus`] += v;
       switch (buff.type) {
         case 'atkPercentBoost': result.atkPercentBoost += v; break;
         case 'flatAtk': result.flatAtk += v; break;
@@ -258,10 +261,7 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
         case 'intelligenceBoost': result.intelligenceBoost += v; break;
         case 'willBoost': result.willBoost += v; break;
         case 'physicalDmgBonus': result.physicalDmgBonus += v; break;
-        case 'magicDmgBonus':
-          result.magicDmgBonus += v;
-          if (isSweetpieWeaponReturnBuff(buff)) result.natureDmgBonus += v;
-          break;
+        case 'magicDmgBonus': result.magicDmgBonus += v; break;
         case 'fireDmgBonus': result.fireDmgBonus += v; break;
         case 'electricDmgBonus': result.electricDmgBonus += v; break;
         case 'iceDmgBonus': result.iceDmgBonus += v; break;
