@@ -1227,6 +1227,11 @@
   height: 100%;
 }
 
+.web-shell-content .report-ppt-toolbar {
+  /* Keep the report controls clear of the menu and notification launcher. */
+  padding-inline-start: 122px;
+}
+
 .web-shell-content .operator-draft-shell {
   height: calc(100% - 12px);
   min-height: calc(100% - 12px);
@@ -1357,7 +1362,6 @@
 
 .web-shell-notification-badge {
   position: absolute;
-  pointer-events: none;
   top: -5px;
   right: -5px;
   display: grid;

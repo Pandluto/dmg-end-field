@@ -1443,22 +1443,14 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await calculateDamageButton.click();
     await expect(page).toHaveURL(/#\/timeline\/report\/presentation$/);
     await expect(page.getByRole('heading', { name: '队伍配置', exact: true })).toBeVisible();
-    const pptToolbarGeometry = await page.locator('.report-ppt-toolbar').evaluate((toolbar) => {
-      const toolbarRect = toolbar.getBoundingClientRect();
-      const firstButtonRect = toolbar.querySelector('button')?.getBoundingClientRect();
-      const style = getComputedStyle(toolbar);
-      return {
-        height: toolbarRect.height,
-        paddingLeft: style.paddingLeft,
-        firstButtonOffset: firstButtonRect ? firstButtonRect.left - toolbarRect.left : -1,
-      };
-    });
-    expect(pptToolbarGeometry).toEqual({
-      height: 44,
-      paddingLeft: '70px',
-      firstButtonOffset: 70,
-    });
-    await page.getByRole('button', { name: '返回', exact: true }).click();
+    const toolbar = page.locator('.report-ppt-toolbar');
+    const backButton = toolbar.getByRole('button', { name: '返回', exact: true });
+    const launcher = page.locator('.web-shell-launcher');
+    await expect(toolbar).toHaveCSS('height', '44px');
+    const launcherRight = await launcher.evaluate((element) => element.getBoundingClientRect().right);
+    const backButtonLeft = await backButton.evaluate((element) => element.getBoundingClientRect().left);
+    expect(backButtonLeft).toBeGreaterThanOrEqual(launcherRight + 8);
+    await backButton.click();
     await expect(page.locator('.canvas-container')).toBeVisible();
 
     const workbenchDrawerTrigger = page.locator('.canvas-bottom-zone-left > .workbench-top-trigger');
