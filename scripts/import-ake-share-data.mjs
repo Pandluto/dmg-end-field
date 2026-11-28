@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { addLegacyLayerBuffs, addOperatorBuffs } from './ake-new-operator-buffs.mjs';
+import { applyLegacySkillStages } from './lib/ake-legacy-skill-stages.mjs';
 
 const [tableDirectory, baselinePath, outputDirectory] = process.argv.slice(2);
 if (!tableDirectory || !baselinePath || !outputDirectory) {
@@ -234,6 +236,7 @@ for (const [id, row] of Object.entries(table('EquipTable'))) {
 const operatorIds = ['chr_0036_jsspsi', 'chr_0037_minghe', 'chr_0038_purrche', 'chr_0040_sweetpie'];
 const characterTable = table('CharacterTable');
 const growthTable = table('CharGrowthTable');
+const characterPotentials = table('CharacterPotentialTable');
 const potentialEffects = table('PotentialTalentEffectTable');
 const attributeTypes = { hp: 1, atk: 2, strength: 39, agility: 40, intelligence: 41, will: 42 };
 const statLabels = { 39: '力量', 40: '敏捷', 41: '智识', 42: '意志' };
@@ -249,7 +252,7 @@ function operatorAttributes(row) {
     levels.set(attrs[0], attrs);
   }
   return Object.fromEntries(Object.entries(attributeTypes).map(([name, type]) => [name,
-    Object.fromEntries([1, 20, 40, 60, 80, 90].map((level) => ['level' + level, tidy(levels.get(level)[type])])),
+    Object.fromEntries([1, 20, 40, 60, 80, 90].map((level) => ['level' + level, Math.floor(tidy(levels.get(level)[type]))])),
   ]));
 }
 
@@ -266,10 +269,20 @@ function makeHit(definition, displayName, element, buttonType) {
     if (!key) throw new Error('Missing attack coefficient on ' + definition.skillId + ' level ' + row.level);
     const level = levelKeys[row.level - 1];
     if (!level) throw new Error('Unsupported operator skill level ' + row.level);
-    levels[level] = values[key];
+    // These four published skill tables show whole percentages. Some display
+    // fields, such as Minghe's fourth normal attack, retain extra raw precision.
+    levels[level] = Math.round((values[key] + Number.EPSILON) * 100) / 100;
   }
   if (Object.keys(levels).length !== levelKeys.length) throw new Error('Incomplete operator skill ' + definition.skillId);
   return { displayName, element, skillType: buttonType, levels };
+}
+
+function constantSkillNumber(skillId, readValue) {
+  const values = skillRows(skillId).map(readValue);
+  if (!Number.isFinite(values[0]) || values.some((value) => value !== values[0])) {
+    throw new Error('Expected one constant skill value across all levels: ' + skillId);
+  }
+  return values[0];
 }
 
 function operatorDraft(id) {
@@ -277,7 +290,7 @@ function operatorDraft(id) {
   const displayName = text(row.name);
   const groups = Object.fromEntries(Object.values(growthTable[id].skillGroupMap).map((group) => [group.skillGroupType, group]));
   const element = elements[row.charTypeId];
-  const attackElement = id === 'chr_0037_minghe' ? 'physical' : element;
+  const attackElement = id.endsWith('_jsspsi') ? element : 'physical';
   const folder = 'img-operator/' + displayName + '/';
   const avatarUrl = image(folder + displayName + '.png', 'icon_' + id, ['charicon']);
   const draft = {
@@ -288,98 +301,161 @@ function operatorDraft(id) {
   if (!draft.profession || !draft.weapon || !draft.element || !draft.mainStat || !draft.subStat) {
     throw new Error('Unmapped operator fields for ' + id);
   }
-  function addSkill(groupType, suffix, definitions, damageElement = element) {
+  function skillPotentialParams(skillId) {
+    if (!skillId) return [];
+    return characterPotentials[id].potentialUnlockBundle.flatMap(({ level, potentialEffectId }) => (
+      potentialEffects[potentialEffectId].dataList.flatMap(({ skillParamModifier: change }) => {
+        if (change?.skillId !== skillId) return [];
+        const value = Number(change.paramValue.toFixed(6));
+        if (change.paramType === 1 && change.modifyType === 2) {
+          const baseCost = constantSkillNumber(skillId, (row) => row.costValue);
+          return [`潜能 ${level}：终结技能量消耗 ×${value}（${baseCost} → ${Number((baseCost * value).toFixed(6))}）。`];
+        }
+        if (change.paramType === 2 && change.modifyType === 1) {
+          return [`潜能 ${level}：冷却 ${value < 0 ? '缩短' : '延长'} ${Math.abs(value)} 秒。`];
+        }
+        throw new Error('Unsupported skill parameter change for ' + skillId);
+      })
+    ));
+  }
+  function addSkill(groupType, suffix, definitions, damageElement = element, options = {}) {
     const group = groups[groupType];
     const buttonType = skillButtons[groupType];
-    const name = suffix ? text(group.name) + '·' + suffix : text(group.name);
-    const number = Object.values(draft.skills).filter((skill) => skill.buttonType === buttonType).length + 1;
+    const name = options.displayName ?? (suffix ? text(group.name) + '·' + suffix : text(group.name));
+    const number = options.buttonNumber ?? Object.values(draft.skills).filter((skill) => skill.buttonType === buttonType).length + 1;
+    const skillKey = 'skill-' + buttonType + '-' + number;
+    if (draft.skills[skillKey]) throw new Error('Duplicate operator button ' + id + ' ' + skillKey);
     const iconUrl = image(folder + group.icon + '.png', group.icon, ['skillicon']);
     const hitMeta = Object.fromEntries(definitions.map((definition, index) => {
       const packet = definition.name || (definitions.length === 1 ? name : '第' + (index + 1) + '段');
       return ['hit' + (index + 1), makeHit(definition, packet, damageElement, buttonType)];
     }));
-    draft.skills['skill-' + buttonType + '-' + number] = { displayName: name, buttonType, iconUrl,
-      hitCount: definitions.length, hitMeta };
+    const description = [options.description, ...skillPotentialParams(options.sourceSkillId ?? definitions[0]?.skillId)].filter(Boolean).join(' ');
+    draft.skills[skillKey] = { displayName: name, buttonType, iconUrl,
+      hitCount: definitions.length, hitMeta, ...(description && { description }) };
   }
   const rawCoefficient = (suffix, keys) => coefficient(id + '_' + suffix, keys);
+  const sourceCost = (suffix) => constantSkillNumber(id + '_' + suffix, (row) => row.costValue);
+  const sourceField = (suffix, key) => constantSkillNumber(id + '_' + suffix, (row) => blackboard(row)[key]);
+  const sourceDisplayNumber = (suffix, label) => constantSkillNumber(id + '_' + suffix, (row) => (
+    Number(row.subDescDataList.find((item) => text(item.name) === label)?.desc)
+  ));
   const attacks = groups[0].skillIdList.filter((skillId) => /_attack\d+$/.test(skillId));
-  addSkill(0, '', attacks.map((skillId) => coefficient(skillId, ['display_atk_scale', 'atk_scale'])), attackElement);
+  addSkill(0, '', attacks.map((skillId) => coefficient(skillId, ['display_atk_scale', 'atk_scale'])), attackElement, {
+    description: `完整普攻连击，共 ${attacks.length} 段。每段按原表显示的合计倍率计算。`,
+  });
   for (const subAttack of groups[0].skillIdList) {
-    if (/_power_?attack$/.test(subAttack)) addSkill(0, '处决', [coefficient(subAttack, 'atk_scale')], attackElement);
-    if (/_plunging_attack_end$/.test(subAttack)) addSkill(0, '下落', [coefficient(subAttack, 'atk_scale')], attackElement);
-  }
-
-  function buff(group, key, name, type, value, unit, description, category = condition, maxStacks) {
-    draft.buffs[group].effects[key] = {
-      schemaVersion: 2, effectId: key, effectKind: 'modifier', valueMode: 'fixed',
-      name, type, value: tidy(value), unit, category, description, ...(maxStacks ? { maxStacks } : {}),
-    };
+    if (/_power_?attack$/.test(subAttack)) addSkill(0, '处决', [coefficient(subAttack, 'atk_scale')], attackElement, {
+      description: '附近有敌人处于失衡状态时按普攻，处决并恢复一定技力。',
+    });
+    if (/_plunging_attack_end$/.test(subAttack)) addSkill(0, '下落', [coefficient(subAttack, 'atk_scale')], attackElement, {
+      description: '在空中按普攻，下落并攻击附近敌人。',
+    });
   }
 
   if (id.endsWith('_jsspsi')) {
-    addSkill(1, '直接伤害', [rawCoefficient('normal_skill', 'atk_scale')]);
-    addSkill(3, '基础伤害', [rawCoefficient('combo_skill', 'display_atk_scale')]);
-    addSkill(3, '每层附着追加倍率', [rawCoefficient('combo_skill', 'atk_scale2_1')]);
-    addSkill(2, '墨龙', [rawCoefficient('ultimate_skill', 'display_atk_scale')]);
-    const maxAmplify = blackboard(skillRows(id + '_ultimate_skill').at(-1)).enhance_final;
-    buff('skill', 'ultimate-ice-amp-m3', '终结技 M3·寒冷增幅', 'iceAmplify', maxAmplify, 'percent', '终结技后全队生效 12 秒。');
-    buff('skill', 'ultimate-fire-amp-m3', '终结技 M3·灼热增幅', 'fireAmplify', maxAmplify, 'percent', '终结技后全队生效 12 秒。');
-    changes.notes.push('祀：连携附着追加倍率可单独选取。笔意储存的是实际伤害的比例，未作为普通攻击倍率计算。');
+    const inkWindow = sourceField('normal_skill', 'duration');
+    addSkill(1, '直接伤害', [rawCoefficient('normal_skill', 'atk_scale')], element, {
+      description: `消耗 ${sourceCost('normal_skill')} 技力，命中后开始 ${inkWindow} 秒笔意。笔意结束或收笔时，按实际受伤记录结算固定伤害。`,
+    });
+    addSkill(1, '', [], element, {
+      displayName: '起墨',
+      description: `河山共影施加笔意后，在该 ${inkWindow} 秒笔意尚未结束时再按战技。消耗 ${sourceCost('normal_skill_1')} 技力，拉出墨魂并且不重置计时。墨魂与本体同时被同一击命中只记一次。`,
+    });
+    addSkill(1, '', [], element, {
+      displayName: '收笔',
+      description: `起墨后，在墨魂消失前再按战技。消耗 ${sourceCost('normal_skill_2')} 技力，游戏中提前引爆笔意。工作台在独立的笔意结算动作里选择要记录的命中。`,
+    });
+    addSkill(1, '', [], element, {
+      displayName: '笔意结算',
+      description: '工作台占位，0 技力。放到爆发位置后，选择要记录的伤害命中，按祀当前战技等级和潜能计算固定伤害。此动作独立于起墨和收笔。',
+    });
+    addSkill(3, '基础伤害', [rawCoefficient('combo_skill', 'display_atk_scale')], element, {
+      description: '敌人的寒冷或灼热附着被消耗或吸收后可施放。请加挂「成竹在胸·每层附着额外倍率」，填写最高附着层数。',
+    });
+    addSkill(3, '每层附着追加倍率', [rawCoefficient('combo_skill', 'atk_scale2_1')], element, {
+      description: '同一次成竹在胸每层附着的额外倍率。此条保留旧排轴键位，各等级值均来自游戏展示。新排轴使用成竹在胸的计数 Buff。',
+    });
+    addSkill(2, '墨龙', [rawCoefficient('ultimate_skill', 'display_atk_scale')], element, {
+      description: `消耗 ${sourceCost('ultimate_skill')} 终结技能量。使用游戏展示页总倍率，同时给全队寒冷、灼热增幅。`,
+    });
+    changes.notes.push('祀：连携附着追加由计数 Buff 结算。笔意按用户选中的实际伤害比例结算。');
   }
 
   if (id.endsWith('_minghe')) {
-    addSkill(1, '', [rawCoefficient('normalskill_1', 'atk_scale'), rawCoefficient('normalskill_1', 'atk_scale2')], 'physical');
-    addSkill(1, '奔霆', [rawCoefficient('normalskill_2', 'atk_scale'), rawCoefficient('normalskill_2', 'atk_scale2')]);
-    addSkill(3, '', [rawCoefficient('combo_skill', 'atk_scale1'), rawCoefficient('combo_skill', 'atk_scale1'),
-      rawCoefficient('combo_skill', 'atk_scale2')]);
-    addSkill(2, '', [...Array.from({ length: 7 }, () => rawCoefficient('ultimate_skill', 'atk_scale')),
+    const gallopWindow = sourceDisplayNumber('combo_skill', '替换战技持续时间（秒）');
+    addSkill(1, '', [rawCoefficient('normalskill_1', 'display_atk_scale')], 'physical', {
+      description: `消耗 ${sourceCost('normalskill_1')} 技力，一次施放以展示页物理总倍率计。奔霆由连携技星移开启。`,
+    });
+    addSkill(1, '奔霆', [rawCoefficient('normalskill_2', 'display_atk_scale')], element, {
+      description: `星移施放后 ${gallopWindow} 秒内可按战技施放奔霆，消耗 ${sourceCost('normalskill_2')} 技力。按展示页电磁总倍率计，同时施加导电。`,
+    });
+    addSkill(3, '', [rawCoefficient('combo_skill', 'display_atk_scale')], element, {
+      description: `敌人进入破防状态后可施放，使用展示页电磁总倍率。最后一段附着，战技变为奔霆 ${gallopWindow} 秒。`,
+    });
+    addSkill(2, '', [{ ...rawCoefficient('ultimate_skill', 'display_atk_scale'), name: '冲刺' },
       { ...rawCoefficient('ultimate_skill', 'atk_scale2'), name: '澄锋' },
-      { ...rawCoefficient('ultimate_skill', 'atk_scale3'), name: '坠地' }]);
-    const stage2 = potentialEffects[id + '_talent_2_2'].dataList[0].attachBuff.blackboard;
-    const sourceSkills = stage2.find(({ key }) => key === 'yuanshi_add').value;
-    buff('talent', 'bronze-thunder-source-skill', '霆曦宴夜·全队源石技艺', 'sourceSkillBoost',
-      sourceSkills, 'flat', '突破后施放奔霆时生效，持续 20 秒。');
-    changes.notes.push('明河：镇影与奔霆分开；普攻、镇影为物理，其余列出的技能为电磁。殷雷层数、猛击触发和技艺强度联动须按独立机制核对。');
+      { ...rawCoefficient('ultimate_skill', 'atk_scale3'), name: '坠地' }], element, {
+      description: `消耗 ${sourceCost('ultimate_skill')} 终结技能量。一次按键自动完成冲刺、澄锋、坠地，分别按展示页三行倍率计。撞到无法携带的目标可能提前结束冲刺。`,
+    });
+    changes.notes.push('明河：镇影与奔霆分开；普攻、镇影为物理，其余列出的技能为电磁。特殊导电走异常快照，殷雷引爆和猛击增伤为手动 Buff。');
   }
 
   if (id.endsWith('_purrche')) {
-    addSkill(1, '格挡反击', [rawCoefficient('normal_skill_counter', 'atk_scale')], 'nature');
-    addSkill(3, '炸弹', [rawCoefficient('combo_skill', 'atk_scale_boom')]);
-    addSkill(3, '手工作业', [rawCoefficient('combo_skill', 'display_atk_scale_blackhole')]);
-    addSkill(2, '炸弹', [rawCoefficient('ultimate_skill', 'atk_scale')]);
-    addSkill(2, '手工作业', [rawCoefficient('ultimate_skill', 'display_atk_scale_blackhole')]);
-    addSkill(2, '代言人的特殊赠礼', [rawCoefficient('ultimate_skill', 'atk_scale_ult')]);
-    const uniqueGift = blackboard(skillRows(id + '_ultimate_skill').at(-1));
-    buff('skill', 'special-gift-vulnerability-m3', '特殊赠礼 M3·法术脆弱', 'magicVulnerability',
-      uniqueGift.rate_vul, 'percent', '终结技抽到特殊赠礼后生效，持续 5 秒。');
-    changes.notes.push('噗切娜：各礼物独立计算；治疗和概率不会混入确定伤害。');
+    const blockWindow = sourceField('normal_skill', 'display_time_1');
+    const extendedBlockWindow = sourceField('normal_skill', 'display_time_2');
+    addSkill(1, '', [], element, {
+      buttonNumber: 2,
+      description: `消耗 ${sourceCost('normal_skill')} 技力架盾，立即返还 ${sourceField('normal_skill', 'atb_return_1')}。初始立盾 ${blockWindow} 秒，首次成功格挡后立盾持续 ${extendedBlockWindow} 秒并额外返还 ${sourceField('normal_skill', 'atb_return_2')} 技力。架盾本身无伤害。`,
+    });
+    addSkill(1, '', [rawCoefficient('normal_skill_counter', 'atk_scale')], 'nature', {
+      buttonNumber: 1, displayName: '离我的朋友远点！',
+      description: `先施放我没有睡着！架盾，在立盾期间再按战技。消耗 ${sourceCost('normal_skill_counter')} 技力，头槌造成一次自然伤害并施加自然附着。`,
+    });
+    const comboGift = '主控干员受击后可按连携，礼盒自动随机给出三种结果之一。';
+    addSkill(3, '炸弹', [rawCoefficient('combo_skill', 'atk_scale_boom')], 'physical', {
+      description: comboGift + '炸弹造成一次物理伤害。',
+    });
+    addSkill(3, '手工作业', [rawCoefficient('combo_skill', 'display_atk_scale_blackhole')], 'physical', {
+      description: comboGift + '手工作业持续吸引并伤害敌人，使用展示页总倍率。',
+    });
+    addSkill(3, '好吃的点心', [], element, {
+      description: comboGift + '好吃的点心额外治疗主控干员，治疗量受技能等级和意志影响。',
+    });
+    const ultimateGift = `消耗 ${sourceCost('ultimate_skill')} 终结技能量，一次按键打开三个礼盒。此按钮表示单个礼盒结果。`;
+    addSkill(2, '炸弹', [rawCoefficient('ultimate_skill', 'atk_scale')], 'physical', {
+      description: ultimateGift + '炸弹造成一次物理伤害。',
+    });
+    addSkill(2, '手工作业', [rawCoefficient('ultimate_skill', 'display_atk_scale_blackhole')], 'physical', {
+      description: ultimateGift + '手工作业使用展示页总倍率。',
+    });
+    addSkill(2, '代言人的特殊赠礼', [rawCoefficient('ultimate_skill', 'atk_scale_ult')], 'physical', {
+      description: ultimateGift + '抽到特殊赠礼时造成物理伤害并施加法术脆弱。',
+    });
+    addSkill(2, '', [], 'physical', {
+      sourceSkillId: id + '_ultimate_skill',
+      description: `消耗 ${sourceCost('ultimate_skill')} 终结技能量。施放本身无直接倍率。把实际抽到的炸弹、手工作业或特殊赠礼作为额外伤害 Buff 挂到本次施放。`,
+    });
+    changes.notes.push('噗切娜：保留旧头槌按钮 ID，架盾和头槌分开。连携点心只治疗。新版终结技只放一个施放动作，炸弹、手工作业及特殊赠礼在本次施放用额外伤害 Buff。');
   }
 
   if (id.endsWith('_sweetpie')) {
-    addSkill(1, '基础伤害', [rawCoefficient('normal_skill', 'atk_scale'), rawCoefficient('normal_skill', 'atk_scale_1')]);
-    addSkill(1, '每层热切天性追加', [rawCoefficient('normal_skill', 'atk_scale_per_weapon')]);
-    addSkill(3, '', [rawCoefficient('combo_skill', 'atk_scale')]);
-    addSkill(2, '', ['atk_scale', 'atk_scale_2', 'atk_scale_3'].map((key) => rawCoefficient('ultimate_skill', key)));
-    const talent = potentialEffects[id + '_talent_1_3'].dataList[0].attachSkill.blackboard;
-    const stats = Object.fromEntries(talent.map(({ key, value }) => [key, value]));
-    buff('talent', 'weapon-return-arts', '无底武器库·法术伤害', 'magicDmgBonus', stats.atk_up,
-      'percent', '最高天赋等级，收回武器后每层持续 15 秒。', countable, stats.stack);
-    buff('talent', 'weapon-return-nature', '无底武器库·自然伤害额外提升', 'natureDmgBonus', stats.atk_up,
-      'percent', '最高天赋等级，收回武器后每层持续 15 秒。', countable, stats.stack);
-    changes.notes.push('小刻：终结技三段分别计算，战技的热切天性额外倍率单独列出。');
+    addSkill(1, '基础伤害', [rawCoefficient('normal_skill', 'atk_scale_display')], element, {
+      description: `消耗 ${sourceCost('normal_skill')} 技力，蓄力后回收武器并重锤。加挂「“很重地打”·每层热切天性追加」并填写消耗层数，满三层时可手动加挂强制燃烧。`,
+    });
+    addSkill(1, '每层热切天性追加', [rawCoefficient('normal_skill', 'atk_scale_per_weapon')], element, {
+      description: '同一次战技每消耗一层热切天性的条件倍率，最多三层。此条保留旧排轴键位，新排轴使用很重地打的计数 Buff。',
+    });
+    addSkill(3, '', [rawCoefficient('combo_skill', 'atk_scale')], element, {
+      description: '有至少一把武器时，目标被施加自然附着或受到法术爆发伤害后可按连携。一次武器命中后自动触发自然爆发。',
+    });
+    addSkill(2, '', ['atk_scale', 'atk_scale_2', 'atk_scale_3'].map((key) => rawCoefficient('ultimate_skill', key)), element, {
+      description: `消耗 ${sourceCost('ultimate_skill')} 终结技能量，一次按键完成三条自动伤害。拾取掉落的野餐点心后触发治疗和回复技力。`,
+    });
+    changes.notes.push('小刻：战技和终结技各按一次，战技的两个基础伤害和终结技的三个自动伤害按原表分项，热切天性额外倍率依旧作为条件项。');
   }
 
-  const bonusTypes = { 39: 'strengthBoost', 40: 'agilityBoost', 41: 'intelligenceBoost', 42: 'willBoost',
-    54: 'natureDmgBonus', 87: 'sourceSkillBoost' };
-  for (const effect of potentialEffects[id + '_potential_2']?.dataList ?? []) {
-    const stat = effect.attrModifier;
-    const type = bonusTypes[stat.attrType];
-    if (!type || !stat.attrValue) continue;
-    const percent = type === 'natureDmgBonus';
-    buff('potential', 'potential-2-' + type, '二潜·' + (statLabels[stat.attrType] || (percent ? '自然伤害' : '源石技艺')),
-      type, stat.attrValue, percent ? 'percent' : 'flat', '第二潜能解锁。', passive);
-  }
-
+  addOperatorBuffs(draft, { growth: growthTable[id], potential: characterPotentials[id], effects: potentialEffects, text, skillRows });
   return draft;
 }
 
@@ -398,6 +474,28 @@ function writeJson(name, value) {
   fs.writeFileSync(path.join(outputDirectory, name), JSON.stringify(value, null, 2) + '\n');
 }
 
+changes.legacySkills = applyLegacySkillStages(archive, skills);
+addLegacyLayerBuffs(operators);
+// These ranks are missing from the older editor library, which already uses sourceSkillBoost.
+const endminP4 = potentialEffects.chr_9000_endmin_potential_4.dataList.find(row => row.attrModifier.attrType === 87).attrModifier;
+operators.guanliyuan.buffs.potential.effects['potential-4-arts-intensity'] = {
+  schemaVersion: 2, effectId: 'potential-4-arts-intensity', name: '四潜·源石技艺强度', type: 'sourceSkillBoost',
+  effectKind: 'modifier', category: 'passive', valueMode: 'fixed', value: endminP4.attrValue, unit: 'flat',
+  description: '管理员四潜解锁后获得，男女管理员共用。',
+};
+const vanguard = Object.values(operators).find(operator => operator.name === '骏卫');
+const morale = Object.fromEntries(potentialEffects.chr_0029_pograni_talent_1_1.dataList[0].attachSkill.blackboard.map(row => [row.key, row.value]));
+const extraMorale = potentialEffects.chr_0029_pograni_potential_3.dataList.find(row => row.skillBbModifier.bbKey === 'max_stack_owner');
+for (const [key, label, group, cap] of [
+  ['morale-arts-break-1','突破一·士气激昂','talent',morale.max_stack_owner],
+  ['morale-arts-break-1-p3','突破一·士气激昂（三潜）','potential',extraMorale.skillBbModifier.floatValue],
+]) {
+  vanguard.buffs[group].effects[key] = {
+    schemaVersion: 2, effectId: key, name: label + '·每层源石技艺强度', type: 'sourceSkillBoost',
+    effectKind: 'modifier', category: 'countable', maxStacks: cap, valueMode: 'fixed', unit: 'flat', value: morale.physpell_up,
+    description: '仅选当前突破及潜能对应的一档。每层单独持续 ' + morale.duration + ' 秒。',
+  };
+}
 writeJson('share-data-ake-1.7.2.json', archive);
 writeJson('image-plan.json', imagePlan);
 writeJson('changes.json', changes);
