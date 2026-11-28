@@ -15,6 +15,7 @@ import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdat
 import { getAppHostExtension } from '../../platform/host/appHost';
 import { useNotificationCenter } from '../../platform/notifications/NotificationCenterProvider';
 import { useResourceStatusNotifications } from '../../platform/notifications/useResourceStatusNotifications';
+import { formatNotificationVersionLabel } from '../../platform/notifications/notificationFormat';
 import type { AppNotification } from '../../platform/notifications/notificationTypes';
 import { NotificationBell } from './NotificationBell';
 import { NotificationPanel } from './NotificationPanel';
@@ -25,6 +26,7 @@ type NavKey = 'start' | 'timeline' | 'data' | 'settings';
 
 interface AppShellProps {
   currentPath: string;
+  onRequestOfficialUpdate: () => void;
   children: ReactNode;
   overlay?: ReactNode;
 }
@@ -141,7 +143,7 @@ function BrandLogo() {
   );
 }
 
-export function AppShell({ currentPath, children, overlay }: AppShellProps) {
+export function AppShell({ currentPath, children, overlay, onRequestOfficialUpdate }: AppShellProps) {
   const showPageVersionUpdate = getAppHostExtension().ui?.showPageVersionUpdate !== false;
   const [menuOpen, setMenuOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(
@@ -163,7 +165,7 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
   } = useNotificationCenter();
   const [notificationOpen, setNotificationOpen] = useState(false);
   const pageUpdateAnnouncedRef = useRef('');
-  useResourceStatusNotifications();
+  const { officialDataUpdate, dismissOfficialDataUpdate } = useResourceStatusNotifications();
 
   useEffect(() => {
     if (!showPageVersionUpdate) return undefined;
@@ -420,10 +422,35 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
     };
   }, [menuOpen, notificationOpen, overlay]);
 
+  const currentLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.currentVersion);
+  const latestLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.latestVersion);
+  const updateBanner = officialDataUpdate && (
+    <section className="official-data-update" aria-label="官方资料有更新" data-official-data-update>
+      <div className="official-data-update-copy">
+        <div role="status">
+          <strong>官方资料有更新</strong>
+          <span title={officialDataUpdate.currentVersion}>当前 {currentLabel === latestLabel ? officialDataUpdate.currentVersion : currentLabel}</span>
+          <span aria-hidden="true">→</span>
+          <span title={officialDataUpdate.latestVersion}>最新 {currentLabel === latestLabel ? officialDataUpdate.latestVersion : latestLabel}</span>
+        </div>
+        {officialDataUpdate.notes && <p>{officialDataUpdate.notes}</p>}
+      </div>
+      <div className="official-data-update-actions">
+        <button type="button" className="official-data-update-apply" onClick={onRequestOfficialUpdate}>一键更新</button>
+        <button type="button" onClick={dismissOfficialDataUpdate}>稍后</button>
+      </div>
+    </section>
+  );
+  const timelineBanner = currentPath === APP_ROUTE_PATHS.timelineWorkspace && updateBanner;
+  const startBanner = meta.key === 'start' && updateBanner;
+
   return (
     <div ref={shellRef} className={`web-app-shell ${overlay ? 'has-overlay' : ''}`}>
       <OptionalLiquidTideSurfaceEffects rootRef={shellRef} activationKey={currentPath} />
-      <main className="web-shell-content">{children}</main>
+      <main className={`web-shell-content${timelineBanner ? ' has-official-data-update' : ''}`}>
+        {timelineBanner}
+        {children}
+      </main>
 
       {showLauncher && (
         <div
@@ -616,7 +643,10 @@ export function AppShell({ currentPath, children, overlay }: AppShellProps) {
                 </svg>
               </button>
             </header>
-            <div className="web-shell-window-content">{overlay}</div>
+            <div className={`web-shell-window-content${startBanner ? ' has-official-data-update' : ''}`}>
+              {startBanner}
+              {overlay}
+            </div>
           </section>
         </div>
       )}

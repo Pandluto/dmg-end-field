@@ -2566,3 +2566,71 @@
     animation: none;
   }
 }
+
+/* Reserve a row so the resource notice leaves the active workspace controls accessible. */
+.web-shell-content.has-official-data-update,
+.web-shell-window-content.has-official-data-update {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.official-data-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--shell-border);
+  color: var(--shell-text);
+  background: color-mix(in srgb, var(--shell-accent) 8%, var(--shell-surface));
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.web-shell-content > .official-data-update {
+  padding-inline-start: 128px;
+}
+
+.official-data-update-copy {
+  min-width: 0;
+}
+
+.official-data-update-copy > div,
+.official-data-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.official-data-update-copy strong {
+  margin-inline-end: 6px;
+  font-weight: 650;
+}
+
+.official-data-update-copy p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.official-data-update-actions button {
+  padding: 5px 12px;
+  border: 1px solid var(--shell-border-strong);
+  border-radius: 6px;
+  background: var(--shell-surface);
+  color: var(--shell-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.official-data-update-actions .official-data-update-apply {
+  border-color: var(--shell-accent);
+  background: var(--shell-accent);
+  color: var(--theme-text-on-accent, white);
+}
+
+.official-data-update-actions button:focus-visible {
+  outline: 2px solid var(--shell-accent);
+  outline-offset: 2px;
+}

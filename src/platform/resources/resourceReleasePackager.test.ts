@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { RESOURCE_DEPLOYMENT_TYPE, normalizeResourceDeployment } from './resourceReleaseCore.ts';
 import { buildResourceRelease } from './resourceReleasePackager.ts';
 import { verifyResourceReleaseBundle } from './resourceReleaseVerifier.ts';
 
@@ -58,6 +60,33 @@ const verified = await verifyResourceReleaseBundle(first.bytes);
 assert.equal(verified.manifest.data.summary.operators, 30);
 assert.equal(verified.manifest.data.summary.weapons, 75);
 assert.equal(verified.manifest.images.files.length, 1);
+assert.equal(Object.hasOwn(verified.manifest, 'notes'), false);
+
+const notes = '四名新干员 Buff 按老干员格式重做；潜能改为手动挂';
+const withNotes = await buildResourceRelease({ ...input, notes: ` ${notes}\r\n` });
+assert.equal(withNotes.manifest.notes, notes);
+assert.equal((await verifyResourceReleaseBundle(withNotes.bytes)).manifest.notes, notes);
+assert.notEqual(withNotes.manifest.rootSha256, first.manifest.rootSha256);
+assert.notEqual(withNotes.manifest.releaseVersion, first.manifest.releaseVersion);
+assert.deepEqual(withNotes.manifest.data, first.manifest.data);
+assert.deepEqual(withNotes.manifest.images, first.manifest.images);
+
+const manifestPath = 'resource-release-manifest.json';
+const files = unzipSync(withNotes.bytes);
+const modifiedManifest = JSON.parse(strFromU8(files[manifestPath]));
+modifiedManifest.notes = '修改后的说明';
+files[manifestPath] = strToU8(JSON.stringify(modifiedManifest));
+await assert.rejects(() => verifyResourceReleaseBundle(zipSync(files)), /资源根 SHA-256 不符/);
+await assert.rejects(() => buildResourceRelease({ ...input, notes: '第一行\n第二行' }), /单行纯文本/);
+await assert.rejects(() => buildResourceRelease({ ...input, notes: '字'.repeat(241) }), /单行纯文本/);
+
+const deployed = {
+  ...withNotes.manifest,
+  type: RESOURCE_DEPLOYMENT_TYPE,
+  delivery: { dataManifest: first.manifest.data.file, imageManifest: first.manifest.images.archive },
+};
+assert.equal(normalizeResourceDeployment(deployed).notes, notes);
+assert.throws(() => normalizeResourceDeployment({ ...deployed, notes: null }), /必须是文本/);
 
 const corrupted = first.bytes.slice();
 corrupted[Math.floor(corrupted.byteLength / 2)] ^= 0xff;

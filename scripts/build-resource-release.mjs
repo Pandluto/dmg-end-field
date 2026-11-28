@@ -35,6 +35,14 @@ function extension(filePath) {
 }
 
 const args = parseArguments(process.argv.slice(2));
+const inlineNotes = args.get('notes');
+const notesFile = args.get('notes-file');
+if (inlineNotes !== undefined && notesFile !== undefined) {
+  throw new Error('--notes 和 --notes-file 只能指定一个。');
+}
+const notes = notesFile === undefined
+  ? inlineNotes
+  : new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(notesFile));
 const shareDataPath = path.resolve(args.get('share-data') || '');
 const imageSourcePath = path.resolve(args.get('images') || '');
 const outputArgument = args.get('output') || path.join(repositoryRoot, '.runtime', 'resource-releases');
@@ -62,6 +70,7 @@ const built = await buildResourceRelease({
   shareData,
   shareDataFileName: path.basename(shareDataPath),
   images,
+  notes,
   onProgress(progress) {
     if (
       progress.stage !== 'hashing-images'

@@ -97,7 +97,7 @@ function DataToolGlyph({ name }: { name: DataToolGlyphName }) {
   );
 }
 
-export function DataWorkspacePage() {
+export function DataWorkspacePage({ confirmOfficialUpdateOnOpen = false }: { confirmOfficialUpdateOnOpen?: boolean }) {
   const { notify } = useNotificationCenter();
   const [installed, setInstalled] = useState<InstalledResourcePackage | null>(null);
   const [available, setAvailable] = useState<ResourcePackageManifest | null>(null);
@@ -116,7 +116,7 @@ export function DataWorkspacePage() {
   const [savePackageName, setSavePackageName] = useState('');
   const [confirmation, setConfirmation] = useState<
     'update-official' | 'restore-default' | 'apply-package' | 'delete-package' | null
-  >(null);
+  >(confirmOfficialUpdateOnOpen ? 'update-official' : null);
   const localImportRef = useRef<HTMLInputElement>(null);
   const shareImportRef = useRef<HTMLInputElement>(null);
 
@@ -712,6 +712,12 @@ export function DataWorkspacePage() {
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="data-confirm-dialog-title"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.stopPropagation();
+                setConfirmation(null);
+              }
+            }}
           >
             <p>确认操作</p>
             <h3 id="data-confirm-dialog-title">
@@ -733,7 +739,7 @@ export function DataWorkspacePage() {
                   : '只删除这个数据包；已经应用的资料、自定义图片和独立排轴不会删除。'}
             </span>
             <div>
-              <button type="button" onClick={() => setConfirmation(null)}>取消</button>
+              <button type="button" autoFocus onClick={() => setConfirmation(null)}>取消</button>
               <button
                 className={confirmation === 'delete-package' ? 'data-dialog-danger-button' : 'dashboard-primary-button'}
                 type="button"

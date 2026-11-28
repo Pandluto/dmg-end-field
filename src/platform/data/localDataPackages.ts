@@ -343,6 +343,18 @@ async function writeActivePackageKey(
   );
 }
 
+export async function readActiveLocalDataVersion(): Promise<string> {
+  const [row] = await webDatabase.query<{ data_version: string | null }>(
+    `SELECT packages.data_version
+       FROM local_data_packages AS packages
+       JOIN app_meta AS active
+         ON active.value = packages.storage_scope || ':' || packages.package_id
+      WHERE active.key = ?`,
+    [ACTIVE_DATA_PACKAGE_META_KEY],
+  );
+  return row?.data_version || '';
+}
+
 function rowToArchive(row: PackageRow): LocalDataArchive {
   return normalizeLocalDataArchive(JSON.parse(String(row.archive_json)));
 }

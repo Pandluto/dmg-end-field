@@ -4,8 +4,10 @@ import {
   RESOURCE_RELEASE_SCHEMA_VERSION,
   RESOURCE_RELEASE_TYPE,
   assertResourceDescriptor,
+  assertResourceReleaseNotes,
   assertSha256,
   normalizePortablePath,
+  resourceReleaseRootHashInput,
   releaseSourceDate,
   stableJson,
   type ResourceReleaseManifest,
@@ -109,6 +111,7 @@ function normalizeManifest(value: unknown): ResourceReleaseManifest {
     throw new Error('resource-release-manifest.json 格式无效。');
   }
   assertSha256(value.rootSha256, '资源根');
+  assertResourceReleaseNotes(value.notes);
   assertResourceDescriptor(value.data.file, '数据文件');
   assertResourceDescriptor(value.images.archive, '图片压缩包');
   if (
@@ -208,14 +211,11 @@ export async function verifyResourceReleaseBundle(bytes: Uint8Array): Promise<{
   if (imageIndexSha256 !== manifest.images.indexSha256) {
     throw new Error('图片索引根哈希不符。');
   }
-  const rootSha256 = await sha256Bytes(new TextEncoder().encode(stableJson({
-    schemaVersion: RESOURCE_RELEASE_SCHEMA_VERSION,
-    data: { sha256: manifest.data.file.sha256, size: manifest.data.file.size },
-    images: {
-      indexSha256: manifest.images.indexSha256,
-      files: manifest.images.files.length,
-      totalBytes: manifest.images.files.reduce((total, entry) => total + entry.size, 0),
-    },
+  const rootSha256 = await sha256Bytes(new TextEncoder().encode(resourceReleaseRootHashInput({
+    data: manifest.data.file,
+    imageFiles: manifest.images.files,
+    imageIndexSha256: manifest.images.indexSha256,
+    notes: manifest.notes,
   })));
   if (rootSha256 !== manifest.rootSha256) throw new Error('资源根 SHA-256 不符。');
   const releaseStamp = releaseBuildStamp(manifest.generatedAt);

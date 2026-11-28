@@ -37,9 +37,12 @@ npm run resource:verify -- .runtime/resource-releases/dmg-resource-release-<vers
 npm run resource:materialize -- --bundle .runtime/resource-releases/dmg-resource-release-<version>.zip --public public
 ```
 
+发包时可用 `--notes "更新说明"` 或 `--notes-file <UTF-8文本文件>` 写入一行更新说明。说明随版本发布清单校验，桌面用户看到资料更新提示时会一起显示。
+
 ## 客户端策略
 
 - 桌面端在「数据与更新」提供「更新并应用官方资料」和仅下载操作。确认更新并应用后，同一次操作读取最新稳定通道、校验资料、保存到 Share Data、将当前资料备份到 Local Data，再应用新版。首次安装应用官方资料，后续由用户确认。
+- 桌面页复用启动时读取的稳定通道，窗口重新获得焦点时最多每十分钟再检查一次。提醒比较当前应用的资料与可校验的服务器资料版本。只重发相同资料内容时无需重复应用。
 - 移动端：每次进入读取稳定通道，强制使用同一个最新数据/图片版本；标准数据下载后执行真实 SHA-256 校验。
 - 国内 HTTP 移动端：Web Crypto 不可用时使用内置 SHA-256 实现，仍会完成同等内容校验。
 - 图片交付：客户端逐文件核对已缓存的路径、大小和 SHA-256。图库相同则复用全部图片，纯追加时只下载新图片，发现旧图变化、删除或缓存校验失败时取完整包。完整包优先取 ZIP 分片，分片不可用时以 8 路并发下载独立图片。

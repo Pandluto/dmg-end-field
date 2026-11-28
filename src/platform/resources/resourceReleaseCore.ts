@@ -2,6 +2,7 @@ export const RESOURCE_RELEASE_SCHEMA_VERSION = 1 as const;
 export const RESOURCE_RELEASE_TYPE = 'dmg.resource-release.v1' as const;
 export const RESOURCE_CHANNEL_TYPE = 'dmg.resource-channel.v1' as const;
 export const RESOURCE_DEPLOYMENT_TYPE = 'dmg.resource-deployment.v1' as const;
+const RESOURCE_RELEASE_NOTES_MAX_LENGTH = 240;
 
 export const OFFICIAL_LIBRARY_KEYS = [
   'def.operator-editor.library.v1',
@@ -31,6 +32,7 @@ export type ResourceReleaseManifest = {
   releaseVersion: string;
   rootSha256: string;
   generatedAt: string;
+  notes?: string;
   source: {
     fileName: string;
     archiveId: string;
@@ -134,6 +136,38 @@ export function stableJson(value: unknown): string {
       .join(',')}}`;
   }
   return JSON.stringify(value);
+}
+
+export function normalizeResourceReleaseNotes(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new Error('资源更新说明必须是文本。');
+  const notes = value.trim();
+  if (!notes || /[\p{Cc}\p{Cs}\u2028\u2029]/u.test(notes) || [...notes].length > RESOURCE_RELEASE_NOTES_MAX_LENGTH) {
+    throw new Error(`资源更新说明必须是 1 至 ${RESOURCE_RELEASE_NOTES_MAX_LENGTH} 字的单行纯文本。`);
+  }
+  return notes;
+}
+
+export function assertResourceReleaseNotes(value: unknown): asserts value is string | undefined {
+  if (value !== normalizeResourceReleaseNotes(value)) throw new Error('资源清单中的更新说明含首尾空白。');
+}
+
+export function resourceReleaseRootHashInput(input: {
+  data: Pick<ResourceFileDescriptor, 'sha256' | 'size'>;
+  imageFiles: ResourceFileDescriptor[];
+  imageIndexSha256: string;
+  notes?: string;
+}): string {
+  return stableJson({
+    schemaVersion: RESOURCE_RELEASE_SCHEMA_VERSION,
+    data: { sha256: input.data.sha256, size: input.data.size },
+    images: {
+      indexSha256: input.imageIndexSha256,
+      files: input.imageFiles.length,
+      totalBytes: input.imageFiles.reduce((total, entry) => total + entry.size, 0),
+    },
+    ...(input.notes === undefined ? {} : { notes: input.notes }),
+  });
 }
 
 export function normalizePortablePath(path: string): string {
@@ -395,6 +429,7 @@ export function normalizeResourceDeployment(value: unknown): ResourceDeploymentM
     throw new Error('服务器资源版本清单格式无效。');
   }
   assertSha256(value.rootSha256, '资源根');
+  assertResourceReleaseNotes(value.notes);
   assertResourceDescriptor(value.delivery.dataManifest, '数据清单');
   assertResourceDescriptor(value.delivery.imageManifest, '图片清单');
   return value as ResourceDeploymentManifest;

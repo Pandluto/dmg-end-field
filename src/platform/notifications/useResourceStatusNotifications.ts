@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { listLocalDataPackages } from '../data/localDataPackages';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { listLocalDataPackages, readActiveLocalDataVersion } from '../data/localDataPackages';
 import { fetchImagePackageManifest, readInstalledImagePackage } from '../resources/imagePackage';
 import {
   fetchResourcePackageManifest,
@@ -8,6 +8,11 @@ import {
 import { formatNotificationVersionLabel } from './notificationFormat';
 import { useNotificationCenter } from './NotificationCenterProvider';
 import { fetchCurrentResourceRelease } from '../resources/resourceChannel';
+import {
+  getOfficialDataUpdate,
+  OFFICIAL_DATA_UPDATE_DISMISS_KEY,
+  OFFICIAL_DATA_UPDATE_FOCUS_INTERVAL_MS,
+} from './officialDataUpdate';
 
 const RESOURCE_CHECK_INTERVAL_MS = 30 * 60 * 1_000;
 const RESOURCE_STATUS_EVENT = 'dmg-resource-status-changed';
@@ -17,9 +22,18 @@ function officialPackageLabel(version: string): string {
   return formatNotificationVersionLabel(version);
 }
 
-export function useResourceStatusNotifications(): void {
+export function useResourceStatusNotifications() {
   const { ready, notify, markKindRead } = useNotificationCenter();
   const checkingRef = useRef(false);
+  const lastCheckStartedRef = useRef(Number.NEGATIVE_INFINITY);
+  const [candidate, setCandidate] = useState<ReturnType<typeof getOfficialDataUpdate>>(null);
+  const [dismissedVersion, setDismissedVersion] = useState(() => {
+    try {
+      return window.localStorage.getItem(OFFICIAL_DATA_UPDATE_DISMISS_KEY);
+    } catch {
+      return null;
+    }
+  });
   const announcedRef = useRef<Set<string>>(new Set());
   const dataDownloadPendingRef = useRef(false);
   const imageDownloadPendingRef = useRef(false);
@@ -42,24 +56,34 @@ export function useResourceStatusNotifications(): void {
     await markKindRead(kind);
   }, [markKindRead]);
 
-  const check = useCallback(async () => {
+  const check = useCallback(async (fresh = true) => {
     if (checkingRef.current || !ready) return;
+    if (!navigator.onLine) {
+      setCandidate(null);
+      return;
+    }
     checkingRef.current = true;
+    lastCheckStartedRef.current = Date.now();
     try {
-      const releaseContext = await fetchCurrentResourceRelease({ fresh: true }).catch(() => null);
+      const releaseContext = await fetchCurrentResourceRelease({ fresh }).catch(() => null);
       const [
         installedData,
         installedImages,
         latestDataManifest,
         latestImageManifest,
         sharePackages,
+        appliedVersion,
       ] = await Promise.all([
         readInstalledResourcePackage(),
         readInstalledImagePackage(),
         releaseContext ? fetchResourcePackageManifest().catch(() => null) : Promise.resolve(null),
         releaseContext ? fetchImagePackageManifest().catch(() => null) : Promise.resolve(null),
         listLocalDataPackages('share').catch(() => []),
+        readActiveLocalDataVersion().catch(() => ''),
       ]);
+      setCandidate(navigator.onLine && releaseContext?.source === 'server' && releaseContext.channel && latestDataManifest
+        ? getOfficialDataUpdate(appliedVersion, latestDataManifest.version, releaseContext.channel.releaseVersion, releaseContext.deployment?.notes)
+        : null);
 
       const dataUpdateAvailable = Boolean(
         installedData
@@ -145,6 +169,8 @@ export function useResourceStatusNotifications(): void {
           await resolveKind('data-apply');
         }
       }
+    } catch {
+      setCandidate(null);
     } finally {
       checkingRef.current = false;
     }
@@ -154,19 +180,42 @@ export function useResourceStatusNotifications(): void {
     if (!ready) return undefined;
     void check();
     const interval = window.setInterval(() => void check(), RESOURCE_CHECK_INTERVAL_MS);
-    const handleOnline = () => void check();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') void check();
+    const handleFocus = () => {
+      if (Date.now() - lastCheckStartedRef.current >= OFFICIAL_DATA_UPDATE_FOCUS_INTERVAL_MS) void check();
     };
-    const handleResourceStatusChanged = () => void check();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') handleFocus();
+    };
+    const handleOnline = () => void check();
+    const handleOffline = () => setCandidate(null);
+    const handleResourceStatusChanged = () => void check(false);
+    window.addEventListener('focus', handleFocus);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener(RESOURCE_STATUS_EVENT, handleResourceStatusChanged);
     return () => {
       window.clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener(RESOURCE_STATUS_EVENT, handleResourceStatusChanged);
     };
   }, [check, ready]);
+
+  const dismissOfficialDataUpdate = () => {
+    if (!candidate) return;
+    setDismissedVersion(candidate.releaseVersion);
+    try {
+      window.localStorage.setItem(OFFICIAL_DATA_UPDATE_DISMISS_KEY, candidate.releaseVersion);
+    } catch {
+      // 没有存储权限时，本次会话仍可关闭。
+    }
+  };
+
+  return {
+    officialDataUpdate: candidate?.releaseVersion === dismissedVersion ? null : candidate,
+    dismissOfficialDataUpdate,
+  };
 }

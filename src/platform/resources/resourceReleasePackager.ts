@@ -4,6 +4,8 @@ import {
   RESOURCE_RELEASE_TYPE,
   buildCanonicalOfficialArchive,
   normalizePortablePath,
+  normalizeResourceReleaseNotes,
+  resourceReleaseRootHashInput,
   stableJson,
   type ResourceFileDescriptor,
   type ResourceReleaseManifest,
@@ -89,6 +91,7 @@ export async function buildResourceRelease(input: {
   shareData: unknown;
   shareDataFileName: string;
   images: ResourceReleaseInputImage[];
+  notes?: string;
   /** Test-only override. Browser and CLI packaging always omit this value. */
   generatedAt?: string;
   onProgress?: (progress: ResourceReleaseBuildProgress) => void;
@@ -100,6 +103,7 @@ export async function buildResourceRelease(input: {
     label: '正在校验 Share Data 与图片目录',
   });
   if (input.images.length === 0) throw new Error('图片目录为空。');
+  const notes = normalizeResourceReleaseNotes(input.notes);
 
   const sortedImages = input.images
     .map((image) => ({
@@ -140,14 +144,11 @@ export async function buildResourceRelease(input: {
   }
 
   const imageIndexSha256 = await sha256Bytes(textEncoder.encode(stableJson(imageFiles)));
-  const rootSha256 = await sha256Bytes(textEncoder.encode(stableJson({
-    schemaVersion: RESOURCE_RELEASE_SCHEMA_VERSION,
+  const rootSha256 = await sha256Bytes(textEncoder.encode(resourceReleaseRootHashInput({
     data: { sha256: dataSha256, size: canonicalData.byteLength },
-    images: {
-      indexSha256: imageIndexSha256,
-      files: imageFiles.length,
-      totalBytes: imageFiles.reduce((total, entry) => total + entry.size, 0),
-    },
+    imageFiles,
+    imageIndexSha256,
+    notes,
   })));
   const generatedAt = normalizeGeneratedAt(input.generatedAt);
   const releaseStamp = releaseBuildStamp(generatedAt);
@@ -179,6 +180,7 @@ export async function buildResourceRelease(input: {
     releaseVersion,
     rootSha256,
     generatedAt,
+    ...(notes === undefined ? {} : { notes }),
     source: {
       fileName: safeSourceFileName(input.shareDataFileName),
       archiveId: archive.source.archiveId,

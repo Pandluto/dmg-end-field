@@ -19,6 +19,7 @@ import {
   getCurrentAppPath,
   getTacticalShareId,
   getTimelineSkillDetailButtonId,
+  navigateToAppPath,
 } from './utils/appRoute';
 import { getAppHostExtension } from './platform/host/appHost';
 import './styles/global.css';
@@ -158,6 +159,7 @@ function App() {
     if (typeof window === 'undefined') return APP_ROUTE_PATHS.root;
     return getCurrentAppPath(window.location);
   });
+  const [confirmOfficialUpdateOnOpen, setConfirmOfficialUpdateOnOpen] = useState(false);
   const [workspaceActivated, setWorkspaceActivated] = useState(
     () => isWorkbenchPath(currentPath),
   );
@@ -165,7 +167,9 @@ function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncCurrentPath = () => {
-      setCurrentPath(getCurrentAppPath(window.location));
+      const next = getCurrentAppPath(window.location);
+      if (next !== APP_ROUTE_PATHS.dataWorkspace) setConfirmOfficialUpdateOnOpen(false);
+      setCurrentPath(next);
     };
 
     window.addEventListener('hashchange', syncCurrentPath);
@@ -221,6 +225,11 @@ function App() {
     };
   }, []);
 
+  const openOfficialUpdate = () => {
+    setConfirmOfficialUpdateOnOpen(true);
+    navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace);
+  };
+
   const hostRoute = hostExtension.routes?.resolve?.(currentPath) ?? null;
   if (hostRoute?.kind === 'exclusive') {
     return (
@@ -236,7 +245,7 @@ function App() {
   let overlay: ReactNode = null;
   if (isOverlayPath(currentPath)) {
     page = workspaceActivated ? <WorkbenchFrame /> : <IdleWorkbenchBackdrop />;
-    if (currentPath === APP_ROUTE_PATHS.dataWorkspace) overlay = <DataWorkspacePage />;
+    if (currentPath === APP_ROUTE_PATHS.dataWorkspace) overlay = <DataWorkspacePage confirmOfficialUpdateOnOpen={confirmOfficialUpdateOnOpen} />;
     else if (currentPath === APP_ROUTE_PATHS.settings) overlay = <SettingsPage />;
     else if (currentPath === APP_ROUTE_PATHS.resourcePackager) overlay = <ResourcePackagerPage />;
     else overlay = <StartPage />;
@@ -265,7 +274,7 @@ function App() {
 
   return (
     <div className="app">
-      <AppShell currentPath={currentPath} overlay={overlay && (
+      <AppShell currentPath={currentPath} onRequestOfficialUpdate={openOfficialUpdate} overlay={overlay && (
         <RouteLoadBoundary key={currentPath}>
           <Suspense fallback={<PageLoadingFallback />}>{overlay}</Suspense>
         </RouteLoadBoundary>
