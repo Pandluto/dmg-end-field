@@ -1,0 +1,529 @@
+{
+  "schema": "workbench-axis-recipe.v1",
+  "title": "明河轴 1 · 短轴物理队",
+  "reference": {
+    "origin": "https://dmgendfield.cloud",
+    "webBuild": "d77d2bb67966064c",
+    "appliedDataVersion": "20261128.223731.73d89244",
+    "akeVersion": "1.7.2@12190603-5",
+    "target": "单目标，保留工作台默认目标参数和各抗性 0",
+    "totalExpected": 321773,
+    "purpose": "复现当时工作台的报表读数。游戏正确性另按 AKE 原表核验。"
+  },
+  "team": [
+    {
+      "name": "明河",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "唤月",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "脉冲式轻甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "脉冲式侵入核",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "动火用电力匣",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "脉冲式轻护手",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "丹青渡同期公开武器唤月。用脉冲式三件套配源石技艺散件，见干员知识路由。"
+    },
+    {
+      "name": "陈千语",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "扶摇",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "50式应龙重甲·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "点剑短刃",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "点剑短刃",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "点剑战术手甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「弭黎陈管排轴」"
+    },
+    {
+      "name": "管理员",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "宏愿",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "50式应龙重甲·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "50式应龙雷达·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "50式应龙雷达·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "纾难护手",
+          "ranks": [
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「弭黎陈管排轴」"
+    },
+    {
+      "name": "艾尔黛拉",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "沧溟星梦",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "生物辅助胸甲",
+          "ranks": [
+            3,
+            0,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "长息护手",
+          "ranks": [
+            3,
+            0,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「莱狼羊秋-热启动爆发轴」"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "sourceStep": 1,
+      "actor": "明河",
+      "skill": {
+        "type": "A",
+        "name": "曜尘"
+      },
+      "place": {
+        "group": 1,
+        "column": 1
+      },
+      "disableHits": [
+        "第1段",
+        "第2段",
+        "第3段",
+        "第4段"
+      ],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 3900
+    },
+    {
+      "step": 2,
+      "sourceStep": 2,
+      "actor": "艾尔黛拉",
+      "skill": {
+        "type": "E",
+        "name": "火山蘑菇云"
+      },
+      "place": {
+        "group": 1,
+        "column": 2
+      },
+      "disableHits": [
+        "爆炸伤害"
+      ],
+      "buffs": [],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "腐蚀",
+          "level": 1,
+          "source": "艾尔黛拉",
+          "seconds": 1,
+          "expectedEffect": 4.44
+        }
+      ],
+      "expected": 2001
+    },
+    {
+      "step": 3,
+      "sourceStep": 3,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影"
+      },
+      "place": {
+        "group": 1,
+        "column": 3
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 10110
+    },
+    {
+      "step": 4,
+      "sourceStep": 4,
+      "actor": "陈千语",
+      "skill": {
+        "type": "E",
+        "name": "见天河"
+      },
+      "place": {
+        "group": 1,
+        "column": 5
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "装备",
+          "owner": "陈千语",
+          "source": "点剑",
+          "name": "点剑·额外物理伤害",
+          "stacks": 1
+        }
+      ],
+      "anomalies": [],
+      "expected": 13730
+    },
+    {
+      "step": 5,
+      "sourceStep": 5,
+      "actor": "明河",
+      "skill": {
+        "type": "E",
+        "name": "星移"
+      },
+      "place": {
+        "group": 1,
+        "column": 7
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 14545
+    },
+    {
+      "step": 6,
+      "sourceStep": 6,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影·奔霆"
+      },
+      "place": {
+        "group": 1,
+        "column": 8
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 2
+        }
+      ],
+      "expected": 67312
+    },
+    {
+      "step": 7,
+      "sourceStep": 7,
+      "actor": "管理员",
+      "skill": {
+        "type": "E",
+        "name": "锁闭序列"
+      },
+      "place": {
+        "group": 1,
+        "column": 10
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "装备",
+          "owner": "管理员",
+          "source": "50式应龙",
+          "name": "应龙之锐·2层·连携技伤害+40%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 5915,
+      "applyOrder": [
+        "先挂特殊导电 Lv2，核对来源明河、技艺约 131.8、易伤 25.8%。",
+        "快照建好后再挂霆曦宴夜 +45，随后配置其余 Buff 和命中。"
+      ]
+    },
+    {
+      "step": 8,
+      "sourceStep": 8,
+      "actor": "管理员",
+      "skill": {
+        "type": "B",
+        "name": "构成序列"
+      },
+      "place": {
+        "group": 1,
+        "column": 12
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 殷雷引爆每层330%、每点源石技艺+0.6%",
+          "stacks": 2
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 猛击伤害×1.2"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "管理员",
+          "source": "宏愿",
+          "name": "源石结晶/冻结·下次战技或终结技物理伤害"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        },
+        {
+          "kind": "damage",
+          "name": "猛击",
+          "level": 3
+        }
+      ],
+      "expected": 204261,
+      "applyOrder": [
+        "先挂特殊导电 Lv2，核对来源明河、技艺约 131.8、易伤 25.8%。",
+        "快照建好后再挂霆曦宴夜 +45，随后配置其余 Buff 和命中。"
+      ]
+    }
+  ],
+  "checks": [
+    "第 1 步曜尘只留第 5 段。第 2 步保留主伤害，并使用艾尔黛拉来源的 1 秒腐蚀快照来复现历史读数；原表施加腐蚀晚于主伤。",
+    "第 4、5 步同一批连携，按给定顺序放。第 6 步用导电初始 Hit，第 7、8 步先建特殊导电，再挂 +45 技艺。",
+    "第 8 步从 12 层调到 2 层殷雷，用 3 层猛击。能读到明河攻击约 5636.3、源石技艺约 176.8、殷雷期望 67,431。"
+  ]
+}

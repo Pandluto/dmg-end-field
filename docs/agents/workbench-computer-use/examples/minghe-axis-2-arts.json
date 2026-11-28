@@ -1,0 +1,1205 @@
+{
+  "schema": "workbench-axis-recipe.v1",
+  "title": "明河轴 2 · 法术队",
+  "reference": {
+    "origin": "https://dmgendfield.cloud",
+    "webBuild": "d77d2bb67966064c",
+    "appliedDataVersion": "20261128.223731.73d89244",
+    "akeVersion": "1.7.2@12190603-5",
+    "target": "单目标，保留工作台默认目标参数和各抗性 0",
+    "totalExpected": 3449385,
+    "purpose": "复现当时工作台的报表读数。游戏正确性另按 AKE 原表核验。"
+  },
+  "team": [
+    {
+      "name": "明河",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "唤月",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "脉冲式轻甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "脉冲式侵入核",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "动火用电力匣",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "脉冲式轻护手",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "丹青渡同期公开武器唤月。用脉冲式三件套配源石技艺散件，见干员知识路由。"
+    },
+    {
+      "name": "安塔尔",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "爆破单元",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "拓荒护服",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "拓荒通信器·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "纾难印章",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "拓荒纤维手套·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "《莱万汀传统火队》里的三件拓荒加纾难印章。武器采用爆破单元。"
+    },
+    {
+      "name": "意志·诀",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "悼亡诗",
+        "level": 90,
+        "potential": 5,
+        "skillRanks": [
+          9,
+          9,
+          9
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "长息轻护甲",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "动火用电力匣",
+          "ranks": [
+            3,
+            0,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "长息护手·壹型",
+          "ranks": [
+            2,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "参考正式包「碎冰 管钓猫诀」。复现原档使用工作台可选的意形态，实际游戏先核意志是否大于智识。"
+    },
+    {
+      "name": "洁尔佩塔",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "使命必达",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "长息装甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "长息护手·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「洛卡洁佩-热启动循环」。武器和词条也可对照「碎冰 管钓猫诀」配置。"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "sourceStep": 1,
+      "actor": "安塔尔",
+      "skill": {
+        "type": "B",
+        "name": "指定研究对象"
+      },
+      "place": {
+        "group": 1,
+        "column": 1
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 4795
+    },
+    {
+      "step": 2,
+      "sourceStep": 2,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影"
+      },
+      "place": {
+        "group": 1,
+        "column": 2
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 10110
+    },
+    {
+      "step": 3,
+      "sourceStep": 3,
+      "actor": "明河",
+      "skill": {
+        "type": "E",
+        "name": "星移"
+      },
+      "place": {
+        "group": 1,
+        "column": 3
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        }
+      ],
+      "anomalies": [],
+      "expected": 15999
+    },
+    {
+      "step": 4,
+      "sourceStep": 4,
+      "actor": "安塔尔",
+      "skill": {
+        "type": "E",
+        "name": "磁暴试验场"
+      },
+      "place": {
+        "group": 1,
+        "column": 4
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        }
+      ],
+      "anomalies": [],
+      "expected": 8967
+    },
+    {
+      "step": 5,
+      "sourceStep": 5,
+      "actor": "意志·诀",
+      "skill": {
+        "type": "E",
+        "name": "应龙四式·意"
+      },
+      "place": {
+        "group": 1,
+        "column": 5
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 4073
+    },
+    {
+      "step": 6,
+      "sourceStep": 6,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影·奔霆"
+      },
+      "place": {
+        "group": 1,
+        "column": 7
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 4
+        }
+      ],
+      "expected": 114410
+    },
+    {
+      "step": 7,
+      "sourceStep": 7,
+      "actor": "洁尔佩塔",
+      "skill": {
+        "type": "E",
+        "name": "秘杖·矩阵位移"
+      },
+      "place": {
+        "group": 1,
+        "column": 8
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 16035
+    },
+    {
+      "step": 8,
+      "sourceStep": 8,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影"
+      },
+      "place": {
+        "group": 1,
+        "column": 9
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 17665
+    },
+    {
+      "step": 9,
+      "sourceStep": 9,
+      "actor": "明河",
+      "skill": {
+        "type": "E",
+        "name": "星移"
+      },
+      "place": {
+        "group": 1,
+        "column": 10
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 43051
+    },
+    {
+      "step": 10,
+      "sourceStep": 10,
+      "actor": "安塔尔",
+      "skill": {
+        "type": "E",
+        "name": "磁暴试验场"
+      },
+      "place": {
+        "group": 1,
+        "column": 12
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 18298
+    },
+    {
+      "step": 11,
+      "sourceStep": 11,
+      "actor": "意志·诀",
+      "skill": {
+        "type": "E",
+        "name": "应龙四式·意"
+      },
+      "place": {
+        "group": 1,
+        "column": 13
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 8615
+    },
+    {
+      "step": 12,
+      "sourceStep": 12,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影·奔霆"
+      },
+      "place": {
+        "group": 1,
+        "column": 14
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔电磁脆弱10%"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        },
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 4
+        }
+      ],
+      "expected": 276255
+    },
+    {
+      "step": 13,
+      "sourceStep": 13,
+      "actor": "意志·诀",
+      "skill": {
+        "type": "B",
+        "name": "摧玉网格·意"
+      },
+      "place": {
+        "group": 2,
+        "column": 1
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 12923
+    },
+    {
+      "step": 14,
+      "sourceStep": 14,
+      "actor": "意志·诀",
+      "skill": {
+        "type": "E",
+        "name": "应龙四式·意"
+      },
+      "place": {
+        "group": 2,
+        "column": 2
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 8615
+    },
+    {
+      "step": 15,
+      "sourceStep": 15,
+      "actor": "意志·诀",
+      "skill": {
+        "type": "Q",
+        "name": "破晦阵·意（集束0次）"
+      },
+      "place": {
+        "group": 2,
+        "column": 3
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 7754
+    },
+    {
+      "step": 16,
+      "sourceStep": 16,
+      "actor": "洁尔佩塔",
+      "skill": {
+        "type": "Q",
+        "name": "秘杖·重力场"
+      },
+      "place": {
+        "group": 2,
+        "column": 4
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "意志·诀",
+          "source": "意志·诀",
+          "name": "连携技·意·自然脆弱+共12%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "装备",
+          "owner": "意志·诀",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        }
+      ],
+      "expected": 44865
+    },
+    {
+      "step": 17,
+      "sourceStep": 17,
+      "actor": "安塔尔",
+      "skill": {
+        "type": "Q",
+        "name": "超频时刻"
+      },
+      "place": {
+        "group": 2,
+        "column": 5
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 0
+    },
+    {
+      "step": 18,
+      "sourceStep": 18,
+      "actor": "明河",
+      "skill": {
+        "type": "Q",
+        "name": "裂天"
+      },
+      "place": {
+        "group": 2,
+        "column": 7
+      },
+      "disableHits": [
+        "坠地"
+      ],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔聚焦20S后电磁脆弱14%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "洁尔佩塔",
+          "source": "洁尔佩塔",
+          "name": "终结技·重力场·法术脆弱(4层=42%)"
+        },
+        {
+          "tab": "武器",
+          "owner": "意志·诀",
+          "source": "悼亡诗",
+          "name": "终结技·异属性队友攻击力"
+        },
+        {
+          "tab": "装备",
+          "owner": "洁尔佩塔",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "超频时刻·电磁增幅"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        },
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 4
+        }
+      ],
+      "expected": 576504
+    },
+    {
+      "step": 19,
+      "sourceStep": 19,
+      "actor": "明河",
+      "skill": {
+        "type": "Q",
+        "name": "裂天"
+      },
+      "place": {
+        "group": 2,
+        "column": 8
+      },
+      "disableHits": [
+        "冲刺",
+        "澄锋"
+      ],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "安塔尔聚焦20S后电磁脆弱14%"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "洁尔佩塔",
+          "source": "洁尔佩塔",
+          "name": "终结技·重力场·法术脆弱(4层=42%)"
+        },
+        {
+          "tab": "武器",
+          "owner": "意志·诀",
+          "source": "悼亡诗",
+          "name": "终结技·异属性队友攻击力"
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 猛击伤害×1.2"
+        },
+        {
+          "tab": "装备",
+          "owner": "洁尔佩塔",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        },
+        {
+          "tab": "干员",
+          "owner": "安塔尔",
+          "source": "安塔尔",
+          "name": "超频时刻·电磁增幅"
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 殷雷引爆每层330%、每点源石技艺+0.6%",
+          "stacks": 12
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 4,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.386528
+        },
+        {
+          "kind": "damage",
+          "name": "猛击",
+          "level": 4
+        }
+      ],
+      "expected": 2260450
+    }
+  ],
+  "checks": [
+    "第 4、5 步和第 10、11 步各为同批连携。两个裂天卡分别只计前段和坠地。",
+    "配方记录实际旧报表。零潜安塔尔只有 10% 电磁脆弱，第 18、19 步历史选了五潜 14%；分开复现实测基线和原表校验。意志·诀的真实形态由能力值决定。"
+  ]
+}

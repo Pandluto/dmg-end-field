@@ -1,0 +1,1326 @@
+{
+  "schema": "workbench-axis-recipe.v1",
+  "title": "明河轴 3 · 双混伤队",
+  "reference": {
+    "origin": "https://dmgendfield.cloud",
+    "webBuild": "d77d2bb67966064c",
+    "appliedDataVersion": "20261128.223731.73d89244",
+    "akeVersion": "1.7.2@12190603-5",
+    "target": "单目标，保留工作台默认目标参数和各抗性 0",
+    "totalExpected": 1725893,
+    "purpose": "复现当时工作台的报表读数。游戏正确性另按 AKE 原表核验。"
+  },
+  "team": [
+    {
+      "name": "明河",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "唤月",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "脉冲式轻甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "脉冲式侵入核",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "动火用电力匣",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "脉冲式轻护手",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "丹青渡同期公开武器唤月。用脉冲式三件套配源石技艺散件，见干员知识路由。"
+    },
+    {
+      "name": "洛茜",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "狼之绯",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "动火用隔温板",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "M.I.警用瞄具·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "M.I.警用瞄具·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "纾难护手",
+          "ranks": [
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「洛卡洁佩-热启动循环」"
+    },
+    {
+      "name": "洁尔佩塔",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "使命必达",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "长息装甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "长息辅助臂",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "长息护手·壹型",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「洛卡洁佩-热启动循环」。武器和词条也可对照「碎冰 管钓猫诀」配置。"
+    },
+    {
+      "name": "弭弗",
+      "level": 90,
+      "potential": 0,
+      "skills": {
+        "A": "M3",
+        "B": "M3",
+        "E": "M3",
+        "Q": "M3"
+      },
+      "weapon": {
+        "name": "赤缨",
+        "level": 90,
+        "potential": 0,
+        "skillRanks": [
+          9,
+          9,
+          4
+        ]
+      },
+      "gear": [
+        {
+          "slot": "armor",
+          "name": "旧锋装甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory2",
+          "name": "点剑定位信标",
+          "ranks": [
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "accessory1",
+          "name": "旧锋刺刃",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "slot": "glove",
+          "name": "旧锋手甲",
+          "ranks": [
+            3,
+            3,
+            3
+          ]
+        }
+      ],
+      "evidence": "正式包「弭黎陈管排轴」"
+    }
+  ],
+  "steps": [
+    {
+      "step": 1,
+      "sourceStep": 1,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影"
+      },
+      "place": {
+        "group": 1,
+        "column": 1
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 10110
+    },
+    {
+      "step": 2,
+      "sourceStep": 2,
+      "actor": "明河",
+      "skill": {
+        "type": "E",
+        "name": "星移"
+      },
+      "place": {
+        "group": 1,
+        "column": 2
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 14545
+    },
+    {
+      "step": 3,
+      "sourceStep": 3,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影·奔霆"
+      },
+      "place": {
+        "group": 1,
+        "column": 3
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 2
+        }
+      ],
+      "expected": 67312
+    },
+    {
+      "step": 4,
+      "sourceStep": 4,
+      "actor": "洛茜",
+      "skill": {
+        "type": "E",
+        "name": "燎影时刻·一段"
+      },
+      "place": {
+        "group": 1,
+        "column": 5
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 9333,
+      "reportExpected": 8147
+    },
+    {
+      "step": 5,
+      "sourceStep": 4,
+      "actor": "洛茜",
+      "skill": {
+        "type": "E",
+        "name": "燎影时刻·二段"
+      },
+      "place": {
+        "group": 1,
+        "column": 6
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 18665,
+      "reportExpected": 16295
+    },
+    {
+      "step": 6,
+      "sourceStep": 5,
+      "actor": "洁尔佩塔",
+      "skill": {
+        "type": "E",
+        "name": "秘杖·矩阵位移"
+      },
+      "place": {
+        "group": 1,
+        "column": 7
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 11519
+    },
+    {
+      "step": 7,
+      "sourceStep": 6,
+      "actor": "弭弗",
+      "skill": {
+        "type": "E",
+        "name": "拳出无悔"
+      },
+      "place": {
+        "group": 1,
+        "column": 8
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 17842
+    },
+    {
+      "step": 8,
+      "sourceStep": 7,
+      "actor": "洛茜",
+      "skill": {
+        "type": "B",
+        "name": "血红之影"
+      },
+      "place": {
+        "group": 1,
+        "column": 9
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "拳出无悔-施加物理脆弱5%"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·暴击率+25%"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·爆伤+50%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 47731,
+      "reportExpected": 41669
+    },
+    {
+      "step": 9,
+      "sourceStep": 8,
+      "actor": "弭弗",
+      "skill": {
+        "type": "B",
+        "name": "战技-追形"
+      },
+      "place": {
+        "group": 1,
+        "column": 11
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "拳出无悔-施加物理脆弱5%"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "施加物理脆弱·源石技艺强度"
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 殷雷引爆每层330%、每点源石技艺+0.6%",
+          "stacks": 2
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 猛击伤害×1.2"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        },
+        {
+          "kind": "damage",
+          "name": "猛击",
+          "level": 4
+        }
+      ],
+      "expected": 323784
+    },
+    {
+      "step": 10,
+      "sourceStep": 9,
+      "actor": "弭弗",
+      "skill": {
+        "type": "B",
+        "name": "战技-开天"
+      },
+      "place": {
+        "group": 1,
+        "column": 12
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "拳出无悔-施加物理脆弱5%"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "施加物理脆弱·源石技艺强度"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "猛击消耗破防·物理伤害·消耗4层"
+        },
+        {
+          "tab": "装备",
+          "owner": "弭弗",
+          "source": "旧锋",
+          "name": "旧锋·4层1.5倍·物理伤害+36%"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "冷面无情(突破2)-开天倍率1.2倍"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 2,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.257685
+        }
+      ],
+      "expected": 75984
+    },
+    {
+      "step": 11,
+      "sourceStep": 10,
+      "actor": "明河",
+      "skill": {
+        "type": "Q",
+        "name": "裂天"
+      },
+      "place": {
+        "group": 2,
+        "column": 1
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 85263
+    },
+    {
+      "step": 12,
+      "sourceStep": 11,
+      "actor": "明河",
+      "skill": {
+        "type": "E",
+        "name": "星移"
+      },
+      "place": {
+        "group": 2,
+        "column": 2
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 14545
+    },
+    {
+      "step": 13,
+      "sourceStep": 12,
+      "actor": "弭弗",
+      "skill": {
+        "type": "Q",
+        "name": "绝心"
+      },
+      "place": {
+        "group": 2,
+        "column": 3
+      },
+      "disableHits": [],
+      "buffs": [],
+      "anomalies": [],
+      "expected": 36723
+    },
+    {
+      "step": 14,
+      "sourceStep": 13,
+      "actor": "明河",
+      "skill": {
+        "type": "B",
+        "name": "镇影·奔霆"
+      },
+      "place": {
+        "group": 2,
+        "column": 5
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "damage",
+          "name": "导电",
+          "level": 3
+        }
+      ],
+      "expected": 80323
+    },
+    {
+      "step": 15,
+      "sourceStep": 14,
+      "actor": "洛茜",
+      "skill": {
+        "type": "E",
+        "name": "燎影时刻·一段"
+      },
+      "place": {
+        "group": 2,
+        "column": 6
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 9811,
+      "reportExpected": 8565
+    },
+    {
+      "step": 16,
+      "sourceStep": 14,
+      "actor": "洛茜",
+      "skill": {
+        "type": "E",
+        "name": "燎影时刻·二段"
+      },
+      "place": {
+        "group": 2,
+        "column": 7
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 19621,
+      "reportExpected": 17129
+    },
+    {
+      "step": 17,
+      "sourceStep": 15,
+      "actor": "洁尔佩塔",
+      "skill": {
+        "type": "E",
+        "name": "秘杖·矩阵位移"
+      },
+      "place": {
+        "group": 2,
+        "column": 8
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 12109
+    },
+    {
+      "step": 18,
+      "sourceStep": 16,
+      "actor": "弭弗",
+      "skill": {
+        "type": "E",
+        "name": "拳出无悔"
+      },
+      "place": {
+        "group": 2,
+        "column": 9
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 18756
+    },
+    {
+      "step": 19,
+      "sourceStep": 17,
+      "actor": "洛茜",
+      "skill": {
+        "type": "Q",
+        "name": "利爪奇袭"
+      },
+      "place": {
+        "group": 2,
+        "column": 11
+      },
+      "disableHits": [
+        "第二段斩击"
+      ],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·暴击率+25%"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·爆伤+50%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 126884,
+      "reportExpected": 110769
+    },
+    {
+      "step": 20,
+      "sourceStep": 18,
+      "actor": "洁尔佩塔",
+      "skill": {
+        "type": "Q",
+        "name": "秘杖·重力场"
+      },
+      "place": {
+        "group": 2,
+        "column": 12
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 34524
+    },
+    {
+      "step": 21,
+      "sourceStep": 19,
+      "actor": "洛茜",
+      "skill": {
+        "type": "Q",
+        "name": "利爪奇袭"
+      },
+      "place": {
+        "group": 2,
+        "column": 13
+      },
+      "disableHits": [
+        "戳击",
+        "第一段斩击"
+      ],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·暴击率+25%"
+        },
+        {
+          "tab": "干员",
+          "owner": "洛茜",
+          "source": "洛茜",
+          "name": "连携·燎影时刻·爆伤+50%"
+        },
+        {
+          "tab": "干员",
+          "owner": "洁尔佩塔",
+          "source": "洁尔佩塔",
+          "name": "终结技·重力场·法术脆弱(4层=42%)"
+        },
+        {
+          "tab": "装备",
+          "owner": "洁尔佩塔",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        },
+        {
+          "kind": "damage",
+          "name": "燃烧",
+          "level": 1,
+          "mode": "仅计入初始段",
+          "seconds": 10
+        }
+      ],
+      "expected": 216515,
+      "reportExpected": 189016
+    },
+    {
+      "step": 22,
+      "sourceStep": 20,
+      "actor": "弭弗",
+      "skill": {
+        "type": "B",
+        "name": "战技-追形"
+      },
+      "place": {
+        "group": 2,
+        "column": 14
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "武器",
+          "owner": "洁尔佩塔",
+          "source": "使命必达",
+          "name": "连携技击飞·全队法术伤害·1个敌人"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "拳出无悔-施加物理脆弱5%"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "施加物理脆弱·源石技艺强度"
+        },
+        {
+          "tab": "干员",
+          "owner": "洁尔佩塔",
+          "source": "洁尔佩塔",
+          "name": "终结技·重力场·法术脆弱(4层=42%)"
+        },
+        {
+          "tab": "装备",
+          "owner": "洁尔佩塔",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 殷雷引爆每层330%、每点源石技艺+0.6%",
+          "stacks": 3
+        },
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·掣电横天 猛击伤害×1.2"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "消耗法术附着后"
+        },
+        {
+          "tab": "装备",
+          "owner": "明河",
+          "source": "脉冲式",
+          "name": "脉冲式·导电后·电磁伤害+50%"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        },
+        {
+          "kind": "damage",
+          "name": "猛击",
+          "level": 4
+        }
+      ],
+      "expected": 445766
+    },
+    {
+      "step": 23,
+      "sourceStep": 21,
+      "actor": "弭弗",
+      "skill": {
+        "type": "B",
+        "name": "战技-开天"
+      },
+      "place": {
+        "group": 2,
+        "column": 15
+      },
+      "disableHits": [],
+      "buffs": [
+        {
+          "tab": "干员",
+          "owner": "明河",
+          "source": "明河",
+          "name": "天赋·霆曦宴夜·突破3 奔霆后全队源石技艺+45"
+        },
+        {
+          "tab": "武器",
+          "owner": "明河",
+          "source": "唤月",
+          "name": "自身技能施加导电后全队攻击"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "拳出无悔-施加物理脆弱5%"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "施加物理脆弱·源石技艺强度"
+        },
+        {
+          "tab": "武器",
+          "owner": "弭弗",
+          "source": "赤缨",
+          "name": "猛击消耗破防·物理伤害·消耗4层"
+        },
+        {
+          "tab": "装备",
+          "owner": "弭弗",
+          "source": "旧锋",
+          "name": "旧锋·4层1.5倍·物理伤害+36%"
+        },
+        {
+          "tab": "装备",
+          "owner": "洁尔佩塔",
+          "source": "长息",
+          "name": "长息·三件套·施加辅助效果后·其他队友伤害+16%"
+        },
+        {
+          "tab": "干员",
+          "owner": "弭弗",
+          "source": "弭弗",
+          "name": "冷面无情(突破2)-开天倍率1.2倍"
+        }
+      ],
+      "anomalies": [
+        {
+          "kind": "snapshot",
+          "name": "特殊导电",
+          "level": 3,
+          "source": "明河",
+          "special": true,
+          "sourceArts": 131.82,
+          "expectedEffect": 0.322106
+        }
+      ],
+      "expected": 85200
+    }
+  ],
+  "checks": [
+    "第 4、14 个源步骤各拆洛茜两卡。终结技的前段与尾段分两个动作各自禁用另一段。",
+    "第 9、22 个工作台动作分别用 2、3 层殷雷；弭弗动作所挂明河专属武器与套装未改变该笔引爆，记录为工作台边界。"
+  ]
+}
