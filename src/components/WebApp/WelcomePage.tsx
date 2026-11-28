@@ -18,6 +18,7 @@ import {
   fetchCurrentResourceRelease,
   type ResourceReleaseContext,
 } from '../../platform/resources/resourceChannel';
+import { initializeWebImageLibrary } from '../../platform/resources/webImageLibrary';
 
 interface WelcomePageProps {
   onInstalled: (
@@ -81,6 +82,7 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
         : await installDefaultImagePackage((next) => {
           setProgress({ ...next, packageLabel: '图片资源' });
         });
+      await initializeWebImageLibrary();
       await applyDefaultLocalDataPackage({
         backup: false,
         replacePackage: true,

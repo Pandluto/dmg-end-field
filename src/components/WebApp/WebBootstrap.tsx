@@ -63,13 +63,15 @@ export function WebBootstrap() {
       await bootstrapPersistentStorage();
       await bootstrapUserWorkspaceBridge();
       await hostWorkspace?.afterStorageReady?.();
-      await initializeWebImageLibrary();
-      await normalizeAppliedLocalDataImagePaths();
       void requestPersistentBrowserStorage();
       const [installed, imagePackage] = await Promise.all([
         readInstalledResourcePackage(),
         readInstalledImagePackage(),
       ]);
+      if (imagePackage || hostWorkspace) {
+        await initializeWebImageLibrary();
+        await normalizeAppliedLocalDataImagePaths();
+      }
       if (imagePackage && !await ensureImageServiceWorkerController()) {
         const defaultMessage = '图片缓存服务没有接管当前页面。请保持联网后重新检查；本地存档不会受影响。';
         throw new Error(hostWorkspace?.serviceWorkerFailureMessage?.(defaultMessage) || defaultMessage);

@@ -13,9 +13,6 @@ import {
   type ReactNode,
 } from 'react';
 import { AppShell } from './components/WebApp/AppShell';
-import { DataWorkspacePage } from './components/WebApp/DataWorkspacePage';
-import { SettingsPage } from './components/WebApp/SettingsPage';
-import { ResourcePackagerPage } from './components/WebApp/ResourcePackagerPage';
 import { StartPage } from './components/WebApp/StartPage';
 import {
   APP_ROUTE_PATHS,
@@ -62,6 +59,15 @@ const ImageManagerPage = lazy(async () => ({
 }));
 const OperatorConfigPage = lazy(async () => ({
   default: (await loadOperatorConfigPage()).OperatorConfigPage,
+}));
+const DataWorkspacePage = lazy(async () => ({
+  default: (await import('./components/WebApp/DataWorkspacePage')).DataWorkspacePage,
+}));
+const SettingsPage = lazy(async () => ({
+  default: (await import('./components/WebApp/SettingsPage')).SettingsPage,
+}));
+const ResourcePackagerPage = lazy(async () => ({
+  default: (await import('./components/WebApp/ResourcePackagerPage')).ResourcePackagerPage,
 }));
 
 const routePreloaders = [
@@ -259,7 +265,11 @@ function App() {
 
   return (
     <div className="app">
-      <AppShell currentPath={currentPath} overlay={overlay}>
+      <AppShell currentPath={currentPath} overlay={overlay && (
+        <RouteLoadBoundary key={currentPath}>
+          <Suspense fallback={<PageLoadingFallback />}>{overlay}</Suspense>
+        </RouteLoadBoundary>
+      )}>
         <RouteLoadBoundary key={hostRoute?.boundaryKey || (isWorkbenchPath(currentPath) ? 'workbench' : currentPath)}>
           <Suspense fallback={<PageLoadingFallback />}>{page}</Suspense>
         </RouteLoadBoundary>

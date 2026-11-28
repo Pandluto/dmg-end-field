@@ -251,23 +251,23 @@ async function fetchVerifiedJson(entry: MobileManifestEntry, label: string): Pro
   }
   const sourcePath = entry.downloadPath || entry.path;
   const url = appendQuery(resolvePublicPath(sourcePath), 'sha256', entry.sha256);
-  let response: Response;
-  try {
-    response = await fetch(url, { cache: 'no-store' });
-  } catch {
-    throw new Error(`${label}网络请求失败，请检查网络连接。`);
-  }
-  if (!response.ok) {
-    throw new Error(`${label}失败：HTTP ${response.status}。`);
-  }
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > 64 * 1024 * 1024) throw new Error(`${label}体积超出限制。`);
-  if (
-    (entry.size !== undefined && bytes.byteLength !== entry.size)
-    || await sha256Hex(bytes) !== entry.sha256
-  ) {
-    throw new Error(`${label}校验失败。`);
-  }
+  const readVerified = async (cache: RequestCache) => {
+    let response: Response;
+    try {
+      response = await fetch(url, { cache });
+    } catch {
+      throw new Error(`${label}网络请求失败，请检查网络连接。`);
+    }
+    if (!response.ok) throw new Error(`${label}失败：HTTP ${response.status}。`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > 64 * 1024 * 1024) throw new Error(`${label}体积超出限制。`);
+    return (entry.size === undefined || bytes.byteLength === entry.size)
+      && await sha256Hex(bytes) === entry.sha256
+      ? bytes
+      : null;
+  };
+  const bytes = await readVerified('default') ?? await readVerified('reload');
+  if (!bytes) throw new Error(`${label}校验失败。`);
   try {
     return JSON.parse(new TextDecoder().decode(bytes).replace(/^\uFEFF/, '')) as unknown;
   } catch {

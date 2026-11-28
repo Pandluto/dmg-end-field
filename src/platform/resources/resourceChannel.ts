@@ -61,11 +61,17 @@ async function fetchVerifiedJson(
   label: string,
 ): Promise<unknown> {
   if (descriptor.size > 8 * 1024 * 1024) throw new Error(`${label}体积超出限制。`);
-  const url = appendFreshQuery(resolveOfficialResourcePath(descriptor.path), 'sha256');
-  const bytes = await responseBytes(await fetch(url, { cache: 'no-store' }), label);
-  if (bytes.byteLength !== descriptor.size || await sha256Hex(bytes) !== descriptor.sha256) {
-    throw new Error(`${label}校验失败。`);
-  }
+  const path = resolveOfficialResourcePath(descriptor.path);
+  const separator = path.includes('?') ? '&' : '?';
+  const url = `${path}${separator}sha256=${descriptor.sha256}`;
+  const readVerified = async (cache: RequestCache) => {
+    const bytes = await responseBytes(await fetch(url, { cache }), label);
+    return bytes.byteLength === descriptor.size && await sha256Hex(bytes) === descriptor.sha256
+      ? bytes
+      : null;
+  };
+  const bytes = await readVerified('default') ?? await readVerified('reload');
+  if (!bytes) throw new Error(`${label}校验失败。`);
   return parseJson(bytes, label);
 }
 
