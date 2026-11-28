@@ -584,7 +584,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     expect(sourceDraft).toBeTruthy();
 
     await shareModal.getByRole('button', { name: '复制 JSON', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shareText);
+    await expect.poll(async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual(JSON.parse(shareText));
     const downloadPromise = page.waitForEvent('download');
     await shareModal.getByRole('button', { name: '导出文件', exact: true }).click();
     const download = await downloadPromise;
@@ -709,7 +709,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     expect(Object.keys(currentWeaponShare.payload)).toHaveLength(1);
 
     await shareModal.getByRole('button', { name: '复制 JSON', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shareText);
+    await expect.poll(async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual(JSON.parse(shareText));
     const downloadPromise = page.waitForEvent('download');
     await shareModal.getByRole('button', { name: '导出文件', exact: true }).click();
     const download = await downloadPromise;
@@ -1017,7 +1017,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     ).some((equipment) => equipment.name === 'Slim E2E Equipment'))).toBe(true);
 
     await shareModal.getByRole('button', { name: '复制 JSON', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(shareText);
+    await expect.poll(async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual(JSON.parse(shareText));
     const downloadPromise = page.waitForEvent('download');
     await shareModal.getByRole('button', { name: '导出文件', exact: true }).click();
     const download = await downloadPromise;

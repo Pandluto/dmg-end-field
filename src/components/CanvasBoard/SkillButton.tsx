@@ -75,6 +75,7 @@ import {
 import { useSkillButtonAnomaly } from './useSkillButtonAnomaly';
 import { buildAnomalyDamageSegments } from './skillButtonAnomalyDamage';
 import { TimelineSkillDetailWorkbench } from './TimelineSkillDetailWorkbench';
+import { OperatorMechanicsPanel } from './OperatorMechanicsPanel';
 import './SkillButton.css';
 
 const EMPTY_TARGET_RESISTANCE: Required<HitResistanceInput> = {
@@ -1751,6 +1752,9 @@ export function SkillButtonComponent({
       {/* 技能信息弹窗 + 技能伤害弹窗 */}
       {isModalOpen && (
         <TimelineSkillDetailWorkbench
+          mechanicsPanel={(
+            <OperatorMechanicsPanel key={button.id} id={button.characterId} skillType={skillType} level={currentSkillLevelMode} />
+          )}
           searchLayer={isLocalBuffSearchOpen ? (
             <div className="skill-button-inline-buff-search-mask" onClick={closeLocalBuffSearch}>
               <div

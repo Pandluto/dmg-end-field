@@ -1089,3 +1089,48 @@
     padding-inline: 24px;
   }
 }
+
+.timeline-mechanic-panel {
+  display: grid;
+  gap: 8px;
+}
+
+.timeline-mechanic-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.timeline-mechanic-panel p {
+  margin: 6px 0;
+}
+
+.timeline-mechanic-grid,
+.timeline-mechanic-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.timeline-mechanic-input {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  flex: 1 1 130px;
+}
+
+.timeline-mechanic-input input {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+}
+
+.timeline-mechanic-panel output {
+  display: block;
+  margin: 8px 0 4px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

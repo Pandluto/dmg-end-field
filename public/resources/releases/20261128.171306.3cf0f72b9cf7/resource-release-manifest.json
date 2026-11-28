@@ -1,20 +1,20 @@
 {
   "type": "dmg.resource-deployment.v1",
   "schemaVersion": 1,
-  "releaseVersion": "20261128.170945.85f287ed5c14",
-  "rootSha256": "85f287ed5c14cd4bc834de0575660025f8e2e172c9e9c254cd64fc37329cb256",
-  "generatedAt": "2026-11-28T09:09:45.462Z",
+  "releaseVersion": "20261128.171306.3cf0f72b9cf7",
+  "rootSha256": "3cf0f72b9cf77bbdbeee74a4989d1ddb0f7b7ab6743506c4f7eac2acdbfb8977",
+  "generatedAt": "2026-11-28T09:13:06.324Z",
   "source": {
     "fileName": "share-data-ake-1.7.2.json",
     "archiveId": "ake-1.7.2-12190603-5",
     "exportedAt": "2026-11-27T02:03:21.000Z"
   },
   "data": {
-    "version": "20261128.170945.8f2a47af",
+    "version": "20261128.171306.e1379b0b",
     "file": {
       "path": "data/default-local-data.json",
-      "sha256": "8f2a47af512f852277b777ab8c1657849d451f55b9eeea19bb8ee016682fdd72",
-      "size": 6900345
+      "sha256": "e1379b0bc097c6c5116957e1251ebb00fa9a2bd61f5f9b43e7579626d45c9fa7",
+      "size": 6900343
     },
     "summary": {
       "operators": 36,
@@ -23,12 +23,12 @@
     }
   },
   "images": {
-    "version": "20261128.170945.1fbea819a3b4",
+    "version": "20261128.171306.1fbea819a3b4",
     "totalBytes": 48015014,
     "indexSha256": "1fbea819a3b4a4e5334e48e4a74b0dcd467412c89052f7362a56c68f7e0c9511",
     "archive": {
-      "path": "images/assets-20261128.170945.1fbea819a3b4-full.zip",
-      "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip",
+      "path": "images/assets-20261128.171306.1fbea819a3b4-full.zip",
+      "fileName": "assets-20261128.171306.1fbea819a3b4-full.zip",
       "sha256": "c9b3f4a1174561b723a03d595cb15807e8b65a512ef6701ddc9e09d0443eaf09",
       "size": 21250580
     },
@@ -3077,13 +3077,13 @@
   },
   "delivery": {
     "dataManifest": {
-      "path": "resources/releases/20261128.170945.85f287ed5c14/web-data-manifest.json",
-      "sha256": "fdc917aa68055ee20c47325c0ce29242e17bd2a981aab72784589cda712ce32d",
+      "path": "resources/releases/20261128.171306.3cf0f72b9cf7/web-data-manifest.json",
+      "sha256": "d09d3cde29cd62fc2bfea06c8c63ccd314ede0402e63d3b64c0221b3cff4a335",
       "size": 592
     },
     "imageManifest": {
-      "path": "resources/releases/20261128.170945.85f287ed5c14/web-image-manifest.json",
-      "sha256": "f7d87ddd2337da886055357ab4d84963db9fa5b0097c8b814e8660a58947f42f",
+      "path": "resources/releases/20261128.171306.3cf0f72b9cf7/web-image-manifest.json",
+      "sha256": "93cd39a501d9045e24add42a1b4fed856117b9aa35f1a0febae1c601c9898182",
       "size": 119328
     }
   }

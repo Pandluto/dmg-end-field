@@ -343,7 +343,7 @@ function operatorDraft(id) {
   }
 
   if (id.endsWith('_purrche')) {
-    addSkill(1, '格挡反击', [rawCoefficient('normal_skill_counter', 'atk_scale')]);
+    addSkill(1, '格挡反击', [rawCoefficient('normal_skill_counter', 'atk_scale')], 'nature');
     addSkill(3, '炸弹', [rawCoefficient('combo_skill', 'atk_scale_boom')]);
     addSkill(3, '手工作业', [rawCoefficient('combo_skill', 'display_atk_scale_blackhole')]);
     addSkill(2, '炸弹', [rawCoefficient('ultimate_skill', 'atk_scale')]);

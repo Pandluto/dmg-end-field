@@ -50,6 +50,7 @@ export interface TimelineDetailActiveHit {
 
 interface TimelineSkillDetailWorkbenchProps {
   searchLayer?: ReactNode;
+  mechanicsPanel?: ReactNode;
   characterName: string;
   skillLabel: string;
   positionLabel: string;
@@ -321,6 +322,7 @@ function buildCalculationSections(formula: FormulaViewModel): CalculationSection
 
 export function TimelineSkillDetailWorkbench({
   searchLayer,
+  mechanicsPanel,
   characterName,
   skillLabel,
   positionLabel,
@@ -557,6 +559,7 @@ export function TimelineSkillDetailWorkbench({
         </section>
 
         <section className="timeline-detail-right-column">
+          {mechanicsPanel}
           <section className="timeline-detail-card timeline-summary-card">
             <h3>{summary?.title || '伤害汇总'}</h3>
             {summary ? (
