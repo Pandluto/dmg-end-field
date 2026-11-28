@@ -1,12 +1,22 @@
 {
   "schemaVersion": 1,
   "packageId": "dmg-end-field-image-pack",
-  "version": "20260902.092658.b585fc730933",
-  "releaseVersion": "20260902.092658.831b4fda55cf",
-  "generatedAt": "2026-09-02T01:26:58.357Z",
-  "releaseTag": "20260902.092658.831b4fda55cf",
+  "version": "20261128.170945.1fbea819a3b4",
+  "releaseVersion": "20261128.170945.85f287ed5c14",
+  "generatedAt": "2026-11-28T09:09:45.462Z",
+  "releaseTag": "20261128.170945.85f287ed5c14",
   "publicBasePath": "assets/images",
   "files": [
+    {
+      "path": "assets/images/img-equipment/icon_cn/50式应龙信标.png",
+      "sha256": "cbb5167233d6d45453edfcd5279a9d58e1c7ad4ff8fae53f2669d1b390c88c8a",
+      "size": 13990
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/50式应龙手套.png",
+      "sha256": "75c15899b622ec5627c2fe515a193718b3832cb13376b176d2e50553621d974a",
+      "size": 16395
+    },
     {
       "path": "assets/images/img-equipment/icon_cn/50式应龙护手.png",
       "sha256": "36c3d46ae36eca2aa99f354c4d9dcd1c44ca89e21312b950ebede154d4117372",
@@ -26,6 +36,11 @@
       "path": "assets/images/img-equipment/icon_cn/50式应龙短刃·壹型.png",
       "sha256": "408861bfbf9b5b9f9430d70beee8acb7651b99bcd29a6f295cc0bcc56fa22d69",
       "size": 7678
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/50式应龙软甲.png",
+      "sha256": "216ff95ee2f9f3b437543bc1310fd17ca1437f718e026fc7915334175958b9ab",
+      "size": 18616
     },
     {
       "path": "assets/images/img-equipment/icon_cn/50式应龙轻甲.png",
@@ -293,9 +308,34 @@
       "size": 16073
     },
     {
+      "path": "assets/images/img-equipment/icon_cn/拓荒减重护手.png",
+      "sha256": "6bd842fbc351ce592d8a027e5e1365b2c9653d5dfeba940b442ff4bf4e01ae98",
+      "size": 14961
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/拓荒减重护甲.png",
+      "sha256": "f7025899daefa77ad031842cfd00716a453ca1808ba78763ec4f803f409334b7",
+      "size": 16668
+    },
+    {
       "path": "assets/images/img-equipment/icon_cn/拓荒分析仪.png",
       "sha256": "56b706d71ff921378e87ecea7b18d8b17490b39321eda754126484a08b7c5480",
       "size": 20239
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/拓荒压合板.png",
+      "sha256": "e2495b5c38997c287ea866b60f17e3e5c632565b89e46e8e657a4cf1ccb774c5",
+      "size": 14460
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/拓荒增重手甲.png",
+      "sha256": "da4852b2465d12bbfaa8b31ce4d35b247a1d75f82da2cbb6ad7d651bd252ca51",
+      "size": 18244
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/拓荒增重钢甲.png",
+      "sha256": "6a93a92add7e511dbd5796d1e5fc78ad0d13055c2947eb3ebc7b29fa05f37351",
+      "size": 18229
     },
     {
       "path": "assets/images/img-equipment/icon_cn/拓荒增量供氧栓.png",
@@ -306,6 +346,11 @@
       "path": "assets/images/img-equipment/icon_cn/拓荒增量供氧栓·壹型.png",
       "sha256": "08d9a8e9a7c903c5b75edde35c89cfdab0359ff3560125d6bd47850d76552279",
       "size": 15758
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/拓荒多层钢板.png",
+      "sha256": "557c1ddc8bec78615066f9df1e8071944e1fb2fd8ee59c302d8c72598bca4f2c",
+      "size": 11744
     },
     {
       "path": "assets/images/img-equipment/icon_cn/拓荒护服.png",
@@ -416,6 +461,56 @@
       "path": "assets/images/img-equipment/icon_cn/测试型重甲·壹型.png",
       "sha256": "aa23a45283b16446f750d1b2a4becc8ede0056a560c20f9ce09d860e30d3a5a7",
       "size": 10703
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊手甲.png",
+      "sha256": "7ed2d3ce5c8ae8a7f16bac2a40f97726ad43bf4684d76a9ef33574a8fe569b2c",
+      "size": 20755
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊白刃.png",
+      "sha256": "6586ce9a92a12f36d1245ff7160f2599dcb0aaf4115424f5069cc30d99c99ece",
+      "size": 8415
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊破岩锥.png",
+      "sha256": "5e62a1eab1491cdf73b71479a0c0f33e0036ed5746bfc31d3e0211359d1ecd85",
+      "size": 7713
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊裹手.png",
+      "sha256": "fbe8031be80bc6bc918274f2012cbb39db6832095e0651f580d63a8bb86de242",
+      "size": 19101
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊轻护甲.png",
+      "sha256": "3e1c8056d375414873b27f4bb554bdfb0488de8316f5ff3e5a47ff946a0dd7cc",
+      "size": 17749
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊轻裹手.png",
+      "sha256": "4c94fd2dd9509e83c4ba81a98903be4649dfacdb022bf7aa6a4bcd0d056acc85",
+      "size": 16220
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊重手甲.png",
+      "sha256": "ba922d235bbe7d13898b88a44a752dc5b2787a7dfca1fd296344666cda34793c",
+      "size": 17159
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊重钢甲.png",
+      "sha256": "7022c0cc64c252d3d9ebdec6b35fe957c59ea4ab576aaacbbdfb6bf06ab55660",
+      "size": 17353
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊钢甲.png",
+      "sha256": "7e225fbd35f11f3ddb345186564d8f969d008768349b1206c7485024a6c33029",
+      "size": 18397
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/涉渊防护服.png",
+      "sha256": "78fbb817432666d1e9153ae9129581e2bbc8015e24a1453374a48e92a0d7e63a",
+      "size": 19170
     },
     {
       "path": "assets/images/img-equipment/icon_cn/涌浪重装甲.png",
@@ -828,6 +923,11 @@
       "size": 22080
     },
     {
+      "path": "assets/images/img-equipment/icon_cn/脉冲式护甲板.png",
+      "sha256": "8a180dddb6d544c7e19b0f57bc6a5e5b521afafcfffe23795596b76553b54817",
+      "size": 14162
+    },
+    {
       "path": "assets/images/img-equipment/icon_cn/脉冲式探针.png",
       "sha256": "d6668f26ceb74f08a7e217686f48fd3919d193cccb14a87722ff21892c31f5f8",
       "size": 11039
@@ -836,6 +936,16 @@
       "path": "assets/images/img-equipment/icon_cn/脉冲式校准器.png",
       "sha256": "d828442176a759c2d0f87e2aedf6caf91c071da93c04b74a74d4d5d3f498912f",
       "size": 18080
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/脉冲式轻护手.png",
+      "sha256": "66d35df69cbec59f32a7f6e132b0c631e2e490812c5de325ebe20c972373df55",
+      "size": 20157
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/脉冲式轻甲.png",
+      "sha256": "d16bc59edd267164538ae1184570639609e5910e46cb5c2fcf9b3045094834c3",
+      "size": 20158
     },
     {
       "path": "assets/images/img-equipment/icon_cn/落潮轻甲.png",
@@ -1038,9 +1148,24 @@
       "size": 262604
     },
     {
+      "path": "assets/images/img-equipment/icon_cn/长息导能护手.png",
+      "sha256": "2f6166c1da0371911eb8167c3d4239762ecbabe2d079ea747cb75b0565b395bb",
+      "size": 17921
+    },
+    {
       "path": "assets/images/img-equipment/icon_cn/长息护手.png",
       "sha256": "89ca436a8a6296fc388851a6dcc7db131c556866e8ebf72364d59219060f69a9",
       "size": 16938
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/长息改装护甲.png",
+      "sha256": "60b0027a25bfd4a895da4fc97a736cd8d5299802a12c605883276899c5b9343a",
+      "size": 20657
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/长息测距仪.png",
+      "sha256": "92c9988601c6ceab77ad3ccb90c3bfc99cee22fbba30ee8e0a984d7fdba8d771",
+      "size": 15448
     },
     {
       "path": "assets/images/img-equipment/icon_cn/长息蓄电核.png",
@@ -1063,9 +1188,19 @@
       "size": 17402
     },
     {
+      "path": "assets/images/img-equipment/icon_cn/长息重手甲.png",
+      "sha256": "56bc58c1d9180ba9390cd8f5c0ec1b7218b4fdbe650b8a4734ca750c8139480d",
+      "size": 14377
+    },
+    {
       "path": "assets/images/img-equipment/icon_cn/长息重护板.png",
       "sha256": "300ac9805d1d07514c63b8e6948b6701515f8a4ffb77b41661e8d4147fa89ac4",
       "size": 262604
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/长息防护服.png",
+      "sha256": "6861b580e045c0fd513d204a37fb4b492006577900c2510ac43da3318a94b6fb",
+      "size": 22387
     },
     {
       "path": "assets/images/img-equipment/icon_cn/阿伯莉传感芯片.png",
@@ -1161,6 +1296,66 @@
       "path": "assets/images/img-equipment/icon_cn/集成化陶瓷板.png",
       "sha256": "0eaca08d4c275f0e2e8c2b79d52481589de6d46d47816d1e3092073432ae1fe3",
       "size": 10924
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训供能栓.png",
+      "sha256": "0f8e71c8f11e8cc36d397f9a73acd39010bce36a81c84400984c0cf632121267",
+      "size": 13209
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训刃装护手.png",
+      "sha256": "79bd92379fd720aec695b3aba78087b20d6d9d52c7cf6d0ddd7a195aa62fd561",
+      "size": 15820
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训刃装护甲.png",
+      "sha256": "ee3aadf0b12ce3aafb8eaca1289e9c93bcf38f989277f982eaaf3bc5f5e4b91b",
+      "size": 17441
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训刃装短锯.png",
+      "sha256": "d2618d05765448de682f42f4666df9caeaccaad3d0420dc983ac90ab1c2be782",
+      "size": 11812
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训医疗护手.png",
+      "sha256": "de87709c4036d9e74a6cc4dd5d9796cc60fc2476ecbbdc95cd5e2670b2bc63db",
+      "size": 19781
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训医疗护甲.png",
+      "sha256": "ec8243d16975918073c693876a40ce82f40864bde2693e496f8000c35b24ac0e",
+      "size": 17414
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训突袭刺刃.png",
+      "sha256": "68e334f645e31e8b28ca93370ddde104c3e520c188bb0c2ccf1d292d66929113",
+      "size": 6193
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训突袭护手.png",
+      "sha256": "d3f1a66b143fe0324c22e3311cc964aea5bc571c9dbfaf671cccbaf5fba74bd6",
+      "size": 12919
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训突袭护甲.png",
+      "sha256": "d034ab9a0055cf873b9cfcc1534c3852acbb12ef52a4bcf010e9ff9a4ce79b71",
+      "size": 16448
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训重械护手.png",
+      "sha256": "bebe3a40064bf6450c7ec425d157b7f150f4296db97cf234c806f972f206eccf",
+      "size": 19603
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训重械护甲.png",
+      "sha256": "2364c27f59ca9680b07ba366f5acf17700d2bb9746c6f94a0bb16392784d6108",
+      "size": 15996
+    },
+    {
+      "path": "assets/images/img-equipment/icon_cn/集成实训重械钢板.png",
+      "sha256": "50f2713b60647d9a923b0e340facb069a76b0a7b42bc9cf682e920d105de2f19",
+      "size": 10494
     },
     {
       "path": "assets/images/img-equipment/icon_cn/高晶装备原件.png",
@@ -1983,6 +2178,31 @@
       "size": 12058
     },
     {
+      "path": "assets/images/img-operator/噗切娜/icon_attack_sword.png",
+      "sha256": "2825117b9bb0eb31facb17c643b9685848ceb019bcf515a5e6a4754b832404aa",
+      "size": 2095
+    },
+    {
+      "path": "assets/images/img-operator/噗切娜/icon_combo_skill_purrche_01.png",
+      "sha256": "8b05ac1345c894361bd3d3119eeae0a4fb2d70b45f5e420b6ba552ac82cabd94",
+      "size": 5133
+    },
+    {
+      "path": "assets/images/img-operator/噗切娜/icon_skill_purrche_01.png",
+      "sha256": "8dfb064367c9a415e540ecfc1242e5a8f1391d280be4a4a0c91dfd0d5480fe48",
+      "size": 5906
+    },
+    {
+      "path": "assets/images/img-operator/噗切娜/icon_ultimate_skill_purrche_01.png",
+      "sha256": "caaf660a5f411912ff32e156e00113b748384f450661cb7d2c571e925ebb1737",
+      "size": 6817
+    },
+    {
+      "path": "assets/images/img-operator/噗切娜/噗切娜.png",
+      "sha256": "41b6ef2ed846f6a42c7e87232ec61c6f8b976192e7732fd661da343374ab6a3e",
+      "size": 63498
+    },
+    {
       "path": "assets/images/img-operator/埃特拉.png",
       "sha256": "37188af0eb5a383b3b8e529b29e9cf4f333c4e878f4475482b475cda34bc58d9",
       "size": 73676
@@ -1996,6 +2216,31 @@
       "path": "assets/images/img-operator/安塔尔.png",
       "sha256": "dbd9e38e426a5ea2d902b51e083ecf6558f8a695ceac0b9e06eecbaa872c21a3",
       "size": 79330
+    },
+    {
+      "path": "assets/images/img-operator/小刻/icon_attack_lance.png",
+      "sha256": "4d846b99d78034bc5ad2342439718399b416a582a01a6af0c9e12af1e26c09d3",
+      "size": 4498
+    },
+    {
+      "path": "assets/images/img-operator/小刻/icon_combo_skill_sweetpie_01.png",
+      "sha256": "6b1049e85fd0149ad22e8e6f8d16b9c1426c46a0b77ee8513bd5e561735e37ee",
+      "size": 3907
+    },
+    {
+      "path": "assets/images/img-operator/小刻/icon_skill_sweetpie_01.png",
+      "sha256": "bf19bb6ae4dafc37c6745e688c103f5b6c77fc71aac019c52ee7cf51ddb3fe2a",
+      "size": 5497
+    },
+    {
+      "path": "assets/images/img-operator/小刻/icon_ultimate_skill_sweetpie_01.png",
+      "sha256": "c449c2bf0f74d405083fef14476e812ab21e72626d287640e3c0ec5bf0e64a8a",
+      "size": 5277
+    },
+    {
+      "path": "assets/images/img-operator/小刻/小刻.png",
+      "sha256": "dc042d00ee87d342961aac617563ff6787fa6153e26eaba41eafddab3da3b4fe",
+      "size": 80683
     },
     {
       "path": "assets/images/img-operator/庄方宜.png",
@@ -2058,6 +2303,31 @@
       "size": 18839
     },
     {
+      "path": "assets/images/img-operator/明河/icon_attack_sword.png",
+      "sha256": "2825117b9bb0eb31facb17c643b9685848ceb019bcf515a5e6a4754b832404aa",
+      "size": 2095
+    },
+    {
+      "path": "assets/images/img-operator/明河/icon_combo_skill_minghe_01.png",
+      "sha256": "0bcde8d0f22f3407f6810359884546b79480c8fa835c6a6f5d310eec16232f83",
+      "size": 3538
+    },
+    {
+      "path": "assets/images/img-operator/明河/icon_skill_minghe_01.png",
+      "sha256": "5b8322778432a809a67366836640bf01aeca43be9bf346dbc9ce57a722afba1d",
+      "size": 4682
+    },
+    {
+      "path": "assets/images/img-operator/明河/icon_ultimate_skill_minghe_01.png",
+      "sha256": "03a6a73b20178f78d7fbc818a9a7b7a002f0d9d5476196b8777caabf7ce3a92a",
+      "size": 4267
+    },
+    {
+      "path": "assets/images/img-operator/明河/明河.png",
+      "sha256": "138edc133529eb0306ee4c81ab27e3c7e279841fd935ed10d23059455ac3f39f",
+      "size": 84991
+    },
+    {
       "path": "assets/images/img-operator/昼雪.png",
       "sha256": "b4cda4124192dc046c02ae01ebb78d825436fa490e613be05496adffa487c5f3",
       "size": 99376
@@ -2116,6 +2386,31 @@
       "path": "assets/images/img-operator/狼卫.png",
       "sha256": "f2c23ad04b567513d07d30e90cd3797969e60f89a685af8fb5dc7f48d8663613",
       "size": 93839
+    },
+    {
+      "path": "assets/images/img-operator/祀/icon_attack_claym.png",
+      "sha256": "cc906299cc601b39ac7c85072652d8b041db8d8beee3e77e89fd55f6d1ac7c97",
+      "size": 2695
+    },
+    {
+      "path": "assets/images/img-operator/祀/icon_combo_skill_jsspsi_01.png",
+      "sha256": "9c75f9090b1c1a78c02fc9947c5bca02d45334b37636d9d36cd1119affda9fef",
+      "size": 3381
+    },
+    {
+      "path": "assets/images/img-operator/祀/icon_skill_jsspsi_01.png",
+      "sha256": "3caabe1bd75f7af332fb86526a867ce6c8c82f17733630b561a523b3ed6aad4b",
+      "size": 7094
+    },
+    {
+      "path": "assets/images/img-operator/祀/icon_ultimate_skill_jsspsi_01.png",
+      "sha256": "fde8a87f09a7f17ebdcc81bc5b80284b9aad0f747f72065daf2a278044a52f5b",
+      "size": 6210
+    },
+    {
+      "path": "assets/images/img-operator/祀/祀.png",
+      "sha256": "8f08374cc60c4b7d4ee0a464b4bf5343d39940852b57de6263d20f206bafcc5f",
+      "size": 77836
     },
     {
       "path": "assets/images/img-operator/秋栗.png",
@@ -2428,6 +2723,16 @@
       "size": 79933
     },
     {
+      "path": "assets/images/img-wepaon/wpn_claym_0018.png",
+      "sha256": "979979076c29fa6932d25293f7479e63f5836df2d6dd8e0260ed14297adf4d3f",
+      "size": 19732
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_claym_0019.png",
+      "sha256": "115684fe949d9b4ccdf12011bb87b063f7b963fcaba7d6169ae6110d2edd6620",
+      "size": 21746
+    },
+    {
       "path": "assets/images/img-wepaon/wpn_funnel_0001.png",
       "sha256": "b46c5e151cf145d2a1542aedb9194b5444b7cf1395f1ea924a4d6a909b78ce0b",
       "size": 51748
@@ -2556,6 +2861,16 @@
       "path": "assets/images/img-wepaon/wpn_lance_0013.png",
       "sha256": "c78fdd46aeff1dabbed33187bfc319f0fb512038be6d5e63f48764f9b4fd526f",
       "size": 55361
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_lance_0017.png",
+      "sha256": "23331aaab5057859c1567549dff4e507db6f68a5cec4a7220dad4a6a5d1914d4",
+      "size": 16151
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_lance_0018.png",
+      "sha256": "abfcc80d3bcfcc96759b5075b3c93f520fbad01085ba903f5f0d8bb62d246eb9",
+      "size": 15681
     },
     {
       "path": "assets/images/img-wepaon/wpn_pistol_0001.png",
@@ -2711,44 +3026,70 @@
       "path": "assets/images/img-wepaon/wpn_sword_0022.png",
       "sha256": "b6258824e63aa43ea0802053e794e1e3de56f8d59145932bf36564acfdaea000",
       "size": 53211
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_sword_0023.png",
+      "sha256": "bc829193316c5823345a5938664dfaca838c2cb77ae3fb9bfedf72c7ae70471d",
+      "size": 17598
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_sword_0024.png",
+      "sha256": "a05b852b885cebad52c431480ad2e792f5a1e70d2a653a79bf5b5ee8c5f3ce8a",
+      "size": 20974
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_sword_0025.png",
+      "sha256": "c10eed646ca28c8f47a00d9047fb51eac970c870fff1cf5a17e209d4470244bd",
+      "size": 14883
+    },
+    {
+      "path": "assets/images/img-wepaon/wpn_sword_0026.png",
+      "sha256": "71edb0871798dfb8d62daa1261742c46f2cacd4e31a919d5aa6f0161d68037ec",
+      "size": 23207
     }
   ],
-  "totalBytes": 46857206,
+  "totalBytes": 48015014,
   "archive": {
-    "path": "resources/releases/20260902.092658.831b4fda55cf/images/assets-20260902.092658.b585fc730933-full.zip",
-    "fileName": "assets-20260902.092658.b585fc730933-full.zip",
-    "sha256": "f25d454e94cc3122e11402c64ddc85074e31ca122c3bcf1de094eaa360497974",
-    "size": 20086093,
+    "path": "resources/releases/20261128.170945.85f287ed5c14/images/assets-20261128.170945.1fbea819a3b4-full.zip",
+    "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip",
+    "sha256": "c9b3f4a1174561b723a03d595cb15807e8b65a512ef6701ddc9e09d0443eaf09",
+    "size": 21250580,
     "parts": [
       {
-        "path": "resources/releases/20260902.092658.831b4fda55cf/packages/assets-20260902.092658.b585fc730933-full.zip.part-001",
-        "sha256": "73a4f90cf7f3e12bbf6b4a56d36e7dd8e13a928e5dacdfb884d8443a326b16a9",
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-001",
+        "sha256": "fd6d89fc96e9b2634b96a1486c653c8e31230a0b17d0a9db4531111d6062dfea",
         "size": 4194304,
-        "fileName": "assets-20260902.092658.b585fc730933-full.zip.part-001"
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-001"
       },
       {
-        "path": "resources/releases/20260902.092658.831b4fda55cf/packages/assets-20260902.092658.b585fc730933-full.zip.part-002",
-        "sha256": "62caf1cd96a400e6c01b1e04658c8cab511f99dd77d7303cf50d899af9b304cf",
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-002",
+        "sha256": "9856e2a0401928239f0dd1d9523e02282211e472deccffdced8a23ac961bd971",
         "size": 4194304,
-        "fileName": "assets-20260902.092658.b585fc730933-full.zip.part-002"
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-002"
       },
       {
-        "path": "resources/releases/20260902.092658.831b4fda55cf/packages/assets-20260902.092658.b585fc730933-full.zip.part-003",
-        "sha256": "21a36281032c8423e7cdead56eeb9d35055bf1267cbf49f9c72d1205f0dc1191",
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-003",
+        "sha256": "868c6041d8b6cebda55c575fad79055c8e8ee218b2251083c67b5fcf5493c6c2",
         "size": 4194304,
-        "fileName": "assets-20260902.092658.b585fc730933-full.zip.part-003"
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-003"
       },
       {
-        "path": "resources/releases/20260902.092658.831b4fda55cf/packages/assets-20260902.092658.b585fc730933-full.zip.part-004",
-        "sha256": "36958b3df71865fe7e2541f3214593efbb525ba0af5a4a62db945cd1254c6eee",
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-004",
+        "sha256": "6f06fbeb612a1d791d7fb99d17987b34342549a31fd27456ecec55acf5124ed3",
         "size": 4194304,
-        "fileName": "assets-20260902.092658.b585fc730933-full.zip.part-004"
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-004"
       },
       {
-        "path": "resources/releases/20260902.092658.831b4fda55cf/packages/assets-20260902.092658.b585fc730933-full.zip.part-005",
-        "sha256": "72103e4a8d6f84f62a429e8ece0d2953a94ba8fe3e07b7d696022ce4e8645532",
-        "size": 3308877,
-        "fileName": "assets-20260902.092658.b585fc730933-full.zip.part-005"
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-005",
+        "sha256": "09ecff74031d181f1abdc905c411c398229a1175dfd5c136fea31fa186125239",
+        "size": 4194304,
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-005"
+      },
+      {
+        "path": "resources/releases/20261128.170945.85f287ed5c14/packages/assets-20261128.170945.1fbea819a3b4-full.zip.part-006",
+        "sha256": "4a40a1f3737d0656f95463876b2cb82663d9da27b2889cc75b9bdcff3008617c",
+        "size": 279060,
+        "fileName": "assets-20261128.170945.1fbea819a3b4-full.zip.part-006"
       }
     ]
   }
