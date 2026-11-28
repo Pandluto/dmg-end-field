@@ -6,6 +6,7 @@ import { sha256Hex } from './resourceIntegrity';
 import { resolveOfficialResourcePath } from './resourceTransport';
 
 const IMAGE_PACKAGE_ID = 'dmg-end-field-image-pack';
+const INCREMENTAL_IMAGE_PACKAGE_ID = 'dmg-end-field-image-pack:incremental';
 const IMAGE_CACHE_NAME = 'dmg-image-pack-v1';
 
 export type ImagePackageManifest = {
@@ -39,6 +40,25 @@ export type InstalledImagePackage = {
   verifiedAt: number;
   byteSize: number;
   manifest: ImagePackageManifest;
+  reusedCacheVersions?: Record<string, string>;
+};
+
+type ImageEntry = ImagePackageManifest['files'][number];
+
+type ImagePackageRow = {
+  package_id: string;
+  version: string;
+  manifest_json: string;
+  installed_at: number;
+  verified_at: number;
+  byte_size: number;
+};
+
+type IncrementalImagePackageRecord = {
+  baseVersion: string;
+  baseInstalledAt: number;
+  manifest: ImagePackageManifest;
+  reusedCacheVersions: Record<string, string>;
 };
 
 export type ImageInstallProgress = {
@@ -168,26 +188,39 @@ async function downloadArchive(
   return archive;
 }
 
-async function cacheVerifiedImage(
-  cache: Cache,
-  entry: ImagePackageManifest['files'][number],
-  bytes: Uint8Array,
-  version: string,
-): Promise<void> {
+async function verifyImageBytes(entry: ImageEntry, bytes: Uint8Array): Promise<void> {
   if (bytes.byteLength !== entry.size) throw new Error(`图片体积不符：${entry.path}`);
   if (await sha256(bytes) !== entry.sha256) throw new Error(`图片校验失败：${entry.path}`);
+}
+
+async function verifiedImageResponse(entry: ImageEntry, bytes: Uint8Array, version: string): Promise<Response> {
+  await verifyImageBytes(entry, bytes);
   const responseBytes = new Uint8Array(bytes.byteLength);
   responseBytes.set(bytes);
+  return new Response(responseBytes.buffer, {
+    headers: {
+      'Content-Type': mimeType(entry.path),
+      'Content-Length': String(entry.size),
+      'X-Dmg-Image-Package': version,
+    },
+  });
+}
+
+async function cacheVerifiedImage(cache: Cache, entry: ImageEntry, bytes: Uint8Array, version: string): Promise<void> {
   await cache.put(
     resolvePublicPath(entry.path),
-    new Response(responseBytes.buffer, {
-      headers: {
-        'Content-Type': mimeType(entry.path),
-        'Content-Length': String(entry.size),
-        'X-Dmg-Image-Package': version,
-      },
-    }),
+    await verifiedImageResponse(entry, bytes, version),
   );
+}
+
+async function fetchImageBytes(entry: ImageEntry): Promise<Uint8Array> {
+  const source = resolvePublicPath(entry.path);
+  const separator = source.includes('?') ? '&' : '?';
+  const response = await fetch(`${source}${separator}sha256=${entry.sha256}`, { cache: 'no-store' });
+  if (!response.ok) {
+    throw new Error(`图片文件下载失败：${entry.path}（HTTP ${response.status}）`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 async function installImageFilesDirectly(
@@ -209,15 +242,7 @@ async function installImageFilesDirectly(
   for (let offset = 0; offset < manifest.files.length; offset += concurrency) {
     const batch = manifest.files.slice(offset, offset + concurrency);
     await Promise.all(batch.map(async (entry) => {
-      const source = resolvePublicPath(entry.path);
-      const separator = source.includes('?') ? '&' : '?';
-      const response = await fetch(`${source}${separator}sha256=${entry.sha256}`, {
-        cache: 'no-store',
-      });
-      if (!response.ok) {
-        throw new Error(`图片文件下载失败：${entry.path}（HTTP ${response.status}）`);
-      }
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await fetchImageBytes(entry);
       await cacheVerifiedImage(cache, entry, bytes, manifest.version);
       completed += 1;
       downloadedBytes += bytes.byteLength;
@@ -233,9 +258,10 @@ async function installImageFilesDirectly(
   }
 }
 
-function unzipArchive(archive: Uint8Array): Promise<Record<string, Uint8Array>> {
+function unzipArchive(archive: Uint8Array, entries?: ImageEntry[]): Promise<Record<string, Uint8Array>> {
+  const paths = entries && new Set(entries.map(({ path }) => path.replace(/^assets\//, '')));
   return new Promise((resolve, reject) => {
-    unzip(archive, (error, files) => {
+    unzip(archive, { filter: paths && ((file) => paths.has(file.name.replace(/\\/g, '/'))) }, (error, files) => {
       if (error) {
         reject(error);
         return;
@@ -300,31 +326,56 @@ export async function fetchImagePackageManifest(
   return manifest;
 }
 
-export async function readInstalledImagePackage(): Promise<InstalledImagePackage | null> {
-  const rows = await webDatabase.query<{
-    package_id: string;
-    version: string;
-    manifest_json: string;
-    installed_at: number;
-    verified_at: number;
-    byte_size: number;
-  }>(
+async function readImagePackageState(): Promise<{
+  base: ImagePackageRow | undefined;
+  installed: InstalledImagePackage | null;
+}> {
+  const rows = await webDatabase.query<ImagePackageRow>(
     `
       SELECT package_id, version, manifest_json, installed_at, verified_at, byte_size
-      FROM data_packages WHERE package_id = ?
+      FROM data_packages WHERE package_id IN (?, ?)
     `,
-    [IMAGE_PACKAGE_ID],
+    [IMAGE_PACKAGE_ID, INCREMENTAL_IMAGE_PACKAGE_ID],
   );
-  const row = rows[0];
+  const base = rows.find((row) => row.package_id === IMAGE_PACKAGE_ID);
+  const incremental = rows.find((row) => row.package_id === INCREMENTAL_IMAGE_PACKAGE_ID);
+  return {
+    base,
+    installed: await readImagePackageRow(incremental, base) ?? await readImagePackageRow(base),
+  };
+}
+
+async function readImagePackageRow(
+  row: ImagePackageRow | undefined,
+  base?: ImagePackageRow,
+): Promise<InstalledImagePackage | null> {
   if (!row) return null;
   try {
-    const installed = {
-      packageId: String(row.package_id),
-      version: String(row.version),
-      installedAt: Number(row.installed_at),
-      verifiedAt: Number(row.verified_at),
-      byteSize: Number(row.byte_size),
-      manifest: JSON.parse(String(row.manifest_json)) as ImagePackageManifest,
+    const record = JSON.parse(row.manifest_json) as ImagePackageManifest | IncrementalImagePackageRecord;
+    let manifest: ImagePackageManifest;
+    let reusedCacheVersions: Record<string, string> | undefined;
+    if (row.package_id === INCREMENTAL_IMAGE_PACKAGE_ID) {
+      if (
+        !base
+        || !('baseVersion' in record)
+        || record.baseVersion !== base.version
+        || record.baseInstalledAt !== base.installed_at
+        || !record.reusedCacheVersions
+      ) return null;
+      manifest = record.manifest;
+      reusedCacheVersions = record.reusedCacheVersions;
+    } else {
+      if (!('schemaVersion' in record)) return null;
+      manifest = record;
+    }
+    const installed: InstalledImagePackage = {
+      packageId: IMAGE_PACKAGE_ID,
+      version: row.version,
+      installedAt: row.installed_at,
+      verifiedAt: row.verified_at,
+      byteSize: row.byte_size,
+      manifest,
+      ...(reusedCacheVersions && { reusedCacheVersions }),
     };
     return await verifyInstalledImagePackageCache(installed) ? installed : null;
   } catch {
@@ -332,11 +383,19 @@ export async function readInstalledImagePackage(): Promise<InstalledImagePackage
   }
 }
 
+export async function readInstalledImagePackage(): Promise<InstalledImagePackage | null> {
+  return (await readImagePackageState()).installed;
+}
+
 function absoluteImageCacheUrl(path: string): string {
   const baseUrl = typeof window === 'undefined'
     ? 'https://dmg-image-package.invalid/'
     : window.location.href;
   return new URL(resolvePublicPath(path), baseUrl).href;
+}
+
+function imageCacheVersion(installed: InstalledImagePackage, entry: ImageEntry): string {
+  return installed.reusedCacheVersions?.[entry.path] ?? installed.version;
 }
 
 export async function verifyInstalledImagePackageCache(
@@ -371,7 +430,7 @@ export async function verifyInstalledImagePackageCache(
             const response = await cache.match(request);
             return Boolean(
               response
-              && response.headers.get('X-Dmg-Image-Package') === installed.version
+              && response.headers.get('X-Dmg-Image-Package') === imageCacheVersion(installed, entry)
               && Number(response.headers.get('Content-Length')) === entry.size,
             );
           }),
@@ -384,14 +443,108 @@ export async function verifyInstalledImagePackageCache(
   }
 }
 
-export async function installDefaultImagePackage(
-  onProgress?: (progress: ImageInstallProgress) => void,
-): Promise<InstalledImagePackage> {
-  if (!('caches' in globalThis)) {
-    throw new Error('浏览器图片缓存不可用。请关闭无痕模式或受限存储后重试。');
+async function planIncrementalInstall(
+  installed: InstalledImagePackage,
+  manifest: ImagePackageManifest,
+  cache: Cache,
+): Promise<{ added: ImageEntry[]; reusedCacheVersions: Record<string, string> } | null> {
+  const previous = installed.manifest.files;
+  const addedByUrl = new Map(manifest.files.map((entry) => [absoluteImageCacheUrl(entry.path), entry]));
+  if (addedByUrl.size !== manifest.files.length || previous.length >= manifest.files.length) return null;
+
+  const reusedCacheVersions: Record<string, string> = {};
+  for (const entry of previous) {
+    const url = absoluteImageCacheUrl(entry.path);
+    const next = addedByUrl.get(url);
+    if (next?.path !== entry.path || next.size !== entry.size || next.sha256 !== entry.sha256) return null;
+    addedByUrl.delete(url);
+    reusedCacheVersions[entry.path] = imageCacheVersion(installed, entry);
   }
-  const manifest = await fetchImagePackageManifest();
-  const cache = await caches.open(IMAGE_CACHE_NAME);
+
+  const added = Array.from(addedByUrl.values());
+  if (added.reduce((total, entry) => total + entry.size, 0) >= manifest.archive.size) return null;
+
+  // Recheck the actual bytes once during installation. Startup checks only the
+  // locally recorded headers so reopening the workspace never rereads every image body.
+  for (let offset = 0; offset < previous.length; offset += 8) {
+    const reusable = await Promise.all(previous.slice(offset, offset + 8).map(async (entry) => {
+      const response = await cache.match(absoluteImageCacheUrl(entry.path));
+      if (!response || response.headers.get('X-Dmg-Image-Package') !== reusedCacheVersions[entry.path]) return false;
+      await verifyImageBytes(entry, new Uint8Array(await response.arrayBuffer()));
+      return true;
+    })).catch(() => null);
+    if (!reusable || reusable.includes(false)) return null;
+  }
+  return { added, reusedCacheVersions };
+}
+
+async function downloadAddedImages(
+  added: ImageEntry[],
+  version: string,
+  onProgress?: (progress: ImageInstallProgress) => void,
+): Promise<Response[]> {
+  const totalBytes = added.reduce((total, entry) => total + entry.size, 0);
+  let downloadedBytes = 0;
+  let completed = 0;
+  const responses: Response[] = [];
+  onProgress?.({
+    stage: 'downloading', completed, total: added.length, downloadedBytes, totalBytes,
+    currentPath: '正在下载新增图片',
+  });
+  for (let offset = 0; offset < added.length; offset += 8) {
+    const batch = await Promise.allSettled(added.slice(offset, offset + 8).map(async (entry) => {
+      const bytes = await fetchImageBytes(entry);
+      const response = await verifiedImageResponse(entry, bytes, version);
+      downloadedBytes += bytes.byteLength;
+      completed += 1;
+      onProgress?.({
+        stage: 'downloading', completed, total: added.length, downloadedBytes, totalBytes, currentPath: entry.path,
+      });
+      return response;
+    }));
+    for (const result of batch) {
+      if (result.status === 'rejected') throw result.reason;
+      responses.push(result.value);
+    }
+  }
+  return responses;
+}
+
+function readExtractedImage(extracted: Record<string, Uint8Array>, entry: ImageEntry): Uint8Array {
+  const bytes = extracted[entry.path.replace(/^assets\//, '')];
+  if (!bytes) throw new Error(`图片包缺少文件：${entry.path}`);
+  return bytes;
+}
+
+async function cacheIncrementalImages(
+  added: ImageEntry[],
+  manifest: ImagePackageManifest,
+  cache: Cache,
+  onProgress?: (progress: ImageInstallProgress) => void,
+): Promise<void> {
+  let responses: Response[];
+  try {
+    responses = await downloadAddedImages(added, manifest.version, onProgress);
+  } catch {
+    const archive = await downloadArchive(manifest, onProgress);
+    const extracted = await unzipArchive(archive, added);
+    responses = await Promise.all(added.map((entry) => (
+      verifiedImageResponse(entry, readExtractedImage(extracted, entry), manifest.version)
+    )));
+  }
+
+  // No existing path is rewritten. An interrupted write leaves the base package
+  // usable, and the incremental record is published only after all writes succeed.
+  for (const [index, entry] of added.entries()) {
+    await cache.put(resolvePublicPath(entry.path), responses[index]);
+  }
+}
+
+async function cacheFullImagePackage(
+  manifest: ImagePackageManifest,
+  cache: Cache,
+  onProgress?: (progress: ImageInstallProgress) => void,
+): Promise<void> {
   let archive: Uint8Array | null = null;
   try {
     archive = await downloadArchive(manifest, onProgress);
@@ -410,10 +563,7 @@ export async function installDefaultImagePackage(
     const extracted = await unzipArchive(archive);
     for (let index = 0; index < manifest.files.length; index += 1) {
       const entry = manifest.files[index];
-      const archivePath = entry.path.replace(/^assets\//, '');
-      const bytes = extracted[archivePath];
-      if (!bytes) throw new Error(`图片包缺少文件：${entry.path}`);
-      await cacheVerifiedImage(cache, entry, bytes, manifest.version);
+      await cacheVerifiedImage(cache, entry, readExtractedImage(extracted, entry), manifest.version);
       onProgress?.({
         stage: 'verifying',
         completed: index + 1,
@@ -426,10 +576,15 @@ export async function installDefaultImagePackage(
   } else {
     await installImageFilesDirectly(manifest, cache, onProgress);
   }
+}
 
+async function saveImagePackage(
+  manifest: ImagePackageManifest,
+  incremental?: IncrementalImagePackageRecord,
+): Promise<InstalledImagePackage> {
   const installedAt = Date.now();
-  await webDatabase.execute(
-    `
+  const upsert = {
+    sql: `
       INSERT INTO data_packages(
         package_id, version, manifest_json, installed_at, verified_at, byte_size
       ) VALUES (?, ?, ?, ?, ?, ?)
@@ -440,15 +595,23 @@ export async function installDefaultImagePackage(
         verified_at = excluded.verified_at,
         byte_size = excluded.byte_size
     `,
-    [
-      manifest.packageId,
+    bind: [
+      incremental ? INCREMENTAL_IMAGE_PACKAGE_ID : IMAGE_PACKAGE_ID,
       manifest.version,
-      JSON.stringify(manifest),
+      JSON.stringify(incremental ?? manifest),
       installedAt,
       installedAt,
       manifest.totalBytes,
     ],
-  );
+  };
+  if (incremental) {
+    await webDatabase.execute(upsert.sql, upsert.bind);
+  } else {
+    await webDatabase.batch([
+      upsert,
+      { sql: 'DELETE FROM data_packages WHERE package_id = ?', bind: [INCREMENTAL_IMAGE_PACKAGE_ID] },
+    ]);
+  }
   return {
     packageId: manifest.packageId,
     version: manifest.version,
@@ -456,10 +619,36 @@ export async function installDefaultImagePackage(
     verifiedAt: installedAt,
     byteSize: manifest.totalBytes,
     manifest,
+    ...(incremental && { reusedCacheVersions: incremental.reusedCacheVersions }),
   };
+}
+
+export async function installDefaultImagePackage(
+  onProgress?: (progress: ImageInstallProgress) => void,
+): Promise<InstalledImagePackage> {
+  if (!('caches' in globalThis)) {
+    throw new Error('浏览器图片缓存不可用。请关闭无痕模式或受限存储后重试。');
+  }
+  const manifest = await fetchImagePackageManifest();
+  const cache = await caches.open(IMAGE_CACHE_NAME);
+  const { base, installed } = await readImagePackageState();
+  if (base && installed) {
+    const incremental = await planIncrementalInstall(installed, manifest, cache);
+    if (incremental) {
+      await cacheIncrementalImages(incremental.added, manifest, cache, onProgress);
+      return saveImagePackage(manifest, {
+        baseVersion: base.version,
+        baseInstalledAt: base.installed_at,
+        manifest,
+        reusedCacheVersions: incremental.reusedCacheVersions,
+      });
+    }
+  }
+  await cacheFullImagePackage(manifest, cache, onProgress);
+  return saveImagePackage(manifest);
 }
 
 export async function removeDefaultImagePackage(): Promise<void> {
   await caches.delete(IMAGE_CACHE_NAME);
-  await webDatabase.execute('DELETE FROM data_packages WHERE package_id = ?', [IMAGE_PACKAGE_ID]);
+  await webDatabase.execute('DELETE FROM data_packages WHERE package_id IN (?, ?)', [IMAGE_PACKAGE_ID, INCREMENTAL_IMAGE_PACKAGE_ID]);
 }
