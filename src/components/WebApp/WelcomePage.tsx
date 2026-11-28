@@ -13,7 +13,11 @@ import {
   type ImageInstallProgress,
   type InstalledImagePackage,
 } from '../../platform/resources/imagePackage';
-import { applyDefaultLocalDataPackage } from '../../platform/data/localDataPackages';
+import {
+  applyDefaultLocalDataPackage,
+  ensureDefaultLocalDataPackage,
+  hasAnyAppliedIndependentLibraries,
+} from '../../platform/data/localDataPackages';
 import {
   fetchCurrentResourceRelease,
   type ResourceReleaseContext,
@@ -83,10 +87,11 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
           setProgress({ ...next, packageLabel: '图片资源' });
         });
       await initializeWebImageLibrary();
-      await applyDefaultLocalDataPackage({
-        backup: false,
-        replacePackage: true,
-      });
+      if (hasAnyAppliedIndependentLibraries()) {
+        await ensureDefaultLocalDataPackage({ replace: true });
+      } else {
+        await applyDefaultLocalDataPackage({ backup: false, replacePackage: true });
+      }
       onInstalled(installed, images);
     } catch (installError) {
       setError(installError instanceof Error ? installError.message : String(installError));
