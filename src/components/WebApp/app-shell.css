@@ -1357,6 +1357,7 @@
 
 .web-shell-notification-badge {
   position: absolute;
+  pointer-events: none;
   top: -5px;
   right: -5px;
   display: grid;
