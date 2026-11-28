@@ -20,6 +20,8 @@ import type { AppNotification } from '../../platform/notifications/notificationT
 import { NotificationBell } from './NotificationBell';
 import { NotificationPanel } from './NotificationPanel';
 import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import xiaoniaoLogo from '../../assets/brand/xiaoniao.png';
+import dijiangLogo from '../../assets/brand/dijiang-dark.png';
 import './app-shell.css';
 
 type NavKey = 'start' | 'timeline' | 'data' | 'settings';
@@ -140,6 +142,18 @@ function BrandLogo() {
     <span className="web-shell-brand-mark" aria-hidden="true">
       <img src="./app-icon.png" alt="" draggable={false} />
     </span>
+  );
+}
+
+function CobrandMark() {
+  return (
+    <div className="web-shell-cobrand" role="img" aria-label="小鸟看不懂 × 帝江攻略组">
+      <img src={xiaoniaoLogo} alt="" draggable={false} />
+      <span>小鸟看不懂</span>
+      <span className="web-shell-cobrand-cross" aria-hidden="true">×</span>
+      <img src={dijiangLogo} alt="" draggable={false} />
+      <span>帝江攻略组</span>
+    </div>
   );
 }
 
@@ -451,6 +465,8 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
         {timelineBanner}
         {children}
       </main>
+
+      <CobrandMark />
 
       {showLauncher && (
         <div
