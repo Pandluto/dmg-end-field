@@ -10,9 +10,13 @@ const packageMetadata = JSON.parse(
 ) as { version: string };
 
 const BASE_URL = process.env.E2E_BASE_URL || 'http://127.0.0.1:3040';
-const EXPECTED_OPERATOR_COUNT = readCountEnvironment('E2E_EXPECTED_OPERATOR_COUNT', 30);
-const EXPECTED_WEAPON_COUNT = readCountEnvironment('E2E_EXPECTED_WEAPON_COUNT', 75);
-const EXPECTED_IMAGE_COUNT = readCountEnvironment('E2E_EXPECTED_IMAGE_COUNT', 559);
+const { summary: releaseSummary } = JSON.parse(
+  readFileSync(new URL('../../public/web-data-manifest.json', import.meta.url), 'utf8'),
+) as { summary: { operators: number; weapons: number; images: number } };
+
+const EXPECTED_OPERATOR_COUNT = readCountEnvironment('E2E_EXPECTED_OPERATOR_COUNT', releaseSummary.operators);
+const EXPECTED_WEAPON_COUNT = readCountEnvironment('E2E_EXPECTED_WEAPON_COUNT', releaseSummary.weapons);
+const EXPECTED_IMAGE_COUNT = readCountEnvironment('E2E_EXPECTED_IMAGE_COUNT', releaseSummary.images);
 const EXPECTED_VERSION_LABEL = readTextEnvironment('E2E_EXPECTED_VERSION_LABEL', 'Web LTS 1.8');
 const EXPECTED_APP_VERSION_LABEL = readTextEnvironment(
   'E2E_EXPECTED_APP_VERSION_LABEL',
