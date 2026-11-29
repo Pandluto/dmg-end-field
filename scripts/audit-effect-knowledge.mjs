@@ -1,0 +1,263 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const defaultDocs = path.join(root, 'docs/agents/workbench-computer-use');
+const { values } = parseArgs({ options: {
+  ake: { type: 'string' },
+  catalog: { type: 'string', default: path.join(root, 'public/data/default-local-data.json') },
+  docs: { type: 'string', default: defaultDocs },
+  help: { type: 'boolean' },
+} });
+if (values.help) {
+  console.log('npm run check:effect-knowledge -- --ake <AKE 原表目录> [--catalog <正式 Share Data JSON>] [--docs <知识库目录>]');
+  process.exit(0);
+}
+if (!values.ake) throw new Error('请用 --ake 指定待核版本的本地原表目录。');
+
+const required = [
+  '效果', '原键', '条件', '持续和层数', '叠加和刷新', '内置冷却', '快照或实时', '消耗', '对象', '乘区', '工作台', '可信度',
+];
+const tableNames = new Set(['SkillPatchTable', 'PotentialTalentEffectTable', 'EquipSuitTable']);
+const tableCache = new Map();
+const issues = [];
+const pending = [];
+const stats = { pages: 0, effects: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0 };
+const read = file => fs.readFile(file, 'utf8');
+const readJson = async file => JSON.parse((await read(file)).replace(/^\uFEFF/, ''));
+const extractCodes = value => [...value.matchAll(/\x60([^\x60]+)\x60/g)].map(m => m[1]);
+const withIssue = async (location, code, fn) => {
+  try {
+    await fn();
+  } catch (error) {
+    issues.push({ ...location, code, message: error.message });
+  }
+};
+const getTable = name => {
+  if (!tableCache.has(name)) tableCache.set(name, readJson(path.join(values.ake, name + '.json')));
+  return tableCache.get(name);
+};
+
+function asNumber(str) {
+  const clean = str.trim().replaceAll(',', '');
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/.test(clean)) throw new Error('无法读成数值：' + str);
+  return clean.endsWith('%') ? Number(clean.slice(0, -1)) / 100 : Number(clean);
+}
+
+function assertEqualNumbers(claimed, actual) {
+  if (actual.length !== claimed.length || actual.some((n, i) =>
+    !Number.isFinite(n) || Math.abs(n - claimed[i]) > Math.max(6e-7, Math.abs(n) * 1e-6))) {
+    throw new Error('页面 ' + JSON.stringify(claimed) + '，原表 ' + JSON.stringify(actual));
+  }
+  stats.numericValues += claimed.length;
+}
+
+async function readSource(ref) {
+  const match = /^([A-Za-z]+):([\w-]+)(?:@(\d+|\*))?#([\w.]+)$/.exec(ref);
+  if (!match || !tableNames.has(match[1])) throw new Error('无法识别的原键：' + ref);
+  const [, table, id, grade, field] = match;
+  const row = (await getTable(table))[id];
+  if (!row) throw new Error('原表中没有行：' + ref);
+  let out;
+  if (table === 'SkillPatchTable') {
+    const levels = row.SkillPatchDataBundle.filter(v => grade === '*' || v.level === Number(grade)).sort((a, b) => a.level - b.level);
+    out = levels.map(level => field.startsWith('display.')
+      ? level.subDescDataList?.[Number(field.slice(8))]?.desc
+      : level.blackboard.find(v => v.key === field)?.value);
+  } else if (table === 'PotentialTalentEffectTable') {
+    const [kind, key] = field.split('.');
+    if (kind === 'attachBuff') {
+      out = row.dataList.flatMap(v => v.attachBuff?.blackboard?.filter(v => v.key === key).map(v => v.value) ?? []);
+    } else if (kind === 'attrModifier') {
+      out = row.dataList.filter(v => v.attrModifier?.attrType === Number(key)).map(v => v.attrModifier.attrValue);
+    } else if (kind === 'skillBbModifier') {
+      out = row.dataList.filter(v => v.skillBbModifier?.bbKey === key).map(v => v.skillBbModifier.floatValue);
+    } else if (kind === 'skillParamModifier' && key === 'paramValue') {
+      out = row.dataList.filter(v => v.skillParamModifier?.skillId).map(v => v.skillParamModifier.paramValue);
+    }
+  } else if (field === 'equipCnt') {
+    out = row.list.map(v => v.equipCnt);
+  }
+  if (!out?.length || out.some(v => v === undefined)) throw new Error('原表中没有字段或档位：' + ref);
+  stats.sourceKeys++;
+  return out;
+}
+
+async function evaluateSource(expression) {
+  const tokens = expression.match(/[^\s(),]+|[(),]/g) ?? [];
+  let i = 0;
+  async function atom() {
+    const token = tokens[i++];
+    if (!token) throw new Error('原键表达式缺项');
+    if (tokens[i] !== '(') {
+      if (!token.includes('#')) return [asNumber(token)];
+      return (await readSource(token)).map(value => typeof value === 'number' ? value
+        : asNumber(String(value).replace(/<[^>]+>/g, '').replace(/秒$/, '').trim()));
+    }
+    i++;
+    const flat = [...await atom()];
+    while (tokens[i] === ',') {
+      i++;
+      flat.push(...await atom());
+    }
+    if (tokens[i++] !== ')') throw new Error('原键表达式括号不完整');
+    if (token === 'list') return flat;
+    if (token === 'sum') return [flat.reduce((a, b) => a + b, 0)];
+    if (token === 'mul') return [flat.reduce((a, b) => a * b, 1)];
+    if (token === 'min') return [Math.min(...flat)];
+    if (token === 'max') return [Math.max(...flat)];
+    if (token === 'div' && flat.length === 2) return [flat[0] / flat[1]];
+    if (token === 'sub' && flat.length === 2) return [flat[0] - flat[1]];
+    throw new Error('不支持的原键表达式：' + token);
+  }
+  const result = await atom();
+  if (i !== tokens.length || result.some(v => !Number.isFinite(v))) throw new Error('无效的原键表达式：' + expression);
+  return result;
+}
+
+const catalog = (await readJson(values.catalog)).storage?.local;
+const officialLibraries = ['def.operator-editor.library.v1','def.weapon-sheet.library.v1','def.equipment-sheet.library.v1'];
+const names = new Set();
+function collectNames(value) {
+  if (!value || typeof value !== 'object') return;
+  for (const key of ['name', 'displayName']) if (typeof value[key] === 'string') names.add(value[key].trim());
+  for (const entry of Object.values(value)) if (typeof entry === 'object') collectNames(entry);
+}
+for (const key of officialLibraries) {
+  if (!catalog?.[key]) throw new Error('正式资料缺少目录：' + key);
+  collectNames(catalog[key]);
+}
+const anomalyPanel = await read(path.join(root, 'src/components/CanvasBoard/SkillButtonAnomalyPanels.tsx'));
+
+async function auditEffect(location, heading, lines) {
+  const fields = new Map();
+  for (const line of lines) {
+    const match = /^- ([^：]+)：(.+)$/.exec(line);
+    if (!match) continue;
+    if (!required.includes(match[1]) || fields.has(match[1])) {
+      issues.push({ ...location, code: 'invalid-field', message: match[1] });
+    }
+    fields.set(match[1], match[2].trim());
+  }
+  const missing = required.filter(field => !fields.get(field));
+  if (missing.length) issues.push({ ...location, code: 'missing-field', message: missing.join('、') });
+  const certainty = fields.get('可信度') ?? '';
+  if (!/^(?:原表确认|视频佐证|推断|待实测)(?:$|[。 ·])/.test(certainty)) {
+    issues.push({ ...location, code: 'certainty', message: certainty });
+  }
+  if (certainty.startsWith('视频佐证') && (!/《.+》/.test(certainty) || !/\d{1,2}:\d{2}/.test(certainty))) {
+    issues.push({ ...location, code: 'video-evidence', message: '请填写期名和时间点。' });
+  }
+  if (certainty.startsWith('推断') && certainty.length <= 3) {
+    issues.push({ ...location, code: 'inference-evidence', message: '请填写推断所用的证据。' });
+  }
+  const known = new Set();
+  const source = extractCodes(fields.get('原键') ?? '');
+  if (!source.length && !(certainty.startsWith('待实测') && (fields.get('原键') ?? '').includes('待实测'))) {
+    issues.push({ ...location, code: 'missing-key', message: '缺少可追溯的原表键。' });
+  }
+  for (const rule of source) {
+    await withIssue(location, 'source-or-number', async () => {
+      const [target, expression, ...rest] = rule.split('=');
+      if (!expression || rest.length || known.has(target)) throw new Error('无效或重复核验项：' + rule);
+      known.add(target);
+      if (target === '存在' || /^存在\.\d+$/.test(target)) {
+        await readSource(expression);
+        return;
+      }
+      const actual = await evaluateSource(expression);
+      const field = /^(.+)\.([1-9]\d*)$/.exec(target);
+      const group = field && extractCodes(fields.get(field[1]) ?? '')[Number(field[2]) - 1];
+      if (!group) throw new Error('页面缺少标签对应的数字组：' + target);
+      assertEqualNumbers(group.split(/\s*\/\s*/).map(asNumber), actual);
+    });
+  }
+  for (const field of ['效果', '条件', '持续和层数', '内置冷却', '消耗']) {
+    const claims = extractCodes(fields.get(field) ?? '');
+    for (const index of claims.keys()) {
+      if (!known.has(field + '.' + (index + 1))) {
+        issues.push({ ...location, code: 'unchecked-number', message: field + '.' + (index + 1) });
+      }
+    }
+  }
+  const buttons = extractCodes(fields.get('工作台') ?? '');
+  if (!buttons.length && !/面板|说明|待实测/.test(fields.get('工作台') ?? '')) {
+    issues.push({ ...location, code: 'missing-button', message: '声明按钮、面板或说明落点。' });
+  }
+  for (const item of buttons) {
+    const isUi = item.startsWith('界面:');
+    const name = isUi ? item.slice(3) : item;
+    const exists = isUi ? anomalyPanel.includes('>' + name + '<') || anomalyPanel.includes("'" + name + "'") : names.has(name);
+    if (exists) stats.buttons++;
+    else issues.push({ ...location, code: 'missing-button', message: name });
+  }
+  const unknown = required.filter(field => fields.get(field)?.includes('待实测'));
+  if (unknown.length) pending.push({ ...location, title: heading, fields: unknown });
+}
+
+async function auditGear(file, text) {
+  const location = { file, effect: '单件面板词条' };
+  const tag = /<!-- gear-items: ([\w-]+) -->/.exec(text);
+  if (!tag) return;
+  await withIssue(location, 'gear-source', async () => {
+    const [, setId] = tag;
+    const source = (await getTable('EquipSuitTable'))[setId]?.equipList;
+    if (!source?.length) throw new Error('套装没有装备清单：' + setId);
+    const equipment = await getTable('EquipTable');
+    const rows = [...text.matchAll(/^\|([^|]+)\|\s*([\d.]+)\s*\|([^|]+)\|([^|]+)\|([^|]+)\|\s*$/gm)];
+    const found = new Set();
+    for (const [, name, defense, ...entries] of rows) {
+      const [suffix] = extractCodes(name);
+      const id = source.find(key => key.endsWith('_' + suffix));
+      const piece = equipment[id];
+      if (!piece || found.has(id) || !names.has(name.split('（')[0].trim())) throw new Error('装备来源、名称或重复行：' + name.trim());
+      found.add(id);
+      stats.gearPieces++;
+      assertEqualNumbers([Number(defense)], [piece.displayBaseAttrModifier.attrValue]);
+      for (const [index, cell] of entries.entries()) {
+        const attr = piece.displayAttrModifiers[index];
+        if (!attr && cell.trim() === '—') continue;
+        if (!attr) throw new Error('装备词条不存在：' + name.trim());
+        const isPercent = cell.includes('%');
+        const actual = [...cell.matchAll(/\d+(?:\.\d+)?/g)].map(m => asNumber(m[0] + (isPercent ? '%' : '')));
+        assertEqualNumbers(actual, [attr.attrValue, ...attr.enhancedAttrValues]);
+      }
+    }
+    if (found.size !== source.length) throw new Error('单件列表数量与原表不符');
+  });
+}
+
+const docs = path.resolve(values.docs);
+const ids = new Set();
+for (const folder of ['operators', 'weapons', 'gear-sets']) {
+  const dir = path.join(docs, folder);
+  for (const name of (await fs.readdir(dir)).sort()) {
+    if (!name.endsWith('.md')) continue;
+    const file = path.join(folder, name).replaceAll('\\', '/');
+    const text = (await read(path.join(dir, name))).replace(/\r\n/g, '\n');
+    if (!text.includes('<!-- effect-knowledge:v1 -->')) continue;
+    stats.pages++;
+    const blocks = [...text.matchAll(/^### (.+)\n<!-- effect: ([a-z0-9.-]+) -->\n([\s\S]+?)(?=^#{2,3} |$(?![\s\S]))/gm)];
+    if (!blocks.length) issues.push({ file, code: 'empty-page', message: '没有可核验的效果块。' });
+    if (blocks.length !== [...text.matchAll(/<!-- effect:/g)].length) {
+      issues.push({ file, code: 'invalid-effect-marker', message: '效果标识应紧跟三级标题，且仅含小写字母、数字、点和连字符。' });
+    }
+    for (const [, title, effect, body] of blocks) {
+      const location = { file, effect };
+      if (ids.has(effect)) issues.push({ ...location, code: 'duplicate-effect', message: title });
+      ids.add(effect);
+      stats.effects++;
+      await auditEffect(location, title, body.split('\n'));
+    }
+    await auditGear(file, text);
+  }
+}
+if (!stats.effects) issues.push({ code: 'empty-audit', message: '没有读取到效果条目。' });
+const fetchReport = await readJson(path.join(values.ake, 'fetch-report.json')).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  return undefined;
+});
+console.log(JSON.stringify({ ok: issues.length === 0, akeVersion: fetchReport?.version ?? path.basename(values.ake), ...stats, issues, pending }, null, 2));
+if (issues.length) process.exitCode = 1;
