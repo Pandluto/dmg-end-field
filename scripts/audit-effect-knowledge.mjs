@@ -7,24 +7,28 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const defaultDocs = path.join(root, 'docs/agents/workbench-computer-use');
 const { values } = parseArgs({ options: {
   ake: { type: 'string' },
+  execution: { type: 'string' },
   catalog: { type: 'string', default: path.join(root, 'public/data/default-local-data.json') },
   docs: { type: 'string', default: defaultDocs },
   help: { type: 'boolean' },
 } });
 if (values.help) {
-  console.log('npm run check:effect-knowledge -- --ake <AKE 原表目录> [--catalog <正式 Share Data JSON>] [--docs <知识库目录>]');
+  console.log('npm run check:effect-knowledge -- --ake <AKE 原表目录> [--execution <执行数据目录>] [--catalog <正式 Share Data JSON>] [--docs <知识库目录>]');
   process.exit(0);
 }
 if (!values.ake) throw new Error('请用 --ake 指定待核版本的本地原表目录。');
 
-const required = [
+const fieldsInOrder = [
   '效果', '原键', '条件', '持续和层数', '叠加和刷新', '内置冷却', '快照或实时', '消耗', '对象', '乘区', '工作台', '可信度',
 ];
-const tableNames = new Set(['SkillPatchTable', 'PotentialTalentEffectTable', 'EquipSuitTable']);
+const required = ['效果', '原键', '工作台', '可信度'];
+const numberFields = ['效果', '条件', '持续和层数', '内置冷却', '消耗'];
+const tableNames = new Set(['SkillPatchTable', 'PotentialTalentEffectTable', 'EquipSuitTable', 'BuffData', 'SkillData', 'EquipTable']);
 const tableCache = new Map();
 const issues = [];
 const pending = [];
-const stats = { pages: 0, effects: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0 };
+const workbenchDifferences = [];
+const stats = { pages: 0, effects: 0, skillRows: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0 };
 const read = file => fs.readFile(file, 'utf8');
 const readJson = async file => JSON.parse((await read(file)).replace(/^\uFEFF/, ''));
 const extractCodes = value => [...value.matchAll(/\x60([^\x60]+)\x60/g)].map(m => m[1]);
@@ -54,38 +58,48 @@ function assertEqualNumbers(claimed, actual) {
   stats.numericValues += claimed.length;
 }
 
-async function readSource(ref) {
+async function readSource(ref, prefix) {
   const match = /^([A-Za-z]+):([\w-]+)(?:@(\d+|\*))?#([\w.]+)$/.exec(ref);
   if (!match || !tableNames.has(match[1])) throw new Error('无法识别的原键：' + ref);
   const [, table, id, grade, field] = match;
-  const row = (await getTable(table))[id];
+  const rowId = prefix && id.startsWith('_') ? prefix + id : id;
+  const isExecution = table === 'BuffData' || table === 'SkillData';
+  const row = isExecution ? await readJson(path.join(values.execution ?? path.join(values.ake, 'execution'), table, rowId + '.json'))
+    : (await getTable(table))[rowId];
   if (!row) throw new Error('原表中没有行：' + ref);
   let out;
-  if (table === 'SkillPatchTable') {
+  if (isExecution) {
+    out = [field.startsWith('bb.') ? row.blackboard?.find(item => item.key === field.slice(3))?.valueDouble
+      : field.split('.').reduce((entry, key) => entry?.[key], row)];
+  } else if (table === 'SkillPatchTable') {
     const levels = row.SkillPatchDataBundle.filter(v => grade === '*' || v.level === Number(grade)).sort((a, b) => a.level - b.level);
     out = levels.map(level => field.startsWith('display.')
       ? level.subDescDataList?.[Number(field.slice(8))]?.desc
       : level.blackboard.find(v => v.key === field)?.value);
   } else if (table === 'PotentialTalentEffectTable') {
-    const [kind, key] = field.split('.');
-    if (kind === 'attachBuff') {
-      out = row.dataList.flatMap(v => v.attachBuff?.blackboard?.filter(v => v.key === key).map(v => v.value) ?? []);
+    const [kind, key, target] = field.split('.');
+    if (kind === 'attachBuff' || kind === 'attachSkill') {
+      out = row.dataList.filter(v => !target || [v[kind]?.buffId, v[kind]?.skillId].includes(target))
+        .flatMap(v => v[kind]?.blackboard?.filter(v => v.key === key).map(v => v.value) ?? []);
     } else if (kind === 'attrModifier') {
       out = row.dataList.filter(v => v.attrModifier?.attrType === Number(key)).map(v => v.attrModifier.attrValue);
     } else if (kind === 'skillBbModifier') {
-      out = row.dataList.filter(v => v.skillBbModifier?.bbKey === key).map(v => v.skillBbModifier.floatValue);
+      out = row.dataList.filter(v => v.skillBbModifier?.bbKey === key && (!target || v.skillBbModifier.skillId === target))
+        .map(v => v.skillBbModifier.floatValue);
     } else if (kind === 'skillParamModifier' && key === 'paramValue') {
       out = row.dataList.filter(v => v.skillParamModifier?.skillId).map(v => v.skillParamModifier.paramValue);
     }
   } else if (field === 'equipCnt') {
     out = row.list.map(v => v.equipCnt);
+  } else if (table === 'EquipTable') {
+    out = [field.split('.').reduce((entry, key) => entry?.[key], row)];
   }
   if (!out?.length || out.some(v => v === undefined)) throw new Error('原表中没有字段或档位：' + ref);
   stats.sourceKeys++;
-  return out;
+  return table === 'PotentialTalentEffectTable' ? [...new Set(out)] : out;
 }
 
-async function evaluateSource(expression) {
+async function evaluateSource(expression, prefix) {
   const tokens = expression.match(/[^\s(),]+|[(),]/g) ?? [];
   let i = 0;
   async function atom() {
@@ -93,7 +107,7 @@ async function evaluateSource(expression) {
     if (!token) throw new Error('原键表达式缺项');
     if (tokens[i] !== '(') {
       if (!token.includes('#')) return [asNumber(token)];
-      return (await readSource(token)).map(value => typeof value === 'number' ? value
+      return (await readSource(token, prefix)).map(value => typeof value === 'number' ? value
         : asNumber(String(value).replace(/<[^>]+>/g, '').replace(/秒$/, '').trim()));
     }
     i++;
@@ -129,14 +143,25 @@ for (const key of officialLibraries) {
   if (!catalog?.[key]) throw new Error('正式资料缺少目录：' + key);
   collectNames(catalog[key]);
 }
+const operators = new Map(Object.values(catalog[officialLibraries[0]]).map(operator => [operator.name, operator]));
 const anomalyPanel = await read(path.join(root, 'src/components/CanvasBoard/SkillButtonAnomalyPanels.tsx'));
 
-async function auditEffect(location, heading, lines) {
+function auditButtons(location, buttons) {
+  for (const item of buttons) {
+    const isUi = item.startsWith('界面:');
+    const name = isUi ? item.slice(3) : item;
+    const exists = isUi ? anomalyPanel.includes('>' + name + '<') || anomalyPanel.includes("'" + name + "'") : names.has(name);
+    if (exists) stats.buttons++;
+    else issues.push({ ...location, code: 'missing-button', message: name });
+  }
+}
+
+async function auditEffect(location, heading, lines, prefix) {
   const fields = new Map();
   for (const line of lines) {
     const match = /^- ([^：]+)：(.+)$/.exec(line);
     if (!match) continue;
-    if (!required.includes(match[1]) || fields.has(match[1])) {
+    if (!fieldsInOrder.includes(match[1]) || fields.has(match[1])) {
       issues.push({ ...location, code: 'invalid-field', message: match[1] });
     }
     fields.set(match[1], match[2].trim());
@@ -164,17 +189,17 @@ async function auditEffect(location, heading, lines) {
       if (!expression || rest.length || known.has(target)) throw new Error('无效或重复核验项：' + rule);
       known.add(target);
       if (target === '存在' || /^存在\.\d+$/.test(target)) {
-        await readSource(expression);
+        await readSource(expression, prefix);
         return;
       }
-      const actual = await evaluateSource(expression);
+      const actual = await evaluateSource(expression, prefix);
       const field = /^(.+)\.([1-9]\d*)$/.exec(target);
       const group = field && extractCodes(fields.get(field[1]) ?? '')[Number(field[2]) - 1];
       if (!group) throw new Error('页面缺少标签对应的数字组：' + target);
       assertEqualNumbers(group.split(/\s*\/\s*/).map(asNumber), actual);
     });
   }
-  for (const field of ['效果', '条件', '持续和层数', '内置冷却', '消耗']) {
+  for (const field of numberFields) {
     const claims = extractCodes(fields.get(field) ?? '');
     for (const index of claims.keys()) {
       if (!known.has(field + '.' + (index + 1))) {
@@ -186,15 +211,47 @@ async function auditEffect(location, heading, lines) {
   if (!buttons.length && !/面板|说明|待实测/.test(fields.get('工作台') ?? '')) {
     issues.push({ ...location, code: 'missing-button', message: '声明按钮、面板或说明落点。' });
   }
-  for (const item of buttons) {
-    const isUi = item.startsWith('界面:');
-    const name = isUi ? item.slice(3) : item;
-    const exists = isUi ? anomalyPanel.includes('>' + name + '<') || anomalyPanel.includes("'" + name + "'") : names.has(name);
-    if (exists) stats.buttons++;
-    else issues.push({ ...location, code: 'missing-button', message: name });
-  }
-  const unknown = required.filter(field => fields.get(field)?.includes('待实测'));
+  auditButtons(location, buttons);
+  const unknown = fieldsInOrder.filter(field => fields.get(field)?.includes('待实测'));
   if (unknown.length) pending.push({ ...location, title: heading, fields: unknown });
+}
+
+async function auditSkillRows(file, text, prefix) {
+  const section = /<!-- skill-rows -->\n([\s\S]*?)<!-- \/skill-rows -->/.exec(text);
+  if (!section) {
+    if (text.includes('<!-- skill-rows -->')) issues.push({file, code: 'invalid-skill-table', message: '技能表缺少结束标记。'});
+    return;
+  }
+  const operator = operators.get(path.basename(file, '.md'));
+  for (const line of section[1].split('\n').filter(line => line.startsWith('|'))) {
+    const [action, valuesCell, refsCell, buttons, note, ...rest] = line.slice(1, -1).split('|').map(cell => cell.trim());
+    if (action === '技能' || /^-+$/.test(action)) continue;
+    const location = {file, effect: action};
+    stats.skillRows++;
+    await withIssue(location, 'skill-row', async () => {
+      if (note === undefined || rest.length) throw new Error('技能行应有五列');
+      const groups = extractCodes(valuesCell);
+      const refs = extractCodes(refsCell);
+      if (groups.length !== refs.length || (!groups.length && !/待实测|无直伤|无匹配/.test(note))) {
+        throw new Error('数值组与原键不对应');
+      }
+      for (const [i, group] of groups.entries()) {
+        assertEqualNumbers(group.split(/\s*\/\s*/).map(asNumber), await evaluateSource(refs[i], prefix));
+      }
+      const listed = extractCodes(buttons);
+      if (!listed.length) throw new Error('请填写工作台按钮');
+      auditButtons(location, listed);
+      const actionType = /^([ABEQ]) /.exec(action)?.[1];
+      const formal = Object.values(operator?.skills ?? {}).find(item => item.buttonType === actionType && item.displayName === listed[0]);
+      const documentValues = groups[0]?.split(/\s*\/\s*/).map(asNumber);
+      if (formal && documentValues) {
+        const catalogValues = Object.values(formal.hitMeta ?? {}).map(hit => hit.levels?.M3).filter(Number.isFinite);
+        if (documentValues.length !== catalogValues.length || documentValues.some((value, i) => Math.abs(value - catalogValues[i]) > 0.00001)) {
+          workbenchDifferences.push({...location, original:documentValues, catalog:catalogValues, note});
+        }
+      }
+    });
+  }
 }
 
 async function auditGear(file, text) {
@@ -203,14 +260,15 @@ async function auditGear(file, text) {
   if (!tag) return;
   await withIssue(location, 'gear-source', async () => {
     const [, setId] = tag;
-    const source = (await getTable('EquipSuitTable'))[setId]?.equipList;
-    if (!source?.length) throw new Error('套装没有装备清单：' + setId);
     const equipment = await getTable('EquipTable');
+    const isScattered = setId === 'scattered';
+    const source = isScattered ? Object.keys(equipment) : (await getTable('EquipSuitTable'))[setId]?.equipList;
+    if (!source?.length) throw new Error('套装没有装备清单：' + setId);
     const rows = [...text.matchAll(/^\|([^|]+)\|\s*([\d.]+)\s*\|([^|]+)\|([^|]+)\|([^|]+)\|\s*$/gm)];
     const found = new Set();
     for (const [, name, defense, ...entries] of rows) {
       const [suffix] = extractCodes(name);
-      const id = source.find(key => key.endsWith('_' + suffix));
+      const id = source.includes(suffix) ? suffix : source.find(key => key.endsWith('_' + suffix));
       const piece = equipment[id];
       if (!piece || found.has(id) || !names.has(name.split('（')[0].trim())) throw new Error('装备来源、名称或重复行：' + name.trim());
       found.add(id);
@@ -225,7 +283,7 @@ async function auditGear(file, text) {
         assertEqualNumbers(actual, [attr.attrValue, ...attr.enhancedAttrValues]);
       }
     }
-    if (found.size !== source.length) throw new Error('单件列表数量与原表不符');
+    if (!found.size || (!isScattered && found.size !== source.length)) throw new Error('单件列表数量与原表不符');
   });
 }
 
@@ -238,9 +296,12 @@ for (const folder of ['operators', 'weapons', 'gear-sets']) {
     const file = path.join(folder, name).replaceAll('\\', '/');
     const text = (await read(path.join(dir, name))).replace(/\r\n/g, '\n');
     if (!text.includes('<!-- effect-knowledge:v1 -->')) continue;
+    const prefix = /<!-- ake-prefix: ([\w-]+) -->/.exec(text)?.[1];
     stats.pages++;
     const blocks = [...text.matchAll(/^### (.+)\n<!-- effect: ([a-z0-9.-]+) -->\n([\s\S]+?)(?=^#{2,3} |$(?![\s\S]))/gm)];
-    if (!blocks.length) issues.push({ file, code: 'empty-page', message: '没有可核验的效果块。' });
+    if (!blocks.length && !text.includes('<!-- skill-rows -->') && !text.includes('<!-- gear-items:')) {
+      issues.push({ file, code: 'empty-page', message: '没有可核验的条目。' });
+    }
     if (blocks.length !== [...text.matchAll(/<!-- effect:/g)].length) {
       issues.push({ file, code: 'invalid-effect-marker', message: '效果标识应紧跟三级标题，且仅含小写字母、数字、点和连字符。' });
     }
@@ -249,9 +310,13 @@ for (const folder of ['operators', 'weapons', 'gear-sets']) {
       if (ids.has(effect)) issues.push({ ...location, code: 'duplicate-effect', message: title });
       ids.add(effect);
       stats.effects++;
-      await auditEffect(location, title, body.split('\n'));
+      await auditEffect(location, title, body.split('\n'), prefix);
     }
+    await auditSkillRows(file, text, prefix);
     await auditGear(file, text);
+    if (!/^## 待实测清单\s*$/m.test(text)) {
+      issues.push({file, code: 'missing-pending-summary', message: '请在页尾汇总待实测。'});
+    }
   }
 }
 if (!stats.effects) issues.push({ code: 'empty-audit', message: '没有读取到效果条目。' });
@@ -259,5 +324,5 @@ const fetchReport = await readJson(path.join(values.ake, 'fetch-report.json')).c
   if (error.code !== 'ENOENT') throw error;
   return undefined;
 });
-console.log(JSON.stringify({ ok: issues.length === 0, akeVersion: fetchReport?.version ?? path.basename(values.ake), ...stats, issues, pending }, null, 2));
+console.log(JSON.stringify({ ok: issues.length === 0, akeVersion: fetchReport?.version ?? path.basename(values.ake), ...stats, issues, workbenchDifferences, pending }, null, 2));
 if (issues.length) process.exitCode = 1;
