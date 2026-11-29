@@ -249,12 +249,14 @@ async function auditSkillRows(file, text, prefix) {
       if (!listed.length) throw new Error('请填写工作台按钮');
       auditButtons(location, listed);
       const actionType = /^([ABEQ]) /.exec(action)?.[1];
-      const formal = Object.values(operator?.skills ?? {}).find(item => item.buttonType === actionType && item.displayName === listed[0]);
+      const formal = Object.values(operator?.skills ?? {}).filter(item => item.buttonType === actionType && item.displayName === listed[0]);
       const documentValues = groups[0]?.split(/\s*\/\s*/).map(asNumber);
-      if (formal && documentValues) {
-        const catalogValues = Object.values(formal.hitMeta ?? {}).map(hit => hit.levels?.M3).filter(Number.isFinite);
-        if (documentValues.length !== catalogValues.length || documentValues.some((value, i) => Math.abs(value - catalogValues[i]) > 0.00001)) {
-          workbenchDifferences.push({...location, original:documentValues, catalog:catalogValues, note});
+      if (formal.length && documentValues) {
+        const variants = formal.map(item => Object.values(item.hitMeta ?? {}).map(hit => hit.levels?.M3).filter(Number.isFinite));
+        const matches = variants.some(hitValues => documentValues.length === hitValues.length
+          && documentValues.every((value, i) => Math.abs(value - hitValues[i]) <= 0.00001));
+        if (!matches) {
+          workbenchDifferences.push({ ...location, original: documentValues, catalog: variants.length === 1 ? variants[0] : variants, note });
         }
       }
     });

@@ -1,8 +1,8 @@
 # 干员知识路由
 
-**依据顺序为 AKEData 解包原表 ＞ UP 主攻略 ＞ 工作台 Buff 选项。** 原表没有写的实战时点与配装再查攻略时间点。
+干员页提供专三倍率、技能触发与工作台按钮。实战时点或配装例子见各页的视频条目。
 
-[操作主指引](../../workbench-computer-use.md) · [手挂机制](../mechanics.md)
+[操作主指引](../../workbench-computer-use.md) · [手挂机制](../mechanics.md) · [武器](../weapons/README.md) · [套装和散件](../gear-sets/README.md)
 
 ## 视频主讲与明河样例
 
