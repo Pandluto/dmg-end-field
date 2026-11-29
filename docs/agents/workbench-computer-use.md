@@ -2,6 +2,8 @@
 
 > 可作为外部浏览器 agent 的提示词补充。配合 [组件树](workbench-computer-use/ui-map.md)、[术语](workbench-computer-use/axis-glossary.md)、[机制](workbench-computer-use/mechanics.md)、[配方](workbench-computer-use/recipe-schema.md)、[踩坑清单](workbench-computer-use/pitfalls.md) 和 [干员知识路由](workbench-computer-use/operators/README.md)。
 
+录入新效果时先查[解包字段与工作台按钮的对应规则](workbench-computer-use/representation.md)。
+
 ## 你要做的事
 
 你在浏览器里操作「终末地伤害工作台」（`https://dmgendfield.cloud`，桌面版），把一条攻略轴复刻出来：选队伍、给每名干员配装、按顺序放动作、挂上该挂的 Buff 和异常状态，最后读出伤害报表。你交付的是**一份能复现的排轴 + 一张逐步说明表**，不是一个凭印象估的数。
