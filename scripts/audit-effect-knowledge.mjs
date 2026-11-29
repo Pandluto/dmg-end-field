@@ -28,7 +28,7 @@ const tableCache = new Map();
 const issues = [];
 const pending = [];
 const workbenchDifferences = [];
-const stats = { pages: 0, effects: 0, skillRows: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0 };
+const stats = { pages: 0, effects: 0, skillRows: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0, loadouts: 0 };
 const read = file => fs.readFile(file, 'utf8');
 const readJson = async file => JSON.parse((await read(file)).replace(/^\uFEFF/, ''));
 const extractCodes = value => [...value.matchAll(/\x60([^\x60]+)\x60/g)].map(m => m[1]);
@@ -146,6 +146,8 @@ for (const key of officialLibraries) {
   collectNames(catalog[key]);
 }
 const operators = new Map(Object.values(catalog[officialLibraries[0]]).map(operator => [operator.name, operator]));
+const equipmentByName = new Map(Object.values(catalog[officialLibraries[2]].gearSets)
+  .flatMap(set => Object.values(set.equipments).map(piece => [piece.name, piece])));
 const anomalyPanel = await read(path.join(root, 'src/components/CanvasBoard/SkillButtonAnomalyPanels.tsx'));
 
 function auditButtons(location, buttons) {
@@ -294,6 +296,23 @@ async function auditGear(file, text) {
   });
 }
 
+async function auditLoadout(file, text) {
+  if (!/^## 常用配置$/m.test(text)) return;
+  await withIssue({ file, effect: '常用配置' }, 'loadout-equipment', () => {
+    const list = /^按护甲、配件、配件、护手的顺序填 (.+?)。/m.exec(text)?.[1];
+    const entries = list?.split('、');
+    const parts = ['护甲', '配件', '配件', '护手'];
+    if (entries?.length !== parts.length) throw new Error('常用配置应给出四个装备槽位。');
+    for (const [index, entry] of entries.entries()) {
+      const [, name, ranks] = /^(.+)（([0-3](?:\/[0-3])*)）$/.exec(entry) ?? [];
+      const piece = equipmentByName.get(name);
+      if (piece?.part !== parts[index]) throw new Error(`${name ?? entry} 不能放在${parts[index]}槽。`);
+      if (ranks.split('/').length !== Object.keys(piece.effects).length) throw new Error(`${name} 的强化档数与装备词条数不符。`);
+    }
+    stats.loadouts++;
+  });
+}
+
 const docs = path.resolve(values.docs);
 const ids = new Set();
 for (const folder of ['operators', 'weapons', 'gear-sets']) {
@@ -321,6 +340,7 @@ for (const folder of ['operators', 'weapons', 'gear-sets']) {
     }
     await auditSkillRows(file, text, prefix);
     await auditGear(file, text);
+    if (folder === 'operators') await auditLoadout(file, text);
     if (!/^## 待实测清单\s*$/m.test(text)) {
       issues.push({file, code: 'missing-pending-summary', message: '请在页尾汇总待实测。'});
     }
