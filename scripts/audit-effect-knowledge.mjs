@@ -19,9 +19,9 @@ if (values.help) {
 if (!values.ake) throw new Error('请用 --ake 指定待核版本的本地原表目录。');
 
 const fieldsInOrder = [
-  '效果', '原键', '条件', '持续和层数', '叠加和刷新', '内置冷却', '快照或实时', '消耗', '对象', '乘区', '工作台', '可信度',
+  '效果', '条件', '持续和层数', '叠加和刷新', '内置冷却', '快照或实时', '消耗', '对象', '乘区', '工作台', '可信度',
 ];
-const required = ['效果', '原键', '工作台', '可信度'];
+const required = ['效果', '工作台', '可信度'];
 const numberFields = ['效果', '条件', '持续和层数', '内置冷却', '消耗'];
 const tableNames = new Set(['SkillPatchTable', 'PotentialTalentEffectTable', 'EquipSuitTable', 'BuffData', 'SkillData', 'EquipTable']);
 const tableCache = new Map();
@@ -32,6 +32,8 @@ const stats = { pages: 0, effects: 0, skillRows: 0, sourceKeys: 0, numericValues
 const read = file => fs.readFile(file, 'utf8');
 const readJson = async file => JSON.parse((await read(file)).replace(/^\uFEFF/, ''));
 const extractCodes = value => [...value.matchAll(/\x60([^\x60]+)\x60/g)].map(m => m[1]);
+const sourceComments = value => [...value.matchAll(/<!-- src: ([^\n]+?) -->/g)].map(match => match[1]);
+const splitSources = value => value.split(' · ');
 const withIssue = async (location, code, fn) => {
   try {
     await fn();
@@ -169,7 +171,7 @@ async function auditEffect(location, heading, lines, prefix) {
   const missing = required.filter(field => !fields.get(field));
   if (missing.length) issues.push({ ...location, code: 'missing-field', message: missing.join('、') });
   const certainty = fields.get('可信度') ?? '';
-  if (!/^(?:原表确认|视频佐证|推断|待实测)(?:$|[。 ·])/.test(certainty)) {
+  if (!/^(?:已核对|视频佐证|推断|待实测)(?:$|[。 ·])/.test(certainty)) {
     issues.push({ ...location, code: 'certainty', message: certainty });
   }
   if (certainty.startsWith('视频佐证') && (!/《.+》/.test(certainty) || !/\d{1,2}:\d{2}/.test(certainty))) {
@@ -179,10 +181,11 @@ async function auditEffect(location, heading, lines, prefix) {
     issues.push({ ...location, code: 'inference-evidence', message: '请填写推断所用的证据。' });
   }
   const known = new Set();
-  const source = extractCodes(fields.get('原键') ?? '');
-  if (!source.length && !(certainty.startsWith('待实测') && (fields.get('原键') ?? '').includes('待实测'))) {
+  const comments = sourceComments(lines.join('\n'));
+  if (comments.length !== 1) {
     issues.push({ ...location, code: 'missing-key', message: '缺少可追溯的原表键。' });
   }
+  const source = splitSources(comments[0] ?? '').filter(Boolean);
   for (const rule of source) {
     await withIssue(location, 'source-or-number', async () => {
       const [target, expression, ...rest] = rule.split('=');
@@ -224,15 +227,17 @@ async function auditSkillRows(file, text, prefix) {
   }
   const operator = operators.get(path.basename(file, '.md'));
   for (const line of section[1].split('\n').filter(line => line.startsWith('|'))) {
-    const [action, valuesCell, refsCell, buttons, note, ...rest] = line.slice(1, -1).split('|').map(cell => cell.trim());
+    const [action, valuesCell, buttons, note, ...rest] = line.slice(1, -1).split('|').map(cell => cell.trim());
     if (action === '技能' || /^-+$/.test(action)) continue;
     const location = {file, effect: action};
     stats.skillRows++;
     await withIssue(location, 'skill-row', async () => {
-      if (note === undefined || rest.length) throw new Error('技能行应有五列');
+      if (note === undefined || rest.length) throw new Error('技能行应有四列');
       const groups = extractCodes(valuesCell);
-      const refs = extractCodes(refsCell);
-      if (groups.length !== refs.length || (!groups.length && !/待实测|无直伤|无匹配/.test(note))) {
+      const comments = sourceComments(valuesCell);
+      const refs = splitSources(comments[0] ?? '').filter(Boolean);
+      if (comments.length !== Number(groups.length > 0) || groups.length !== refs.length
+        || (!groups.length && !/待实测|无直伤|无匹配/.test(note))) {
         throw new Error('数值组与原键不对应');
       }
       for (const [i, group] of groups.entries()) {
@@ -266,11 +271,13 @@ async function auditGear(file, text) {
     if (!source?.length) throw new Error('套装没有装备清单：' + setId);
     const rows = [...text.matchAll(/^\|([^|]+)\|\s*([\d.]+)\s*\|([^|]+)\|([^|]+)\|([^|]+)\|\s*$/gm)];
     const found = new Set();
-    for (const [, name, defense, ...entries] of rows) {
-      const [suffix] = extractCodes(name);
+    for (const [, nameCell, defense, ...entries] of rows) {
+      const gearSource = /<!-- gear-src: ([\w-]+) -->$/.exec(nameCell.trim());
+      const suffix = gearSource?.[1];
+      const name = nameCell.slice(0, gearSource ? nameCell.indexOf(gearSource[0]) : undefined).trim();
       const id = source.includes(suffix) ? suffix : source.find(key => key.endsWith('_' + suffix));
       const piece = equipment[id];
-      if (!piece || found.has(id) || !names.has(name.split('（')[0].trim())) throw new Error('装备来源、名称或重复行：' + name.trim());
+      if (!piece || found.has(id) || !names.has(name)) throw new Error('装备来源、名称或重复行：' + name);
       found.add(id);
       stats.gearPieces++;
       assertEqualNumbers([Number(defense)], [piece.displayBaseAttrModifier.attrValue]);
