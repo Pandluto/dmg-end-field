@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "packageId": "dmg-end-field-core-data",
-  "version": "20261130.230659.f2ab95d6",
-  "releaseVersion": "20261130.230659.f14447a1801c",
-  "generatedAt": "2026-11-30T15:06:59.823Z",
+  "version": "20261201.003019.f17455ff",
+  "releaseVersion": "20261201.003019.3a4132653580",
+  "generatedAt": "2026-11-30T16:30:19.037Z",
   "summary": {
     "operators": 36,
     "weapons": 86,
@@ -12,10 +12,10 @@
   "files": [
     {
       "path": "data/default-local-data.json",
-      "sha256": "f2ab95d633d379d2ba64aca367cbe5c4102ca9f8700095c332523fd10ae3f0d7",
-      "size": 6958870,
-      "downloadPath": "resources/releases/20261130.230659.f14447a1801c/data/default-local-data.json"
+      "sha256": "f17455ffea5a28e07c26adb2bff074cc839e902c83499bf6ef06bff976a56262",
+      "size": 6968622,
+      "downloadPath": "resources/releases/20261201.003019.3a4132653580/data/default-local-data.json"
     }
   ],
-  "totalBytes": 6958870
+  "totalBytes": 6968622
 }

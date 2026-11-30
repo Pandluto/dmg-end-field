@@ -563,7 +563,7 @@ function formatEquipmentEffectValue(effect: EquipmentEffect | undefined, level: 
   if (effect.unit === 'percent' && effect.typeKey !== 'sourceSkillBoost') {
     return `${Number((numericValue * 100).toFixed(2))}%`;
   }
-  return `${numericValue}${effect.unit === 'percent' ? '%' : ''}`;
+  return `${Number(numericValue.toFixed(2))}${effect.unit === 'percent' ? '%' : ''}`;
 }
 
 function truncateMiddleText(text: string, startCount: number, endCount: number): string {
@@ -607,7 +607,7 @@ function formatWeaponMetaLine(level: number, attack: number | null): string {
 
 function formatWeaponSkillValue(levelData: WeaponSkillLevelData | undefined): string {
   if (typeof levelData?.value === 'number') {
-    return String(levelData.value);
+    return String(Number(levelData.value.toFixed(6)));
   }
   return levelData?.description?.trim() || '-';
 }
@@ -621,7 +621,7 @@ function getWeaponSkillEnglishType(skillKey: 'skill1' | 'skill2' | 'skill3', sta
     return WEAPON_SKILL1_TYPE_MAP[trimmed] ?? '';
   }
   if (skillKey === 'skill2') {
-    return WEAPON_SKILL2_TYPE_MAP[trimmed] ?? '';
+    return trimmed === 'flatAtk' ? trimmed : WEAPON_SKILL2_TYPE_MAP[trimmed] ?? '';
   }
   return '';
 }
@@ -645,7 +645,8 @@ function formatWeaponSkillSummary(skillKey: 'skill1' | 'skill2', skill: WeaponSk
     };
   }
   const levelData = skill.levels?.[String(level)];
-  const chineseLabel = skill.statType?.trim() || skill.name?.trim() || '-';
+  const statType = skill.statType?.trim();
+  const chineseLabel = (statType === 'flatAtk' ? skill.name?.trim() : statType) || skill.name?.trim() || '-';
   const englishType = getWeaponSkillEnglishType(skillKey, skill.statType);
   return getWeaponSummaryParts(chineseLabel, englishType || '-', `+ ${formatWeaponSkillValue(levelData)}`);
 }
@@ -662,7 +663,7 @@ function buildWeaponSkill3Lines(skill: WeaponSkillData | undefined, level: numbe
         return null;
       }
       const name = effect.name?.trim() || '效果';
-      return getWeaponSummaryParts(name, effect.type?.trim() || effectKey, `+ ${value}`);
+      return getWeaponSummaryParts(name, effect.type?.trim() || effectKey, `+ ${Number(value.toFixed(6))}`);
     })
     .filter((line): line is { label: string; typeKey: string; tail: string; full: string } => Boolean(line));
   if (effectLines.length > 0) {

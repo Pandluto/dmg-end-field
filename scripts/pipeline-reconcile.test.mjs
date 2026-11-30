@@ -46,3 +46,28 @@ test('changed public multiplier reports the exact item and both values', async (
     code: 'skill-multiplier', item: '干员甲', field: 'B 战技 / M3', publicValue: [2.51], packageValue: [[2.5]],
   });
 });
+
+test('equipment reconciliation normalizes display units and checks full source precision', async () => {
+  const gearHref = base + 'gear-sets/gear.json';
+  const exact = 0.1232142857142857;
+  const values = [exact, 0.1355357142857143, 0.14785714285714285, 0.16017857142857142];
+  const rankMap = values => Object.fromEntries(values.map((value, rank) => [rank, value]));
+  const archiveWithGear = structuredClone(archive);
+  const piece = { name: '装备甲', fixedStat: { value: 48 }, effects: { effect1: { effectId: 'effect1', levels: rankMap(values) } } };
+  archiveWithGear.storage.local['def.equipment-sheet.library.v1'].gearSets.gear = { name: '套装甲', equipments: { piece } };
+  const equipmentSources = new Map([[piece.name, {
+    displayBaseAttrModifier: { attrValue: 48 },
+    displayAttrModifiers: [{ attrIndex: 3, enhancedAttrIndex: 2, attrType: 44, modifierType: 5 }],
+    equipAttrModifiers: [{ attrIndex: 2, attrType: 44, modifierType: 5, attrValues: values }],
+  }]]);
+  const routes = new Map(generated);
+  routes.set(base + 'gear-sets.json', { items: [{ id: 'gear', name: '套装甲' }] });
+  routes.set(gearHref, { id: 'gear', name: '套装甲', effects: [],
+    pieces: [{ name: piece.name, defense: 48, attributes: ['充能 12.32143% / 0.1355357 / 14.7857% / 16.01786%'] }] });
+  const reconcile = () => reconcileRelease({ version, archive: archiveWithGear, generated: routes, published: routes, equipmentSources });
+  assert.equal((await reconcile()).ok, true);
+  piece.effects.effect1.levels[0] = 0.1232143;
+  assert.deepEqual((await reconcile()).issues.map(issue => issue.code), ['equipment-rank']);
+  piece.effects.effect1.levels[0] = 0.001232;
+  assert.deepEqual((await reconcile()).issues.map(issue => issue.code), ['equipment-rank']);
+});

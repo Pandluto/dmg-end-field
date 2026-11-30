@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { unzipSync } from 'fflate';
 import { buildAiTimelineRoutes } from '../server/ai-timeline-reference-server.mjs';
 import { readStaticReference, reconcileRelease } from './lib/pipeline-reconcile.mjs';
+import { readAkeJson } from './lib/audit-ake-operator-values.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const docs = path.join(root, 'docs/agents/workbench-computer-use');
@@ -165,7 +166,15 @@ async function main() {
   await stage('03-reconcile', async ({ row, command }) => {
     row.commands.push(['reconcileRelease', values.reference ?? 'generated']);
     const published = values.reference ? await readStaticReference(path.resolve(values.reference)) : generated;
-    const comparison = await reconcileRelease({ version: candidate.version, archive: candidate.archive, published, generated, docs });
+    const akeTable = name => readAkeJson(path.join(values.ake, name + '.json'));
+    const equipment = akeTable('EquipTable');
+    const items = akeTable('ItemTable');
+    const translations = akeTable('I18nTextTable_CN');
+    const equipmentSources = new Map(Object.entries(equipment).map(([id, source]) => {
+      const name = items[id].name;
+      return [translations[name.id] || name.text, source];
+    }));
+    const comparison = await reconcileRelease({ version: candidate.version, archive: candidate.archive, published, generated, docs, equipmentSources });
     await writeJson(path.join(directory, '03-reconcile.json'), comparison);
     row.files.push('03-reconcile.json');
     row.issues = comparison.issues;

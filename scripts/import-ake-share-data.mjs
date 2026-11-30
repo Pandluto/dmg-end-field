@@ -4,6 +4,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addLegacyLayerBuffs, addOperatorBuffs } from './ake-new-operator-buffs.mjs';
 import { applyAke039OperatorBuffs } from './ake-039-buffs.mjs';
 import { applyLegacySkillStages } from './lib/ake-legacy-skill-stages.mjs';
+import { equipmentAffixSource } from './lib/ake-equipment-values.mjs';
 import {
   displayRows, displayedMultiplier, formatSkillDescription, inferredWeaponEffects, levels as levelKeys,
   mappedModifier, normalAttackElement, plainText, requiredText,
@@ -194,19 +195,26 @@ function weaponSkill(id, slot, weaponId) {
   const result = { name: requiredText(text, rows[0].skillName, id), effects: {}, levels: {} };
   if (slot < 2) {
     const key = rows[0].blackboard[0]?.key;
-    const statType = statNames[key];
+    const flatAttack = slot === 1 && key === 'atk_up' && /\{atk_up:0\}/.test(text(rows[0].description));
+    const statType = flatAttack ? 'flatAtk' : statNames[key];
     if (!statType || !result.name) throw new Error('Unknown weapon stat ' + id);
     result.statType = statType;
     for (const level of rows) {
-      const value = blackboard(level)[key];
-      result.levels[level.level] = { value, description: statType + ' +' + formatted(value, flatStats.has(key) ? 'flat' : 'percent') };
+      const value = level.blackboard.find(entry => entry.key === key)?.value;
+      if (!Number.isFinite(value)) throw new Error('Invalid weapon stat ' + id + ' rank ' + level.level);
+      const label = flatAttack ? '攻击力' : statType;
+      result.levels[level.level] = { value, description: label + ' +' + formatted(value, flatAttack || flatStats.has(key) ? 'flat' : 'percent') };
     }
     return result;
   }
   result.statType = '';
   const effects = weaponEffects[weaponId] ?? inferredWeaponEffects(weaponId, blackboard(rows[0]), plainText(text(rows[0].description)));
   for (const [key, name, type, category, unit, stackKey] of effects) {
-    const levels = Object.fromEntries(rows.map((row) => [row.level, tidy(blackboard(row)[key])]));
+    const levels = Object.fromEntries(rows.map(row => {
+      const value = row.blackboard.find(entry => entry.key === key)?.value;
+      if (!Number.isFinite(value)) throw new Error('Invalid weapon effect ' + id + ' ' + key + ' rank ' + row.level);
+      return [row.level, value];
+    }));
     result.effects[key] = { effectId: key, schemaVersion: 2, effectKind: 'modifier',
       name, type, category, unit, valueMode: 'fixed', levels,
       ...(!weaponEffects[weaponId] && category !== 'passive' && { condition: name }) };
@@ -356,24 +364,14 @@ for (const [id, row] of Object.entries(equipmentTable)) {
   }
   const effects = {};
   for (const [index, modifier] of row.displayAttrModifiers.entries()) {
-    const matchSource = (attrIndex) => row.equipAttrModifiers.find((entry) => (
-      entry.attrIndex === attrIndex && entry.attrType === modifier.attrType
-    ));
-    const source = matchSource(modifier.attrIndex) ?? matchSource(modifier.enhancedAttrIndex);
+    const { source, values } = equipmentAffixSource(row, modifier);
     const stat = equipmentStats[modifier.packAttrType] ?? scaledEquipmentStats[modifier.packAttrType]?.[source?.modifierType ?? modifier.modifierType];
     if (!stat) throw new Error('Unknown equipment stat ' + modifier.packAttrType + ' on ' + id);
     const [typeKey, label, unit] = stat;
     const effectId = 'effect' + (index + 1);
-    const enhanced = modifier.enhancedAttrValues ?? [];
-    const values = (source?.attrValues ?? (
-      enhanced.length ? [modifier.attrValue, ...enhanced] : Array(4).fill(modifier.attrValue)
-    )).map((value) => modifier.packAttrType === 'AllDamageTakenScalar' ? 1 - value : value);
-    if (values.length !== 4 || values.some(value => !Number.isFinite(value))) {
-      throw new Error('Incomplete equipment levels for ' + id + ' ' + modifier.packAttrType);
-    }
     effects[effectId] = { effectId, label, typeKey, unit,
       category: ['Str', 'Agi', 'Wisd', 'Will'].includes(modifier.packAttrType) ? 'ability' : 'buff',
-      levels: Object.fromEntries(values.map((value, level) => [level, tidy(value)])),
+      levels: Object.fromEntries(values.map((value, level) => [level, value])),
       raw: label + '：' + values.map((value) => formatted(value, unit)).join('/') };
   }
   const fixedValue = tidy(row.displayBaseAttrModifier.attrValue);
