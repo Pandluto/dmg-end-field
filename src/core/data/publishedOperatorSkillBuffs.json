@@ -1,0 +1,30 @@
+{
+  "guanliyuan": {
+    "endministrator-crystal-shatter": {
+      "schemaVersion": 2,
+      "effectId": "endministrator-crystal-shatter",
+      "name": "源石结晶·碎裂",
+      "type": "",
+      "effectKind": "extraHit",
+      "category": "condition",
+      "valueMode": "fixed",
+      "condition": "目标已有源石结晶，此动作以物理异常或破防击碎。",
+      "description": "结晶被击碎时追加一段物理伤害，倍率读取管理员连携技等级。",
+      "levelSourceSkill": "E",
+      "levels": {
+        "L1": 1.78, "L2": 1.96, "L3": 2.13, "L4": 2.31, "L5": 2.49, "L6": 2.67,
+        "L7": 2.84, "L8": 3.02, "L9": 3.20, "M1": 3.42, "M2": 3.69, "M3": 4
+      },
+      "extraHitConfig": {
+        "key": "endministrator-crystal-shatter",
+        "damageType": "physical",
+        "skillType": "",
+        "baseMultiplier": 4,
+        "imbalanceValue": 0,
+        "cooldownSeconds": 0,
+        "trigger": "physicalAbnormal",
+        "formulaMode": "inherited"
+      }
+    }
+  }
+}

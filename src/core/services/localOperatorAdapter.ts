@@ -7,6 +7,9 @@ import {
 } from './operatorTemplateAdapter';
 import { normalizeAssetUrl } from '../../utils/assetResolver';
 import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import publishedSkillBuffs from '../data/publishedOperatorSkillBuffs.json';
+
+const publishedSkillBuffsById: Record<string, Record<string, unknown>> = publishedSkillBuffs;
 
 export const LOCAL_OPERATOR_LIBRARY_STORAGE_KEY = 'def.operator-editor.library.v1';
 
@@ -34,9 +37,20 @@ export function loadLocalOperatorDraftMap(): Record<string, OperatorDraft> {
 
   try {
     const parsed = JSON.parse(raw) as Record<string, OperatorDraft>;
-    return Object.fromEntries(
-      Object.entries(parsed).map(([draftId, draft]) => [draftId, normalizeOperatorDraft(draft)])
-    );
+    return Object.fromEntries(Object.entries(parsed).map(([draftId, draft]) => {
+      const skillBuffs = publishedSkillBuffsById[draftId];
+      if (!skillBuffs) return [draftId, normalizeOperatorDraft(draft)];
+
+      // Published packs predating these skill Buffs can still offer them in the timeline.
+      const supplementedDraft = {
+        ...draft,
+        buffs: {
+          ...draft.buffs,
+          skill: { effects: { ...skillBuffs, ...draft.buffs?.skill?.effects } },
+        },
+      } as OperatorDraft;
+      return [draftId, normalizeOperatorDraft(supplementedDraft)];
+    }));
   } catch (error) {
     console.warn('Failed to parse local operator library:', error);
     return {};

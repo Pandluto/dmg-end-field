@@ -91,9 +91,9 @@ function readGearPieces(text, location) {
 
 function readExampleLoadout(text, location) {
   const section = /^## 常用配置\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1];
-  const setup = section?.match(/^干员 (\d+) 级、零潜，([ABEQ](?:\/[ABEQ])* 专[一二三](?:、[ABEQ](?:\/[ABEQ])* 专[一二三])*)。武器「(.+?)」(\d+) 级、零潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
+  const setup = section?.match(/^干员 (\d+) 级、零潜，([ABEQ](?:\/[ABEQ])* 专[一二三](?:、[ABEQ](?:\/[ABEQ])* 专[一二三])*)。武器「(.+?)」(\d+) 级、([零一二三四五])潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
   if (!setup) return undefined;
-  const [, level, stages, weapon, weaponLevel, ...ranks] = setup;
+  const [, level, stages, weapon, weaponLevel, weaponPotential, ...ranks] = setup;
   const stageByLabel = { 一: 'M1', 二: 'M2', 三: 'M3' };
   const skillEntries = stages.split('、').flatMap(group => {
     const [skills, stage] = group.split(' 专');
@@ -115,7 +115,7 @@ function readExampleLoadout(text, location) {
   return {
     level: Number(level), potential: 0,
     ...(mastery.size === 1 ? { skillStage: skillStages.A } : { skillStages }),
-    weapon: { name: fact(weapon, `${location} 武器`), level: Number(weaponLevel), potential: 0, ranks: ranks.map(Number) },
+    weapon: { name: fact(weapon, `${location} 武器`), level: Number(weaponLevel), potential: '零一二三四五'.indexOf(weaponPotential), ranks: ranks.map(Number) },
     equipment,
   };
 }

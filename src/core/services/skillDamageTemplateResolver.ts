@@ -1,7 +1,7 @@
 import type { HitSkillType, SkillButton as SkillButtonType } from '../../types';
 import type { ResolvedHitTemplate, ResolvedSkillDamageTemplate } from '../calculators/skillDamage.types';
 import type { RuntimeOperatorTemplate, RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
-import { getCharacterInput, getRuntimeOperatorTemplateById, getRuntimeOperatorTemplateMap } from '../../utils/storage';
+import { getCharacterInput, getOperatorConfigPageCache, getRuntimeOperatorTemplateById, getRuntimeOperatorTemplateMap } from '../../utils/storage';
 import type { SkillButtonBuff } from '../../types/storage';
 import { resolveOperatorActionBuffs, resolveOperatorActionHits, resolveOperatorPotentialBuffs } from '../calculators/operatorConditionalMultiplier';
 
@@ -174,11 +174,19 @@ export function resolveDesktopOperatorActionBuffs(
 ): SkillButtonBuff[] {
   if (!buffs.length) return buffs;
   const templates = getRuntimeOperatorTemplateMap();
+  const configCache = getOperatorConfigPageCache();
   manualAction ||= buffs.some((card) => card.manualOperatorCard);
   const configured = resolveOperatorPotentialBuffs(buffs, (id) => {
     const input = getCharacterInput(id);
     const owner = templates[id];
-    return { potential: input?.potential, skillLevels: input?.skillLevels, potentialModifiers: owner?.potentialModifiers, buffs: owner?.buffs, manualPotentialBuffs:owner?.manualPotentialBuffs, manualAction };
+    return {
+      potential: input?.potential,
+      skillLevels: { ...input?.skillLevels, ...configCache[id]?.operator.skillConfig },
+      potentialModifiers: owner?.potentialModifiers,
+      buffs: owner?.buffs,
+      manualPotentialBuffs: owner?.manualPotentialBuffs,
+      manualAction,
+    };
   });
   return resolveOperatorActionBuffs(configured, configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent, templates[operatorId] ?? null, manualAction));
 }
