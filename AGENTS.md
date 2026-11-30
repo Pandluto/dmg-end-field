@@ -81,7 +81,7 @@
 
 - 本地开发：`npm run dev`，固定 `127.0.0.1:3030`。已在运行就不要关或重启，端口被占先查是谁。
 - **本地验收代替 CI**（GitHub CI 已停用）：用项目声明的 **Node 24**，`npm ci` 后 `npm run check`。改到页面、排轴、分享时再跑 `npm run test:regression`。改到一键更新或跨版本迁移时，用真实的旧、新两个资源版本做一次「安装旧版 → 一键更新 → 打开旧排轴 → 导出 → 在空白工作区导入」实测；`npm run test:regression:dual` 依赖 1.8 工作区和 `lsof`，在 Windows 上暂时跑不了。回执写明跑了什么、Node 版本、结果。
-- **发布前必须跑总审计**：`npm run pipeline:audit`（见 063，完成后补全用法）。
+- **发布总审计**按第 6 节运行 `npm run pipeline:audit -- --candidate <发布 ZIP 或资源版本>` 并传齐审计输入。总表通过后进入发布验收，发布回执附总表链接。
 - 改动伤害计算、资料或存档的代码，必须带能复现问题的测试。
 - 网页操作默认用 Ego Lite，在后台操作，不抢用户的鼠标和焦点。
 - 提交身份：Codex 用 `Codex <codex@users.noreply.github.com>`，Claude 用 `Claude <noreply@anthropic.com>`，不得冒用别人的名字。

@@ -75,6 +75,11 @@ test('the reference API links to factual resources for the local replay case', a
   for (const name of ['排轴画布', '搜索 Buff', '选择配件2', '创建快照']) {
     assert.ok(ui.controls.some(control => control.name === name), name);
   }
+  for (const name of ['一键更新', '看报表', '导出', '保存到浏览器', '我的存档', '下载可再次导入的排轴文件', '导入为新排轴']) {
+    assert.ok(ui.controls.some(control => control.name === name), name);
+  }
+  assert.equal(ui.controls.find(control => control.name === '排轴操作与资料')?.role, 'link');
+  assert.ok(!ui.controls.some(control => ['计算伤害', '导出本地存档'].includes(control.name)));
   const specialConductive = ui.controls.find(control => control.name === '特殊导电（物理与法术易伤）');
   assert.equal(specialConductive?.role, 'checkbox');
   assert.match(specialConductive.behavior, /明河时，复选框默认已勾选/);
