@@ -88,6 +88,7 @@ import { InkSettlementDetail } from '../InkWindowView';
 import { isInkSettlement, normalizeCombatFacts, targetLayerMarkerLabels, type TargetLayerMarker, type TimelineCombatFacts } from '../../core/calculators/timelineMechanics';
 import { readTimelineMechanicDetail } from '../../core/services/damageReportService';
 import { readConfiguredExtraHitOwners, readMingheConfiguredPanel } from '../../core/services/mingheConfiguredPanel';
+import { anomalySnapshotLabel } from '../../core/services/anomalyStateSnapshotStorage';
 import { MingheBuffSummary } from '../MingheBuffSummary';
 import './SkillButton.css';
 
@@ -162,7 +163,7 @@ function formatAnomalyStateSnapshotName(snapshot: AnomalyStateSnapshot): string 
   const secondsText = snapshot.key === 'corrosion' && typeof snapshot.durationSeconds === 'number'
     ? `+${snapshot.durationSeconds.toFixed(0)}s`
     : '';
-  return `${snapshot.label} Lv${snapshot.level}${secondsText} ${formatAnomalyStateSnapshotValue(snapshot)} (${formatAnomalyStateSnapshotField(snapshot)})`;
+  return `${anomalySnapshotLabel(snapshot)} ${secondsText} ${formatAnomalyStateSnapshotValue(snapshot)} (${formatAnomalyStateSnapshotField(snapshot)})`.replace(/\s+/g, ' ');
 }
 
 const CHINESE_POTENTIAL_NUMBERS: Record<string, number> = {
@@ -2183,7 +2184,6 @@ export function SkillButtonComponent({
                                       删除
                                     </button>
                                   </div>
-                                  <span>{snapshot.sourceCharacterName}</span>
                                 </div>
                               );
                             })
@@ -2236,7 +2236,6 @@ export function SkillButtonComponent({
             ...selectedAnomalyStateSnapshots.map((snapshot) => ({
               key: `snapshot-${snapshot.id}`,
               title: formatAnomalyStateSnapshotName(snapshot),
-              detail: snapshot.sourceCharacterName,
               kind: '异常状态',
               onRemove: () => removeAnomalyStateSnapshotCard(snapshot.id),
             })),

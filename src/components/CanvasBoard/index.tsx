@@ -389,6 +389,7 @@ function buildVisibleTimelineMirrors(
   characters: Character[],
   visibleButtons: SkillButton[],
   previousPayload: TimelineSnapshotPayload,
+  groupCount: number,
 ): Pick<TimelineSnapshotPayload, 'timelineData' | 'skillButtonTable'> {
   const previousTable = previousPayload.skillButtonTable || {};
   const now = Date.now();
@@ -430,6 +431,7 @@ function buildVisibleTimelineMirrors(
     version: previousPayload.timelineData.version || '1.0.0',
     createdAt: previousPayload.timelineData.createdAt || now,
     updatedAt: now,
+    groupCount,
     staffLines: characters.map((character, lineIndex) => {
       const buttons = Object.values(skillButtonTable)
         .filter((button) => button.staffIndex === lineIndex)
@@ -525,7 +527,6 @@ export function CanvasBoard({
   const { state, dispatch, refreshSelectedCharacters } = useAppContext();
   const { currentView, selectedCharacters, canvasConfig, skillButtons, loadedCharacters } = state;
   const canvasRef = useRef<HTMLDivElement>(null);
-  const [staffCount, setStaffCount] = React.useState(canvasConfig.staffCount);
   const [isSnapshotModalOpen, setIsSnapshotModalOpen] = useState(false);
   const [isSaveSnapshotModalOpen, setIsSaveSnapshotModalOpen] = useState(false);
   const [isTimelineNameModalOpen, setIsTimelineNameModalOpen] = useState(false);
@@ -675,6 +676,12 @@ export function CanvasBoard({
     normalizeTimelineData,
     updateSkillButtonType: updateTimelineButtonType,
   } = useTimelineData(selectedCharacters);
+  const minimumStaffCount = Math.min(5, Math.max(2, ...skillButtons.map((button) => button.staffIndex + 1)));
+  const savedGroupCount = timelineData.groupCount;
+  const configuredGroupCount = typeof savedGroupCount === 'number' && Number.isInteger(savedGroupCount)
+    ? savedGroupCount
+    : canvasConfig.staffCount;
+  const staffCount = Math.min(5, Math.max(minimumStaffCount, configuredGroupCount));
 
   const restoredSignatureRef = useRef<string | null>(null);
   const previousViewRef = useRef(currentView);
@@ -3338,13 +3345,17 @@ export function CanvasBoard({
 
   const handleAddStaffGroup = () => {
     if (staffCount < 5) {
-      setStaffCount(prev => prev + 1);
+      const next = { ...timelineData, groupCount: staffCount + 1 };
+      replaceTimelineData(next);
+      saveTimelineRepo(next);
     }
   };
 
   const handleRemoveStaffGroup = () => {
-    if (staffCount > 2) {
-      setStaffCount(prev => prev - 1);
+    if (staffCount > minimumStaffCount) {
+      const next = { ...timelineData, groupCount: staffCount - 1 };
+      replaceTimelineData(next);
+      saveTimelineRepo(next);
     }
   };
 
@@ -3711,7 +3722,7 @@ export function CanvasBoard({
       // Always rebuild both persistence mirrors from the currently visible
       // Canvas. Existing checkouts can carry the same stale Buff mirror as a
       // first save, so they must not bypass this canonicalization step.
-      const visibleMirrors = buildVisibleTimelineMirrors(selectedCharacters, skillButtons, currentPayload);
+      const visibleMirrors = buildVisibleTimelineMirrors(selectedCharacters, skillButtons, currentPayload, staffCount);
       payload = { ...currentPayload, ...visibleMirrors };
       const validation = validateTimelinePayload(payload);
       if (!validation.ok) {
@@ -4203,6 +4214,7 @@ export function CanvasBoard({
   };
 
   const handleOpenDamageReport = () => {
+    if (workspaceWriteLock.current) return;
     navigateToAppPath(APP_ROUTE_PATHS.damageReportPpt);
   };
 
@@ -4338,6 +4350,7 @@ export function CanvasBoard({
             {workbenchControl}
             <Toolbar
               staffCount={staffCount}
+              minimumStaffCount={minimumStaffCount}
               onBack={handleBack}
               onAddGroup={handleAddStaffGroup}
               onRemoveGroup={handleRemoveStaffGroup}
@@ -4611,7 +4624,7 @@ export function CanvasBoard({
                         disabled={Boolean(workspace.invalid) || workspaceWritePending}
                         onClick={() => void runWorkspaceWrite(() => handleExportSqliteWorkspace(workspace, 'local'))}
                       >
-                        导出本地存档
+                        保存到浏览器
                       </button>
                       <button
                         type="button"
@@ -4694,8 +4707,8 @@ export function CanvasBoard({
           <div className="timeline-snapshot-modal timeline-snapshot-save-modal" onClick={(event) => event.stopPropagation()}>
             <div className="timeline-snapshot-modal-head">
               <div>
-                <h3>导出本地存档</h3>
-                <p>当前工作节点已自动保存，可从 SQLite 工作区导出本地存档。</p>
+                <h3>保存到浏览器</h3>
+                <p>排轴将保存到这个浏览器的「我的存档」。</p>
               </div>
               <button type="button" className="modal-close-btn" onClick={handleCloseSaveSnapshotModal}>
                 关闭
@@ -4720,7 +4733,7 @@ export function CanvasBoard({
                 取消
               </button>
               <button type="button" className="btn-save" disabled={workspaceWritePending} onClick={() => void runWorkspaceWrite(handleSaveTimelineSnapshot)}>
-                导出本地存档
+                保存到浏览器
               </button>
             </div>
           </div>

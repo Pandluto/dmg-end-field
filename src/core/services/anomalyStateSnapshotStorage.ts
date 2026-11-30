@@ -105,6 +105,10 @@ export function getAnomalyStateSnapshotsByIds(ids: number[]): AnomalyStateSnapsh
   return listAnomalyStateSnapshots().filter((snapshot) => idSet.has(snapshot.id));
 }
 
+export function anomalySnapshotLabel(snapshot: AnomalyStateSnapshot): string {
+  return `${snapshot.label} Lv${snapshot.level} · ${snapshot.sourceCharacterName || '未知来源'} · #${snapshot.id}`;
+}
+
 export function createAnomalyStateSnapshot(
   input: Omit<AnomalyStateSnapshot, 'id' | 'createdAt'>
 ): AnomalyStateSnapshot {

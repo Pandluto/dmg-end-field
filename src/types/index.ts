@@ -378,5 +378,6 @@ export interface TimelineData {
   version: string;                 // 数据版本号
   createdAt: number;               // 创建时间
   updatedAt: number;               // 最后更新时间
+  groupCount?: number;             // 画布显示的排轴组数
   staffLines: StaffLineData[];     // 4 个干员的谱线数据
 }

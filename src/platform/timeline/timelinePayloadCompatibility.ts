@@ -292,6 +292,7 @@ export function normalizeCompatibleTimelinePayload(
     };
   });
   const originalTimeline = normalizedDefaults.timelineData;
+  const groupCount = integerAtLeastZero(originalTimeline.groupCount);
   const timelineData: TimelineData = {
     version: nonEmptyText(originalTimeline.version) || '1',
     createdAt: Number.isFinite(Number(originalTimeline.createdAt))
@@ -300,6 +301,7 @@ export function normalizeCompatibleTimelinePayload(
     updatedAt: Number.isFinite(Number(originalTimeline.updatedAt))
       ? Number(originalTimeline.updatedAt)
       : 0,
+    ...(groupCount !== undefined ? { groupCount } : {}),
     staffLines,
   };
   const payload = {

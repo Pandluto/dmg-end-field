@@ -13,7 +13,7 @@ function serializeCheckpointPayload(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(serializeCheckpointPayload).join(',')}]`;
   if (!value || typeof value !== 'object') return JSON.stringify(value);
   return `{${Object.entries(value)
-    .filter(([key]) => key !== 'createdAt' && key !== 'updatedAt')
+    .filter(([key, entry]) => entry !== undefined && key !== 'createdAt' && key !== 'updatedAt')
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, entry]) => `${JSON.stringify(key)}:${serializeCheckpointPayload(entry)}`)
     .join(',')}}`;

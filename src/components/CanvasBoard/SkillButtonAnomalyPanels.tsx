@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { AnomalyStateSnapshot } from '../../types/storage';
+import { anomalySnapshotLabel } from '../../core/services/anomalyStateSnapshotStorage';
 import {
   ANOMALY_GROUPS,
   ANOMALY_STATE_OPTIONS,
@@ -116,7 +117,7 @@ function formatSnapshotName(snapshot: AnomalyStateSnapshot): string {
   const secondsText = snapshot.key === 'corrosion' && typeof snapshot.durationSeconds === 'number'
     ? `+${snapshot.durationSeconds.toFixed(0)}s`
     : '';
-  return `${snapshot.label} Lv${snapshot.level}${secondsText} ${formatSnapshotValue(snapshot)} (${formatSnapshotField(snapshot)})`;
+  return `${anomalySnapshotLabel(snapshot)} ${secondsText} ${formatSnapshotValue(snapshot)} (${formatSnapshotField(snapshot)})`.replace(/\s+/g, ' ');
 }
 
 interface SkillButtonStatePanelProps {
@@ -391,7 +392,6 @@ export function SkillButtonAnomalyStatePanel({
                     title="右键从当前角色卸载"
                   >
                     <span className="anomaly-board-card-title">{formatSnapshotName(snapshot)}</span>
-                    <span>{snapshot.sourceCharacterName}</span>
                     {snapshot.special && <span>电磁异常伤害 / 物理与法术易伤</span>}
                   </div>
                 ))

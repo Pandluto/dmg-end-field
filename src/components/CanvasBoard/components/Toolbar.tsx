@@ -14,6 +14,7 @@
 interface ToolbarProps {
   /** 当前干员组数量（2~5） */
   staffCount: number;
+  minimumStaffCount?: number;
   /** 返回按钮点击事件 */
   onBack: () => void;
   /** 增加干员组按钮点击事件 */
@@ -42,6 +43,7 @@ interface ToolbarProps {
  */
 export function Toolbar({
   staffCount,
+  minimumStaffCount = 2,
   onBack,
   onAddGroup,
   onRemoveGroup,
@@ -65,7 +67,7 @@ export function Toolbar({
           className="btn-remove-group"
           aria-label="减少排轴组"
           onClick={onRemoveGroup}
-          disabled={staffCount <= 2}
+          disabled={staffCount <= minimumStaffCount}
         >
           -
         </button>
@@ -90,13 +92,13 @@ export function Toolbar({
           className="btn-save"
           onClick={onSave}
           disabled={savePending}
-          title="先保存当前工作节点，再导出本地存档"
+          title="保存到这个浏览器的存档库"
         >
-          本地存档
+          保存到浏览器
         </button>
         <button className="btn-save" onClick={onRestore}>恢复</button>
         <button className="btn-save" onClick={onShare}>导出</button>
-        <button className="btn-calculate" onClick={onCalculate}>计算伤害</button>
+        <button className="btn-calculate" onClick={onCalculate} disabled={savePending}>计算伤害</button>
       </div>
     </div>
   );

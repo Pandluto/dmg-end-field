@@ -290,7 +290,7 @@ export function SettingsPage() {
             <strong>导出完整 Web LTS 数据库</strong>
             <span>包含私人排轴、快照、工作节点、配置和自定义图片；官方资料包可重新下载。</span>
           </div>
-          <button className="dashboard-primary-button" type="button" onClick={handleExport}>导出 SQLite 备份</button>
+          <button className="dashboard-primary-button" type="button" onClick={handleExport}>下载完整备份文件（SQLite）</button>
         </div>
         <div className="settings-action-row">
           <div>

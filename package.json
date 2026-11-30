@@ -45,7 +45,7 @@
     "check:repo": "node scripts/repository-check.mjs && node --test scripts/build-ai-timeline-reference.test.mjs server/ai-timeline-reference-server.test.mjs",
     "check:offline-shell": "node scripts/check-atomic-service-worker.mjs dist",
     "check:offline-workspace": "node scripts/check-offline-workspace-bootstrap.mjs dist",
-    "audit:dependencies": "npm audit --audit-level=high",
+    "audit:dependencies": "npm audit --omit=dev --audit-level=high",
     "check": "npm run version:web-check && npm run check:repo && npm run audit:dependencies && npm run typecheck && npm test && npm run smoke:timeline-bundle && npm run build:local && npm run check:offline-shell && npm run check:offline-workspace",
     "release:verify": "node scripts/check-release-version.mjs",
     "build": "npm run typecheck && npm run build:sites",

@@ -8,6 +8,7 @@ import {
 } from '../core/calculators/gridSnapLayout';
 import { normalizeAssetUrl } from '../utils/assetResolver';
 import { formatExtraHitFormulaLabel } from '../core/services/buffExtraHit';
+import { anomalySnapshotLabel } from '../core/services/anomalyStateSnapshotStorage';
 import type { Character } from '../types';
 import type { PersistedSkillButton } from '../types/storage';
 import { BuffEditSkillButton } from './BuffEditSkillButton';
@@ -594,8 +595,8 @@ export function BuffBatchEditWorkbench({
                             onClick={() => handleAddAnomalyStateSnapshotCandidate(snapshot)}
                             title="单击加入本轮候选 Buff"
                           >
-                            <span className="anomaly-board-card-title">{snapshot.primaryText}</span>
-                            <span>{snapshot.sourceCharacterName}</span>
+                            <span className="anomaly-board-card-title">{anomalySnapshotLabel(snapshot)}</span>
+                            <span>{snapshot.primaryText}</span>
                             <span>{snapshot.secondaryText}</span>
                             <span
                               className="anomaly-board-card-delete-text"

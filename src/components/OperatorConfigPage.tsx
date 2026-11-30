@@ -1213,7 +1213,7 @@ export function OperatorConfigPage() {
   const [isPanelDetailOpen, setIsPanelDetailOpen] = React.useState(false);
   const ctiSelectorRef = React.useRef<HTMLDivElement | null>(null);
   const weaponConfigIndices = React.useMemo(() => Array.from({ length: 9 }, (_, index) => index + 1), []);
-  const equipConfigIndices = React.useMemo(() => Array.from({ length: 3 }, (_, index) => index + 1), []);
+  const equipConfigIndices = [0, 1, 2, 3];
   const levelIndices = React.useMemo(() => Array.from({ length: 8 }, (_, index) => index + 1), []);
 
   const persistConfigMap = React.useCallback((nextConfigMap: OperatorConfigPageDraftMap) => {
@@ -1450,10 +1450,6 @@ export function OperatorConfigPage() {
   }, []);
 
   const getEquipmentConfigButtonState = React.useCallback((buttonNumber: number, count: number) => {
-    if (count === 0) {
-      return 'is-dim';
-    }
-
     if (buttonNumber === count) {
       return 'is-current';
     }
@@ -1711,18 +1707,16 @@ export function OperatorConfigPage() {
                                       <button
                                         key={`${slotMeta.slotKey}-${entryIndex}-${buttonNumber}`}
                                         type="button"
-                                        className={`operator-config-page-equip-button ${getEquipmentConfigButtonState(buttonNumber, Number(currentLevel))}`}
+                                        className={`operator-config-page-equip-button ${getEquipmentConfigButtonState(buttonNumber, Number(currentLevel))}${buttonNumber === 0 ? ' is-zero' : ''}`}
                                         aria-label={`${slotMeta.slotKey} 词条 ${entryIndex + 1} 档位 L${buttonNumber}`}
                                         aria-pressed={buttonNumber === Number(currentLevel)}
                                         disabled={!isEntryActive}
                                         onClick={() => {
-                                          updateEquipmentEntryLevel(
-                                            slotMeta.slotKey,
-                                            entryIndex,
-                                            Number(currentLevel) === buttonNumber ? buttonNumber - 1 : buttonNumber
-                                          );
+                                          if (Number(currentLevel) !== buttonNumber) {
+                                            updateEquipmentEntryLevel(slotMeta.slotKey, entryIndex, buttonNumber);
+                                          }
                                         }}
-                                      />
+                                      >{buttonNumber === 0 ? '0' : null}</button>
                                     ))}
                                   </div>
                                 </React.Fragment>
