@@ -435,6 +435,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
     };
   }, [menuOpen, notificationOpen, overlay]);
 
+  const isTimelineRoute = currentPath === APP_ROUTE_PATHS.timelineWorkspace;
   const updateBanner = officialDataUpdate && (
     <section className="official-data-update" aria-label="官方资料有更新" data-official-data-update>
       <div className="official-data-update-copy">
@@ -446,10 +447,11 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
       <div className="official-data-update-actions">
         <button type="button" className="official-data-update-apply" onClick={onRequestOfficialUpdate}>一键更新</button>
         <button type="button" onClick={dismissOfficialDataUpdate}>稍后</button>
+        {isTimelineRoute && <CobrandMark />}
       </div>
     </section>
   );
-  const timelineBanner = currentPath === APP_ROUTE_PATHS.timelineWorkspace && updateBanner;
+  const timelineBanner = isTimelineRoute && updateBanner;
   const startBanner = meta.key === 'start' && updateBanner;
 
   return (
@@ -460,7 +462,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
         {children}
       </main>
 
-      <CobrandMark />
+      {!timelineBanner && <CobrandMark />}
 
       {showLauncher && (
         <div

@@ -2670,6 +2670,11 @@
   color: var(--theme-text-on-accent, white);
 }
 
+.official-data-update-actions .web-shell-cobrand {
+  position: static;
+  flex-shrink: 0;
+}
+
 .official-data-update-actions button:focus-visible {
   outline: 2px solid var(--shell-accent);
   outline-offset: 2px;
