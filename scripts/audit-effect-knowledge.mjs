@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { effectFields as fieldsInOrder, requiredEffectFields as required, extractCodes, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
+import { effectFields as fieldsInOrder, requiredEffectFields as required, extractCodes, readEquipmentSlots, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const defaultDocs = path.join(root, 'docs/agents/workbench-computer-use');
@@ -159,11 +159,9 @@ const anomalyUi = await Promise.all([
 
 function auditButtons(location, buttons) {
   for (const item of buttons) {
-    const isUi = item.startsWith('界面:');
-    const name = isUi ? item.slice(3) : item;
-    const exists = isUi
-      ? anomalyUi.some(source => source.includes('>' + name + '<') || source.includes("'" + name + "'"))
-      : names.has(name);
+    const name = item.replace(/^界面:/, '');
+    const inUi = anomalyUi.some(source => source.includes('>' + name + '<') || source.includes("'" + name + "'"));
+    const exists = inUi || (item === name && names.has(name));
     if (exists) stats.buttons++;
     else issues.push({ ...location, code: 'missing-button', message: name });
   }
@@ -300,7 +298,13 @@ async function auditGear(file, text) {
         if (!attr) throw new Error('装备词条不存在：' + name.trim());
         const isPercent = cell.includes('%');
         const actual = [...cell.matchAll(/\d+(?:\.\d+)?/g)].map(m => asNumber(m[0] + (isPercent ? '%' : '')));
-        assertEqualNumbers(actual, [attr.attrValue, ...attr.enhancedAttrValues]);
+        const values = [attr.attrValue, ...attr.enhancedAttrValues];
+        if (attr.compositeAttr === 'AllDamageTakenScalar') {
+          if (!/^受到伤害为原伤害的 .+，等效减免 .+$/.test(cell.trim())) throw new Error(`${name} 缺少承伤和等效减免口径。`);
+          assertEqualNumbers(actual, [...values, ...values.map(value => 1 - value)]);
+        } else {
+          assertEqualNumbers(actual, values);
+        }
       }
     }
     if (!found.size || (!isScattered && found.size !== source.length)) throw new Error('单件列表数量与原表不符');
@@ -310,15 +314,11 @@ async function auditGear(file, text) {
 async function auditLoadout(file, text) {
   if (!/^## 常用配置$/m.test(text)) return;
   await withIssue({ file, effect: '常用配置' }, 'loadout-equipment', () => {
-    const list = /^按护甲、配件、配件、护手的顺序填 (.+?)。/m.exec(text)?.[1];
-    const entries = list?.split('、');
-    const parts = ['护甲', '配件', '配件', '护手'];
-    if (entries?.length !== parts.length) throw new Error('常用配置应给出四个装备槽位。');
-    for (const [index, entry] of entries.entries()) {
-      const [, name, ranks] = /^(.+)（([0-3](?:\/[0-3])*)）$/.exec(entry) ?? [];
+    const parts = { armor: '护甲', accessory1: '配件', accessory2: '配件', glove: '护手' };
+    for (const { slot, name, levels } of readEquipmentSlots(text, file)) {
       const piece = equipmentByName.get(name);
-      if (piece?.part !== parts[index]) throw new Error(`${name ?? entry} 不能放在${parts[index]}槽。`);
-      if (ranks.split('/').length !== Object.keys(piece.effects).length) throw new Error(`${name} 的强化档数与装备词条数不符。`);
+      if (piece?.part !== parts[slot]) throw new Error(`${name} 不能放在 ${slot} 槽。`);
+      if (levels.length !== Object.keys(piece.effects).length) throw new Error(`${name} 的强化档数与装备词条数不符。`);
     }
     stats.loadouts++;
   });

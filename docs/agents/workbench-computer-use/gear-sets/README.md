@@ -1,5 +1,7 @@
 # 套装和散件
 
+> 维护用资料，不对外提供。
+
 按工作台的套装或散件分组查看效果和各级词条。
 
 [操作指南](../../workbench-computer-use.md) · [干员](../operators/README.md) · [武器](../weapons/README.md)

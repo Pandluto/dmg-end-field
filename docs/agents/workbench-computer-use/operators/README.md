@@ -1,5 +1,7 @@
 # 干员知识路由
 
+> 维护用资料，不对外提供。
+
 干员页提供专三倍率、技能触发与工作台按钮。实战时点或配装例子见各页的视频条目。
 
 [操作主指引](../../workbench-computer-use.md) · [手挂机制](../mechanics.md) · [武器](../weapons/README.md) · [套装和散件](../gear-sets/README.md)
