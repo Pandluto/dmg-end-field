@@ -133,7 +133,7 @@ import type {
   TimelineSqliteWorkspace,
 } from '../../agentKernel/timelineRepository/localTimelineClient';
 import { useTimelineSession } from '../../agentKernel/timelineRepository/useTimelineSession';
-import { shouldHydrateTimelineCheckoutOnCanvasMount } from '../../agentKernel/timelineRepository/timelineSession';
+import { setActiveTimelineDocument, shouldHydrateTimelineCheckoutOnCanvasMount } from '../../agentKernel/timelineRepository/timelineSession';
 import { runTimelineArchiveConversionForReload } from './timelineArchiveConversionFlow';
 import { hasTimelineCheckpointPayloadChanged } from '../../core/services/timelineCheckpointService';
 import { decodeMobileShareIdFromImage } from '../../mobile/mobileShare';
@@ -578,7 +578,6 @@ export function CanvasBoard({
     activeTimelineLabel,
     activeTimelineIsTemporary,
     checkoutRef: activeCheckoutRef,
-    workingPayload: activeWorkingPayload,
     workingPayloadSource,
     setWorkingPayload: setSessionWorkingPayload,
     activate: activateTimeline,
@@ -3638,17 +3637,19 @@ export function CanvasBoard({
     if (!label) return false;
 
     try {
+      // Naming a temporary workspace changes its document metadata. Its first
+      // checkout still points at the initial state, so keep the live draft active.
+      const livePayload = getCurrentTimelineSnapshotPayload();
+      if (!livePayload) throw new Error('当前没有可保存的排轴');
+      setSessionWorkingPayload(livePayload, 'runtime');
+      await flushUserWorkspaceState();
       const document = await createTimelineRepositoryClient().ensureDocument({
         id: activeTimelineId,
         label,
         isTemporary: false,
       });
       temporaryPromotionRef.current = false;
-      activateTimeline({
-        document,
-        checkoutRef: activeCheckoutRef,
-        workingPayload: activeWorkingPayload,
-      });
+      setActiveTimelineDocument(document);
       return true;
     } catch (error) {
       alert(`SQLite 工作区转正失败：${formatTimelineOperationError(error)}`);
@@ -4255,7 +4256,7 @@ export function CanvasBoard({
       isInspectMode={isInspectMode}
       onInspectStart={() => setIsInspectMode(true)}
       onInspectEnd={() => setIsInspectMode(false)}
-      onOpenWorkNodePanel={openWorkNodePanel}
+      onOpenWorkNodePanel={() => void runWorkspaceWrite(openWorkNodePanel)}
     />
   );
 
