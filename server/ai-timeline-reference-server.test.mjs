@@ -48,6 +48,9 @@ test('the reference API links to factual resources for the local replay case', a
   for (const name of ['排轴画布', '搜索 Buff', '选择配件2', '创建快照']) {
     assert.ok(ui.controls.some(control => control.name === name), name);
   }
+  const specialConductive = ui.controls.find(control => control.name === '特殊导电（物理与法术易伤）');
+  assert.equal(specialConductive?.role, 'checkbox');
+  assert.match(specialConductive.behavior, /明河时，复选框默认已勾选/);
   const head = await get(manifestPath, { method: 'HEAD' });
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');

@@ -314,7 +314,7 @@ export function SkillButtonAnomalyStatePanel({
             <div className="anomaly-inline-panel-head">
               <div>
                 <p className="anomaly-config-title">{specialConductive ? '特殊导电' : activeAnomalyStateOption.label}</p>
-                <p className="anomaly-config-subtitle">{specialConductive ? '电磁异常伤害 / 物理与法术易伤' : '异常状态快照 Buff'}</p>
+                <p className="anomaly-config-subtitle">{specialConductive ? '法术易伤与物理易伤' : '异常状态快照 Buff'}</p>
               </div>
               <button className="anomaly-apply-btn" onClick={onCreateSnapshot}>创建快照</button>
             </div>

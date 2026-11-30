@@ -28,7 +28,7 @@ function normalizeSnapshotEffect(snapshot: AnomalyStateSnapshot): AnomalyStateSn
     return {
       ...snapshot,
       effectValue,
-      ...(snapshot.special && { label: '特殊导电', tertiaryText: '电磁异常伤害 / 物理与法术易伤' }),
+      ...(snapshot.special && { label: '特殊导电', tertiaryText: '法术易伤与物理易伤' }),
       secondaryText: `快照效果: ${(effectValue * 100).toFixed(1)}% ${snapshot.special ? '物理与法术易伤' : '法术易伤'}`,
     };
   }
