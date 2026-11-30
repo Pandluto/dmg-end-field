@@ -91,9 +91,19 @@ function readGearPieces(text, location) {
 
 function readExampleLoadout(text, location) {
   const section = /^## 常用配置\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1];
-  const setup = section?.match(/^干员 (\d+) 级、零潜，A\/B\/E\/Q 专三。武器「(.+?)」(\d+) 级、零潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
+  const setup = section?.match(/^干员 (\d+) 级、零潜，([ABEQ](?:\/[ABEQ])* 专[一二三](?:、[ABEQ](?:\/[ABEQ])* 专[一二三])*)。武器「(.+?)」(\d+) 级、零潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
   if (!setup) return undefined;
-  const [, level, weapon, weaponLevel, ...ranks] = setup;
+  const [, level, stages, weapon, weaponLevel, ...ranks] = setup;
+  const stageByLabel = { 一: 'M1', 二: 'M2', 三: 'M3' };
+  const skillEntries = stages.split('、').flatMap(group => {
+    const [skills, stage] = group.split(' 专');
+    return skills.split('/').map(skill => [skill, stageByLabel[stage]]);
+  });
+  const skillStages = Object.fromEntries(skillEntries);
+  if (skillEntries.length !== 4 || Object.keys(skillStages).length !== 4) {
+    throw new Error(`${location} 常用配置的技能档位不完整或重复。`);
+  }
+  const mastery = new Set(Object.values(skillStages));
   const slots = ['armor', 'accessory1', 'accessory2', 'glove'];
   const entries = section.match(/^按护甲、配件、配件、护手的顺序填 (.+?)。/m)?.[1].split('、');
   if (entries?.length !== slots.length) throw new Error(`${location} 常用配置的装备栏位不完整。`);
@@ -103,7 +113,8 @@ function readExampleLoadout(text, location) {
     return { slot: slots[index], name: fact(name, `${location} 装备`), levels: levels.split('/').map(Number) };
   });
   return {
-    level: Number(level), potential: 0, skillStage: 'M3',
+    level: Number(level), potential: 0,
+    ...(mastery.size === 1 ? { skillStage: skillStages.A } : { skillStages }),
     weapon: { name: fact(weapon, `${location} 武器`), level: Number(weaponLevel), potential: 0, ranks: ranks.map(Number) },
     equipment,
   };

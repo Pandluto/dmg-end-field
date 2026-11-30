@@ -25,6 +25,10 @@ test('the checked-in public reference contains factual resources and UI observat
   const minghe = reference.operators.find(operator => operator.name === '明河');
   assert.equal(minghe.skills.find(skill => skill.name === 'Q 裂天').multipliers, '175% / 500% / 750%；25%');
   assert.match(minghe.effects.find(effect => effect.name === '殷雷引爆').fields.效果, /26400/);
+  assert.equal(minghe.exampleLoadout.skillStage, 'M3');
+  const endministrator = reference.operators.find(operator => operator.name === '管理员');
+  assert.deepEqual(endministrator.exampleLoadout.skillStages, { A: 'M3', B: 'M3', E: 'M3', Q: 'M2' });
+  assert.equal(endministrator.exampleLoadout.weapon.name, '宏愿');
   assert.ok(reference.weapons.some(weapon => weapon.name === '唤月'));
   assert.ok(reference.gearSets.some(set => set.name === '脉冲式' && set.pieces.length === 8));
   assert.ok(reference.workbenchUi.some(control => control.name === '创建快照'));
