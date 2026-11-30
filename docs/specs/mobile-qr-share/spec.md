@@ -49,13 +49,13 @@
 ### 存储
 
 - SQLite STRICT 表（`mobile_shares`、`mobile_share_creation_events`、`mobile_share_meta`）；`WAL`、`busy_timeout 5000`；创建在事务中完成。
-- 运行方式：独立 `npm run share:serve`（默认 127.0.0.1:8787，`DEF_MOBILE_SHARE_DB` 指定数据库）；开发模式由 Vite 插件挂载（`DEF_MOBILE_SHARE_DB` 可覆盖，默认 tmpdir）；国内部署拓扑 Caddy → Nginx 8080 → 8787。
-- 部署纪律（见 ops/mobile-share/README.md）：换代码不换 SQLite；stage 新服务文件并保留旧文件；健康检查需过 8787、8080、公网三路；`/api/mobile-shares` 必须 `no-store`。
+- 分享服务通过同源 `/api/mobile-shares` 提供。部署细节见本机运维私有手册。
+- 服务更新保留现有分享数据，公开健康端点用于健康检查，接口返回 `no-store`。
 
 ## 客户端（src/mobile/mobileShare.ts 等）
 
 - 开关：`__DEF_MOBILE_SHARE_ENABLED__` 构建注入。开发默认开启；Sites 构建默认关闭；`DEF_MOBILE_SHARE_ENABLED=1` 可强制开启。
-- 创建：报表页把当前 draft + 数据/图片版本 POST 到 `https://dmgendfield.cloud/api/mobile-shares`；线上站点为同源，本地 3030 与桌面壳 31457 由国内节点的精确 CORS 白名单放行。返回 `reused` 时提示"已复用相同内容的永久二维码"。
+- 创建：报表页将当前草稿及资料和图片版本提交至 `/api/mobile-shares`。受支持客户端按服务端配置访问。返回 `reused` 时提示「已复用相同内容的永久二维码」。
 - 二维码：qrcode 库生成（纠错 H、边距 2、320px、深色 `#172d32` / 浅色 `#ffffff`），随报表导出进入画布（导出的图片中包含二维码）。
 - 导入（MobileShareImporter）：新二维码直接打开 `/mobile?share=<id>` 并自动进入移动导入预览；手机打开旧 `/share/<id>` 时先规范化到同一手机路由，桌面打开旧路径则进入完整节点树预览。两端都需用户确认后才导入。也可选择图片文件（≤ 24 MB），用 jsqr 在整图、右侧 60%、中央横条三个区域解码（`inversionAttempts: 'attemptBoth'`），历史格式仍会并发查询国内与退役海外节点。
 - 导入结果写入本机存档（加入排轴、配装、Buff 与批注），不覆盖既有存档。

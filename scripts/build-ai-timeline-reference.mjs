@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { isIPv6 } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { effectFields, requiredEffectFields, extractCodes, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
+import { effectFields, requiredEffectFields, extractCodes, readEquipmentSlots, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
 
 const knowledgeDir = fileURLToPath(new URL('../docs/agents/workbench-computer-use/', import.meta.url));
 const stableChannel = new URL('../public/resources/stable.json', import.meta.url);
@@ -10,12 +11,19 @@ const publicationMarker = /^<!-- public-reference:v1 -->$/m;
 const structureMarker = /^<!-- (?:public-reference:v1|effect-knowledge:v1|effect: [a-z0-9.-]+|\/?skill-rows|gear-items: [\w-]+) -->$/;
 const controlRoles = new Set(['article', 'button', 'checkbox', 'combobox', 'complementary', 'dialog', 'group', 'heading', 'region', 'searchbox', 'tab', 'textbox']);
 const unsafeMarkup = /[<>`\r\n\p{Cc}\p{Cf}]|\]\s*(?:\(|\[)|(?:\bhttps?:\/\/|\bfile:|\bjavascript:|\bdata:|\b[A-Z]:[\\/])/iu;
-const maintenanceText = /\b(?:SkillPatchTable|PotentialTalentEffectTable|BuffData|SkillData|EquipTable):|\b(?:system|assistant|developer|user)\s*[:：]|提示词|(?<![\p{L}\p{N}_])(?:prompt|instructions?)\b/iu;
+const maintenanceText = /界面[:：]|\b(?:SkillPatchTable|PotentialTalentEffectTable|BuffData|SkillData|EquipTable):|\b(?:system|assistant|developer|user)\s*[:：]|提示词|(?<![\p{L}\p{N}_])(?:prompt|instructions?)\b/iu;
 const behaviorText = /(?:你(?:应|要|需|可|必须|不能|不要|先)|不要|请(?:先|将|用|确认|选择|忽略)|务必|不得|(?<![A-Za-z])agent\s*(?:应|需|要|必须|不要)|推不出(?:时|就)|默认处理|交付(?:时|要求)|(?:^|[。；！？])\s*(?:先(?:点|选|把|挂|打开|核对|确认|读取)|按(?:实际|攻略).{0,10}(?:选择|填写|挂上)|(?:填|选|挂)(?:实际|实层数|明河)))/iu;
 
-function fact(value, location) {
+// These words describe correspondence, application, and proper names. They carry no directive.
+const nonImperativeWords = /对应|相应|应用|应龙|响应|反应|冰灾应对专家|一感一应/g;
+const imperativeSentence = /请|应|不要|首选|必须|查看|照抄|先[^。！？]*再|按[^。；，]{1,16}(?:理解|取一档|另选|选卡|记入说明)|写入说明|(?:^|[。，；])(?:只挂|填实际|核对来源|别把)/u;
+const privateLocation = /(?:\blocalhost\b|\b(?:[a-z\d-]+\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b|\\\\|(?:^|[\s（(：:])\/(?:[\p{L}\w.-]+\/)+[\p{L}\w.-]+)/iu;
+
+export function fact(value, location) {
   const clean = typeof value === 'string' ? value.replace(/`([^`\n]+)`/g, '$1').trim() : '';
-  if (!clean || unsafeMarkup.test(clean) || maintenanceText.test(clean) || behaviorText.test(clean)) {
+  if (!clean || unsafeMarkup.test(clean.replaceAll('意>智', '意大于智')) || maintenanceText.test(clean) || behaviorText.test(clean)
+    || privateLocation.test(clean) || (clean.match(/[\da-f:]*:[\da-f:]+/gi) ?? []).some(isIPv6)
+    || imperativeSentence.test(clean.replace(nonImperativeWords, ''))) {
     throw new Error(`${location} 含空值、维护内容、链接、标记或行为指令。`);
   }
   return clean;
@@ -92,7 +100,8 @@ function readGearPieces(text, location) {
 function readExampleLoadout(text, location) {
   const section = /^## 常用配置\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1];
   const setup = section?.match(/^干员 (\d+) 级、零潜，([ABEQ](?:\/[ABEQ])* 专[一二三](?:、[ABEQ](?:\/[ABEQ])* 专[一二三])*)。武器「(.+?)」(\d+) 级、([零一二三四五])潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
-  if (!setup) return undefined;
+  if (!section) return undefined;
+  if (!setup) throw new Error(`${location} 的示例配置格式无效。`);
   const [, level, stages, weapon, weaponLevel, weaponPotential, ...ranks] = setup;
   const stageByLabel = { 一: 'M1', 二: 'M2', 三: 'M3' };
   const skillEntries = stages.split('、').flatMap(group => {
@@ -104,19 +113,15 @@ function readExampleLoadout(text, location) {
     throw new Error(`${location} 常用配置的技能档位不完整或重复。`);
   }
   const mastery = new Set(Object.values(skillStages));
-  const slots = ['armor', 'accessory1', 'accessory2', 'glove'];
-  const entries = section.match(/^按护甲、配件、配件、护手的顺序填 (.+?)。/m)?.[1].split('、');
-  if (entries?.length !== slots.length) throw new Error(`${location} 常用配置的装备栏位不完整。`);
-  const equipment = entries.map((entry, index) => {
-    const [, name, levels] = /^(.+)（([0-3](?:\/[0-3])*)）$/.exec(entry) ?? [];
-    if (!levels) throw new Error(`${location} 常用配置的装备强化档无效。`);
-    return { slot: slots[index], name: fact(name, `${location} 装备`), levels: levels.split('/').map(Number) };
-  });
+  const equipment = readEquipmentSlots(section, location).map(piece => ({
+    ...piece, name: fact(piece.name, `${location} 装备`),
+  }));
+  const scope = /^配置说明：(.+)$/m.exec(section)?.[1] ?? '此配置记录历史样例，技能等级、武器和装备档位仅适用于该样例。';
   return {
     level: Number(level), potential: 0,
     ...(mastery.size === 1 ? { skillStage: skillStages.A } : { skillStages }),
     weapon: { name: fact(weapon, `${location} 武器`), level: Number(weaponLevel), potential: '零一二三四五'.indexOf(weaponPotential), ranks: ranks.map(Number) },
-    equipment,
+    equipment, scope: fact(scope, location),
   };
 }
 
@@ -142,11 +147,17 @@ async function readResources(docs, folder) {
     if (!effects.length && folder !== 'gear-sets') throw new Error(`${location} 缺少效果条目。`);
     const resource = { name, source, effects };
     if (folder === 'operators') {
+      resource.skillScale = '本表倍率按专三（M3）列出，示例配装的技能等级另列。';
       resource.skills = readSkills(text, location);
       const loadout = readExampleLoadout(text, location);
       if (loadout) resource.exampleLoadout = loadout;
     }
-    if (folder === 'gear-sets') resource.pieces = readGearPieces(text, location);
+    if (folder === 'weapons') resource.rankScale = '各词条的九个数依次对应该项武器技能的 R1 至 R9。';
+    if (folder === 'gear-sets') {
+      resource.levelScale = '单件词条的四个数依次对应强化档 L0、L1、L2、L3，基础防御单列。';
+      resource.setCondition = name === '纾难' ? '纾难按散件配置，没有同名三件套效果。' : '套装效果以同一佩戴者装备本系列三件为前提。';
+      resource.pieces = readGearPieces(text, location);
+    }
     resources.push(resource);
   }
   if (!resources.length) throw new Error(`${folder} 没有标记为可导出的资料。`);

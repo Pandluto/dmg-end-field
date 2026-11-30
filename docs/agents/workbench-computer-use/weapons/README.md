@@ -1,5 +1,7 @@
 # 武器效果
 
+> 维护用资料，不对外提供。
+
 按工作台的武器类别查看各档词条、触发条件和按钮。
 
 [操作指南](../../workbench-computer-use.md) · [干员](../operators/README.md) · [装备](../gear-sets/README.md)
