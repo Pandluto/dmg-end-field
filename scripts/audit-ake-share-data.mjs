@@ -5,12 +5,54 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { auditLegacyMcp } from './lib/audit-ake-legacy-mcp.mjs';
 import { auditOperatorValues, readAkeJson } from './lib/audit-ake-operator-values.mjs';
+import { applyBasicAttackCorrections } from './lib/ake-legacy-skill-stages.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const operatorLibrary = 'def.operator-editor.library.v1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const parseJson = bytes => JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+
+function auditApprovedChanges(changes, comparison, legacy, published, ake) {
+  const approval = changes?.pipelineApproval;
+  if (!approval || !Array.isArray(approval.dataDifferences) || !Array.isArray(approval.timelineDifferences)) {
+    return ['changes.json 缺少 pipelineApproval、dataDifferences 或 timelineDifferences'];
+  }
+  const issues = [];
+  if (approval.candidateSha256 !== comparison.candidate.sha256 || approval.publishedSha256 !== comparison.published.sha256) {
+    issues.push('changes.json 登记的候选或正式资料 SHA-256 与实物不符');
+  }
+  const match = (label, declared, actual) => {
+    const identities = actual.map(entry => JSON.parse(JSON.stringify(entry)));
+    for (const entry of identities) {
+      if (!declared.some(item => isDeepStrictEqual(item, entry))) issues.push({ message: `未登记的${label}`, ...entry });
+    }
+    for (const entry of declared) {
+      if (!identities.some(item => isDeepStrictEqual(item, entry))) issues.push({ message: `已登记但未发生的${label}`, ...entry });
+    }
+  };
+  if (approval.dataDifferences.length !== comparison.differences.length
+      || approval.timelineDifferences.length !== (legacy.comparisons ?? []).filter(row => row.difference).length) {
+    issues.push('已登记的资料或历史排轴差异数量与实际不符');
+  }
+  match('资料字段', approval.dataDifferences, comparison.differences);
+  match('历史排轴差异', approval.timelineDifferences, (legacy.comparisons ?? []).filter(row => row.difference)
+    .map(({ fingerprint, baseline, candidate, changedButtons }) => ({ fingerprint, baseline, candidate, changedButtons })));
+  if ((legacy.examples ?? []).some(row => row.difference || row.hitDifference)) issues.push('固定算例发生变化');
+  const imported = new Set(changes.operators.map(entry => typeof entry === 'string' ? entry : entry.id));
+  const projectedChanges = [];
+  if (approval.basicAttackCorrections === true) {
+    const projected = structuredClone(published.archive);
+    applyBasicAttackCorrections(projected, readAkeJson(path.join(ake, 'SkillPatchTable.json')));
+    compareValues(projected, published.archive, [], projectedChanges);
+    match('原表普攻修正', JSON.parse(JSON.stringify(projectedChanges)), comparison.differences.filter(entry => projectedChanges.some(row => isDeepStrictEqual(row.field, entry.field))));
+  }
+  for (const entry of comparison.differences) {
+    if (entry.field[2] === operatorLibrary && !imported.has(entry.field[3])
+        && !projectedChanges.some(row => isDeepStrictEqual(row, entry))) issues.push({ message: '干员差异缺少对应的原表校验', ...entry });
+  }
+  return issues;
+}
 
 const help = `npm run data:ake-audit -- --ake <原表目录> --candidate <ShareData.json|物化目录>
   --published <正式ShareData.json|正式物化目录> --timeline-baseline-root <正式结算代码的 checkout>
@@ -129,7 +171,7 @@ async function main() {
     ake: { type: 'string' }, candidate: { type: 'string' }, published: { type: 'string' },
     'public-pages': { type: 'string' }, changes: { type: 'string' }, report: { type: 'string' },
     'timeline-baseline-root': { type: 'string' }, 'timeline-baseline': { type: 'string' }, 'timeline-fixtures-root': { type: 'string' },
-    rehearsal: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    rehearsal: { type: 'boolean' }, 'approved-release': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (options.help) {
     console.log(help);
@@ -138,10 +180,13 @@ async function main() {
   for (const key of ['ake', 'candidate', 'published', 'timeline-baseline-root']) {
     if (!options[key]) throw new Error(`缺少 --${key}。使用 --help 查看参数。`);
   }
-  if (!options['public-pages'] && !options.rehearsal) throw new Error('正式审计缺少 --public-pages');
+  const approvedRelease = options['approved-release'];
+  if (approvedRelease && (options.rehearsal || !options.changes)) throw new Error('已登记发布审计需要 --changes，不能与 --rehearsal 同用');
+  if (!options['public-pages'] && !options.rehearsal && !approvedRelease) throw new Error('正式审计缺少 --public-pages');
+  const changeDocument = options.changes ? readAkeJson(options.changes) : undefined;
   const requested = importedOperatorIds(options.changes);
   if (options.rehearsal && !requested) throw new Error('演练必须传入 --changes');
-  const hasExplicitTargets = requested?.length || (options.rehearsal && !options['public-pages']);
+  const hasExplicitTargets = requested?.length || ((options.rehearsal || approvedRelease) && !options['public-pages']);
 
   const candidate = loadShareData(options.candidate);
   const published = loadShareData(options.published);
@@ -150,7 +195,7 @@ async function main() {
     capture(() => auditOperatorValues({ operators: candidate.operators, akeDirectory: options.ake,
       publicPagesDirectory: options['public-pages'],
       requestedOperatorIds: hasExplicitTargets ? requested : undefined,
-      allowRawOnly: Boolean(options.rehearsal) })),
+      allowRawOnly: Boolean(options.rehearsal || approvedRelease) })),
     capture(() => auditLegacyMcp({ operators: candidate.operators, repoRoot })),
     capture(async () => {
       const { auditLegacyTimelines } = await import('./lib/audit-ake-legacy-timelines.mjs');
@@ -160,11 +205,12 @@ async function main() {
         timelineFixturesRoot: options['timeline-fixtures-root'] ? path.resolve(options['timeline-fixtures-root']) : repoRoot });
     }),
   ]);
-  const timelineIssues = options.rehearsal && !legacyTimelines.executionFailed
+  const approvalIssues = approvedRelease ? auditApprovedChanges(changeDocument, comparison, legacyTimelines, published, options.ake) : [];
+  const timelineIssues = (options.rehearsal || approvedRelease) && !legacyTimelines.executionFailed
     ? legacyTimelines.structuralIssues ?? legacyTimelines.issues : legacyTimelines.issues;
-  const passed = Boolean((comparison.identical || options.rehearsal) && !operatorValues.issues.length && !legacyMcp.issues.length
+  const passed = Boolean((comparison.identical || options.rehearsal || approvedRelease) && !approvalIssues.length && !operatorValues.issues.length && !legacyMcp.issues.length
     && legacyTimelines.checked === 28 && !timelineIssues.length);
-  const report = { mode: options.rehearsal ? 'rehearsal' : 'release', passed, comparison, operatorValues, legacyMcp, legacyTimelines };
+  const report = { mode: approvedRelease ? 'approved-release' : options.rehearsal ? 'rehearsal' : 'release', passed, comparison, operatorValues, legacyMcp, legacyTimelines, approvalIssues };
   if (options.report) {
     const output = path.resolve(options.report);
     const existing = fs.existsSync(output) ? fs.realpathSync(output) : output;
@@ -172,7 +218,7 @@ async function main() {
     fs.mkdirSync(path.dirname(output), { recursive: true });
     fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
   }
-  console.log(JSON.stringify({ mode: report.mode, passed, sourceVersion: operatorValues.version,
+  console.log(JSON.stringify({ mode: report.mode, passed, sourceVersion: operatorValues.version, approvalIssues,
     comparison: { identical: comparison.identical, kind: comparison.kind, firstDifferentOffset: comparison.firstDifferentOffset,
       differences: comparison.differences.length,
       candidateSha256: comparison.candidate.sha256, publishedSha256: comparison.published.sha256 },

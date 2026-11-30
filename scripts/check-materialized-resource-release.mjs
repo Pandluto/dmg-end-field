@@ -2,9 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const publicRoot = path.join(root, 'public');
+const { values } = parseArgs({ options: { public: { type: 'string' } } });
+const publicRoot = values.public ? path.resolve(values.public) : path.join(root, 'public');
 
 function read(relativePath) {
   return fs.readFileSync(path.join(publicRoot, relativePath));

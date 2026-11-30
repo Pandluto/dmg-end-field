@@ -37,3 +37,7 @@ description: "Generate and validate the public AI timeline-building reference (t
 - 关键词检查放过过「按实际倍率理解」「查看说明与面板」这类句子，要按祈使句式整体判断。
 - 模板残留「层或个目标」这种未选的单位。
 - 「减免」有两种口径（受到伤害比例和等效减免），要写清是哪一种。
+
+## 发布总审计
+
+发布前运行 `npm run pipeline:audit -- --candidate <发布 ZIP 或资源版本>`，其余参数见仓库 `AGENTS.md` 的质控一节。用 `--reference <正式构建的 api/ai/v1 目录>` 对账实际发布文件，核对同一版本、条目和档位。总表和日志写到仓库外 `../releases/audit/<资源版本>/`，发布回执附链接。

@@ -37,3 +37,7 @@ description: "New AKEData unpacked tables arrived, or operators, weapons, gear o
 - 工作台旧数据曾把段位填错位（安塔尔交换电流首段填成第二段的值），导入后要逐段核对，不只看合计。
 - 技能倍率有的按普攻等级、有的按战技等级读（提弗洛斯空射按战技等级），对照原表的技能 ID 确认。
 - 示例配装的配件槽要按槽名写，不按位置。
+
+## 发布总审计
+
+发布前运行 `npm run pipeline:audit -- --candidate <发布 ZIP 或资源版本>`，其余参数见仓库 `AGENTS.md` 的质控一节。`changes.json` 的 `pipelineApproval` 记录候选和正式资料的 SHA-256、核准的数据字段差异与历史排轴差异，和导包报告逐项一致。总表和日志写到仓库外 `../releases/audit/<资源版本>/`，发布回执附链接。

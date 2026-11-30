@@ -42,3 +42,7 @@ description: "Quality-check the workbench and its public AI reference by having 
 - 画布节点不接受普通拖放，要在画布坐标上用后台网页鼠标松开。
 - 可叠层 Buff 加上时默认满层。
 - 特殊导电是一张快照、两条同值易伤（物理和法术），先选等级和来源再创建，建好后不随表单变化。
+
+## 发布总审计
+
+发布前运行 `npm run pipeline:audit -- --candidate <发布 ZIP 或资源版本>`，其余参数见仓库 `AGENTS.md` 的质控一节。用 `--guides <xlsx / SRT 配对清单>` 检查手写攻略。清单为 `[{"xlsx":"轴表.xlsx","srt":"口播.srt"}]`，每对路径相对清单；缺配装只警告。总表和日志写到仓库外 `../releases/audit/<资源版本>/`，发布回执附链接。

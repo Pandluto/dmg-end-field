@@ -75,6 +75,8 @@
 
 **每个问题都写三件事**：原因、修法、要不要用户拍板（写成是 / 否问题）。不许只写「待确认」就结束。
 
+发布前运行 `npm run pipeline:audit -- --candidate <发布 ZIP 或资源版本> --ake <原表目录> --published <正式资料> --changes <changes.json> --timeline-baseline-root <正式结算代码工作区>`。发布的资料站构建用 `--reference <构建产物的 api/ai/v1 目录>`，有手写攻略时用 `--guides <xlsx / SRT 配对清单>`。任何一段失败都停止。总表和原始日志默认写到仓库外的 `../releases/audit/<资源版本>/`，发布回执附链接。`npm run pipeline:audit -- --help` 列出参数。
+
 ## 7. 开发和验收
 
 - 本地开发：`npm run dev`，固定 `127.0.0.1:3030`。已在运行就不要关或重启，端口被占先查是谁。
