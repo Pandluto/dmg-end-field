@@ -1,4 +1,4 @@
-import { captureLegacyLibraries, ensureReleaseView, hasCatalog, hasLegacyLibraries, hasReleaseView, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { activateOfficialCatalog, hasCatalog, hasReleaseView, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
 import { activeSlot } from '../resources/releaseCache';
 import { LOCAL_LIBRARY_CHANGED_EVENT } from '../../constants/events';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
@@ -900,11 +900,5 @@ export async function restoreOfficialCatalog(version: string, freshInstall = fal
     const archive = await fetchDefaultLocalDataArchive();
     await storeOfficialCatalog(version, archive.storage.local);
   }
-  // Upgrade version-only pins written before private entries had immutable views.
-  for (const [key] of persistentLocalStorage.entries()) {
-    const match = /^official\/([^/]+)\/def\.operator-editor\.library\.v1$/.exec(key);
-    if (match) await ensureReleaseView(match[1]);
-  }
-  if (!hasLegacyLibraries()) await captureLegacyLibraries();
-  setLatestCatalogVersion(version);
+  await activateOfficialCatalog(version);
 }

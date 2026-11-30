@@ -36,6 +36,8 @@ export function DataWorkspacePage({ startUpdate = false }: { startUpdate?: boole
             <span className="data-package-icon" aria-hidden="true"><img src="./app-icon.png" alt="" /></span>
             <div>
               <h2>官方资料</h2>
+              <p>官方资料由我们统一维护。更新后，新排轴使用新版，旧排轴沿用原版，有差异时会提醒。</p>
+              <p>改过的官方条目不会带入新版。想保留修改，请先另存为自己的条目。自己建的条目修改后，会立即用于已有排轴。</p>
               <p role={status.phase === 'failed' ? 'alert' : 'status'}>{message}</p>
             </div>
           </div>

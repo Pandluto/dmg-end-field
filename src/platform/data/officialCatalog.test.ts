@@ -1,3 +1,4 @@
+import { getBuffsByButtonId } from '../../core/services/buffService';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { OperatorDraft } from '../../core/templates/operatorTemplate';
@@ -7,7 +8,7 @@ import { persistentLocalStorage, persistentWorkspaceStorage } from '../storage/p
 import { safeSessionStorage, setRuntimeOperatorTemplateMap } from '../../utils/storage';
 import { buildRuntimeOperatorTemplateFromDraft } from '../../core/services/operatorTemplateAdapter';
 import { buildDamageReportSnapshot } from '../../core/services/damageReportService';
-import { AVAILABLE_CATALOG, captureLegacyLibraries, pinAvailableCatalog, readCatalogItem, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { AVAILABLE_CATALOG, captureLegacyLibraries, readCatalogItem, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
 import { timelineCatalogWarnings } from './timelineCatalogWarnings';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
 
@@ -91,7 +92,7 @@ try {
     ...old[key], [privateId]: { ...draft, id: privateId },
   }));
   setPrivate(oldDraft);
-  const pinned = await pinAvailableCatalog();
+  const pinned = 'new';
   const privateButton = { ...payload.skillButtonTable[button.id], characterId: privateId };
   const privateAxis = { ...payload, officialDataVersion: pinned, selectedCharacters: [privateId],
     characterInputMap: { [privateId]: payload.characterInputMap[id] }, skillButtonTable: { b: privateButton } };
@@ -100,17 +101,59 @@ try {
     const draft = JSON.parse(readCatalogItem(key, version)!)[privateId];
     return buildRuntimeOperatorTemplateFromDraft(draft).skills.find(s => s.id === skill.id)!.hits[1].levels!.L1;
   };
-  assert.equal(readPrivateRate(pinned), 1.8);
-  assert.equal(readPrivateRate(AVAILABLE_CATALOG), 0.45);
-  assert.ok(timelineCatalogWarnings(privateAxis).some(message => message.includes('本轴 1.8，新版 0.45')));
-  const edited = await pinAvailableCatalog();
-  assert.notEqual(edited, pinned);
-  assert.equal(await pinAvailableCatalog(), edited);
-  assert.equal(readPrivateRate(edited), 0.45);
-  assert.deepEqual(timelineCatalogWarnings({ ...privateAxis, officialDataVersion: edited }), []);
+  for (const version of [pinned, 'new~previous-private-hash', '', AVAILABLE_CATALOG] as const) {
+    assert.equal(readPrivateRate(version), 0.45, 'private edits are visible on every timeline');
+  }
+  assert.deepEqual(timelineCatalogWarnings(privateAxis), []);
   persistentLocalStorage.setItem(key, JSON.stringify(old[key]));
-  assert.equal(readPrivateRate(edited), 0.45);
-  assert.ok(timelineCatalogWarnings(privateAxis).some(message => message.includes('没有此干员')));
+  assert.equal(JSON.parse(readCatalogItem(key, pinned)!).privateDraft, undefined);
+
+  const buffKey = OFFICIAL_LIBRARY_KEYS[3];
+  const makeBuffs = (official: number, custom: number) => ({
+    group: { name: 'Group', items: { item: { name: 'Item', effects: {
+      public: { name: 'public', value: official, type: 'allDmgBonus' },
+      private: { name: 'private', value: custom, type: 'allDmgBonus' },
+    } } } },
+  });
+  const publisher = (value: number) => {
+    const library = makeBuffs(value, 0);
+    return { group: { ...library.group, items: { item: { name: 'Item', effects: { public: library.group.items.item.effects.public } } } } };
+  };
+  await storeOfficialCatalog('buff-old', { ...old, [buffKey]: publisher(0.1) });
+  persistentLocalStorage.setItem(buffKey, JSON.stringify(makeBuffs(0.1, 0.2)));
+  const customBuff = { id: 'attached', name: 'private', displayName: 'Private', sourceName: 'Group', source: 'local_custom',
+    type: 'allDmgBonus', value: 0.2, refCount: 1, libraryRef: JSON.stringify(['group','item','private']) };
+  const mounted = { ...payload, officialDataVersion: 'buff-old', allBuffList: [customBuff],
+    skillButtonTable: { [button.id]: { ...payload.skillButtonTable[button.id], selectedBuff: [customBuff.id] } } };
+  const beforeEdit = report(mounted).expected;
+  await storeOfficialCatalog('buff-new', { ...next, [buffKey]: publisher(0.4) });
+  setLatestCatalogVersion('buff-new');
+  assert.equal(report(mounted).expected, beforeEdit);
+  persistentLocalStorage.setItem(buffKey, JSON.stringify(makeBuffs(0.99, 0.55)));
+  assert.equal(getBuffsByButtonId(button.id)[0].value, 0.55);
+  assert.ok(buildDamageReportSnapshot().buttons[0].expected > beforeEdit);
+  assert.equal(JSON.parse(readCatalogItem(buffKey)!).group.items.item.effects.public.value, 0.1);
+  assert.equal(JSON.parse(readCatalogItem(buffKey, AVAILABLE_CATALOG)!).group.items.item.effects.public.value, 0.4);
+
+  const { libraryRef, ...copiedBuff } = customBuff;
+  const oldView = 'buff-old~previous-private-hash';
+  persistentLocalStorage.setItem(`catalog-view/${oldView}/${buffKey}`, JSON.stringify(makeBuffs(0.1, 0.2)));
+  const renamed = makeBuffs(0.99, 0.65);
+  renamed.group.items.item.effects.private.name = 'renamed';
+  persistentLocalStorage.setItem(buffKey, JSON.stringify(renamed));
+  const copiedAxis = { ...mounted, officialDataVersion: oldView, allBuffList: [copiedBuff] };
+  assert.ok(report(copiedAxis).expected > beforeEdit);
+  assert.equal(getBuffsByButtonId(button.id)[0].value, 0.65);
+  assert.equal(getBuffsByButtonId(button.id)[0].libraryRef, libraryRef);
+  const officialMount = { ...copiedBuff, id: 'candidate-add-group/item/public', name: 'former-public-name' };
+  const oldOfficialAxis = { ...copiedAxis, allBuffList: [officialMount], skillButtonTable: {
+    [button.id]: { ...mounted.skillButtonTable[button.id], selectedBuff: [officialMount.id] },
+  } };
+  report(oldOfficialAxis);
+  assert.equal(getBuffsByButtonId(button.id)[0].value, 0.1);
+
+  assert.ok(timelineCatalogWarnings({ ...oldOfficialAxis, allBuffList: getBuffsByButtonId(button.id) })
+    .some(message => message.includes('与新版不同') && message.includes('Buff')));
 
   const legacyButton = { ...payload.skillButtonTable[button.id], runtimeSkillId: 'skill-1' };
   const cosmetic = { ...next, [key]: { ...next[key], [id]: { ...next[key][id], avatarUrl: 'other.png' } } };

@@ -1,3 +1,4 @@
+import { resolveLibraryBuff } from '../../platform/data/catalogBuffs';
 /**
  * Buff Repository
  * 只负责 def.all-buff-list.v1（已选 Buff 实体表）的读写
@@ -16,7 +17,7 @@ export function getAllBuffList(): BuffList {
   const raw = safeSessionStorage.getItem(STORAGE_KEYS.ALL_BUFF_LIST);
   if (!raw) return [];
   try {
-    return normalizeStoredBuffList(JSON.parse(raw));
+    return normalizeStoredBuffList(JSON.parse(raw)).map(resolveLibraryBuff);
   } catch {
     return [];
   }

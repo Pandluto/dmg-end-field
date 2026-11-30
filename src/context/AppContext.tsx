@@ -1,3 +1,4 @@
+import { persistentLocalStorage } from '../platform/storage/persistentStorage';
 import { latestCatalogVersion } from '../platform/data/officialCatalog';
 /**
  * 应用全局状态管理
@@ -652,6 +653,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     loadCharacters();
     // web-cli proposal.save 后派发的同页事件：立即重读本地主库
     const handleLocalChanged = () => { void loadCharacters(); };
+    const unsubscribe = persistentLocalStorage.subscribe(keys => {
+      if (keys.some(isLocalOperatorLibraryStorageKey)) handleLocalChanged();
+    });
     window.addEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLocalChanged);
     // 跨页签：其他标签页写 localStorage 时触发的原生 storage 事件
     const handleStorage = (event: StorageEvent) => {
@@ -661,6 +665,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('storage', handleStorage);
     return () => {
+      unsubscribe();
       window.removeEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLocalChanged);
       window.removeEventListener('storage', handleStorage);
     };

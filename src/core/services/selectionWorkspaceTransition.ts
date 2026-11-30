@@ -1,5 +1,5 @@
 import { loadLocalOperatorCharacters } from './localOperatorAdapter';
-import { latestCatalogVersion, pinAvailableCatalog, timelineCatalogVersion } from '../../platform/data/officialCatalog';
+import { latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
 import type { Character } from '../../types';
 import type { TimelineCheckoutRef } from '../domain/timeline';
 import {
@@ -148,7 +148,7 @@ async function createNewTemporaryWorkspace(
   const timelineId = `timeline-${createdAt}-${nonce}`;
   const snapshotId = `${timelineId}-initial`;
   const documentLabel = `${options.labelPrefix || '排轴'} ${new Date(createdAt).toLocaleString('zh-CN', { hour12: false })}`;
-  const version = await pinAvailableCatalog();
+  const version = latestCatalogVersion();
   const payload = buildEmptySelectionPayload(resolveSelection(input.nextCharacters, version), version);
   const imported = await repository.importDocumentBundle({
     document: { id: timelineId, label: documentLabel, isTemporary: true, createdAt },

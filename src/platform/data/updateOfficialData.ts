@@ -2,9 +2,9 @@ import { resolvePublicPath } from '../../utils/assetResolver';
 import { fetchCurrentResourceRelease } from '../resources/resourceChannel';
 import { fetchResourcePackageManifest, stageResourcePackage, verifyInstalledResourcePackageCache } from '../resources/resourcePackage';
 import { fetchImagePackageManifest, stageImagePackage, verifyInstalledImagePackageCache } from '../resources/imagePackage';
-import { activeSlot, DATA_CACHE, IMAGE_CACHE, publishRelease, readRelease, slotCache } from '../resources/releaseCache';
+import { activeSlot, clearLegacyReleaseCaches, DATA_CACHE, IMAGE_CACHE, publishRelease, readRelease, slotCache } from '../resources/releaseCache';
 import { fetchDefaultLocalDataArchive, importNewOfficialExamples, normalizeLocalDataArchive, prepareLegacyOfficialCatalog } from './localDataPackages';
-import { captureLegacyLibraries, hasLegacyLibraries, latestCatalogVersion, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { activateOfficialCatalog, storeOfficialCatalog } from './officialCatalog';
 
 type Status = { phase: 'idle' | 'busy' | 'done' | 'failed'; message: string };
 let status: Status = { phase: 'idle', message: '' };
@@ -48,7 +48,8 @@ async function install() {
     if (dataValid && imagesValid) {
       const archive = await fetchDefaultLocalDataArchive();
       await storeOfficialCatalog(dataManifest.version, archive.storage.local, true);
-      setLatestCatalogVersion(dataManifest.version);
+      await activateOfficialCatalog(dataManifest.version);
+      await clearLegacyReleaseCaches(current);
       await finishExamples(dataManifest.version, archive);
       return;
     }
@@ -68,9 +69,9 @@ async function install() {
     report('busy', `正在更新图片 ${p.completed}/${p.total}`);
   });
   await storeOfficialCatalog(data.version, archive.storage.local, sameData);
-  if (!hasLegacyLibraries() || (!current && !latestCatalogVersion())) await captureLegacyLibraries();
   await publishRelease(next, { data, images });
-  setLatestCatalogVersion(data.version);
+  await activateOfficialCatalog(data.version);
+  await clearLegacyReleaseCaches(next);
   window.dispatchEvent(new Event('dmg-resource-status-changed'));
   await finishExamples(data.version, archive);
 }

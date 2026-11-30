@@ -1,3 +1,5 @@
+import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { BUFF_LIBRARY_STORAGE_KEY } from '../buffDraftPersistence';
 import { manualBuffSelectionNotices } from '../../core/calculators/manualOperatorBuffs';
 import { storedOperatorBuffMetadata } from '../../core/domain/operatorModifier';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
@@ -786,6 +788,7 @@ export function SkillButtonComponent({
 
   const handleApplyLocalBuffSearchResult = useCallback((entry: LocalBuffSearchResult) => {
     const result = addSkillButtonBuff(button.id, {
+      ...(entry.libraryRef && { libraryRef: entry.libraryRef }),
       name: entry.name,
       displayName: entry.displayName,
       sourceName: entry.sourceName,
@@ -1558,6 +1561,15 @@ export function SkillButtonComponent({
     }
     setSelectedAnomalySegmentKey(null);
   }, [anomalyDamageSegments, selectedAnomalySegmentKey]);
+
+  useEffect(() => {
+    if (!isModalOpen && !isInspectMode) return;
+    return persistentLocalStorage.subscribe(keys => {
+      if (!keys.includes(BUFF_LIBRARY_STORAGE_KEY)) return;
+      setCandidateBuffRefreshToken(token => token + 1);
+      loadRuntimeDamageData();
+    });
+  }, [isModalOpen, isInspectMode, loadRuntimeDamageData]);
 
   // 弹窗打开时加载数据，并设置当前选中的技能按钮
   useEffect(() => {

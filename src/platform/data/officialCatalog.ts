@@ -1,6 +1,5 @@
 import { persistentLocalStorage, persistentWorkspaceStorage } from '../storage/persistentStorage';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
-import { sha256Hex } from '../resources/resourceIntegrity';
 
 export const AVAILABLE_CATALOG = Symbol('available catalog');
 export type CatalogSelection = string | typeof AVAILABLE_CATALOG;
@@ -13,9 +12,9 @@ export function timelineCatalogVersion() { return persistentWorkspaceStorage.get
 function catalogKey(key: string, version: string) { return `official/${version}/${key}`; }
 
 export function hasCatalog(version: string) {
-  const [release, revision] = version.split('~');
-  return (!revision || persistentLocalStorage.getItem(viewKey(version)) !== null)
-    && OFFICIAL_LIBRARY_KEYS.every(key => persistentLocalStorage.getItem(catalogKey(key, release)) !== null);
+  // Older timelines appended a private-view hash to their official release.
+  const [release] = version.split('~');
+  return OFFICIAL_LIBRARY_KEYS.every(key => persistentLocalStorage.getItem(catalogKey(key, release)) !== null);
 }
 
 const ORIGINAL_VERSION = 'official/original-version';
@@ -30,72 +29,68 @@ function records(value: unknown): Records {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Records : {};
 }
 
-// Keep user-created entries available in new workspaces. An entry removed by
-// the publisher is distinguishable from a private entry if its baseline exists.
-function includePrivateEntries(current: Records, local: Records, original: Records, children: string[]): Records {
-  const merged = { ...current };
-  for (const [id, value] of Object.entries(local)) {
-    if (!Object.prototype.hasOwnProperty.call(current, id)) {
-      if (!Object.prototype.hasOwnProperty.call(original, id)) merged[id] = value;
-      continue;
-    }
-    const [child, ...rest] = children;
-    const privateChildren = child && records(value)[child];
-    if (privateChildren) {
-      const entry = records(current[id]);
-      merged[id] = { ...entry, [child]: includePrivateEntries(records(entry[child]),
-        records(privateChildren), records(records(original[id])[child]), rest) };
-    }
-  }
-  return merged;
+const LEGACY_VIEW = 'catalog-view/legacy-libraries';
+export function hasReleaseView(version: string) { return persistentLocalStorage.getItem(`catalog-view/${version}`) !== null; }
+
+// Old mounted Buffs used copied names. Their former view can identify the
+// original library entry even after its name changes in the live editor.
+export function previousTimelineBuffLibrary(): string | null {
+  const view = timelineCatalogVersion();
+  return persistentLocalStorage.getItem(`catalog-view/${view || 'legacy-libraries'}/${OFFICIAL_LIBRARY_KEYS[3]}`);
 }
 
-const combined = new Map<string, { official: string; local: string; base: string | null; result: string }>();
-function availableItem(key: string, version: string): string | null {
-  const local = persistentLocalStorage.getItem(key);
-  if (!version || !OFFICIAL_LIBRARY_KEYS.some(k => k === key)) return local;
-  const official = persistentLocalStorage.getItem(catalogKey(key, version));
-  if (!official || !local) return official ?? local;
-  const original = persistentLocalStorage.getItem(ORIGINAL_VERSION);
-  const base = original && persistentLocalStorage.getItem(catalogKey(key, original));
-  if (base === local || official === local) return official;
-  const cached = combined.get(key);
-  if (cached?.official === official && cached.local === local && cached.base === base) return cached.result;
-  let result = official;
-  try {
-    const current = records(JSON.parse(official));
-    const privateData = records(JSON.parse(local));
-    const baseline = records(JSON.parse(base || '{}'));
-    if (key === OFFICIAL_LIBRARY_KEYS[2]) {
-      result = JSON.stringify({ ...current, gearSets: includePrivateEntries(records(current.gearSets),
-        records(privateData.gearSets), records(baseline.gearSets), ['equipments']) });
-    } else {
-      result = JSON.stringify(includePrivateEntries(current, privateData, baseline,
-        key === OFFICIAL_LIBRARY_KEYS[3] ? ['items', 'effects'] : []));
-    }
-  } catch { /* A malformed private library remains in its original storage. */ }
-  combined.set(key, { official, local, base, result });
+// An unversioned timeline keeps the effective official values it had before
+// migration. Membership comes from the official release, never the private snapshot.
+function mergeEntries(published: Records, local: Records, original: Records, latest: Records,
+  children: readonly string[], captured?: Records): Records {
+  const result: Records = {};
+  for (const [id, official] of Object.entries(published)) {
+    if (captured && !Object.prototype.hasOwnProperty.call(captured, id)) continue;
+    const value = captured ? captured[id] : official;
+    const [child, ...rest] = children;
+    if (child) {
+      result[id] = { ...records(value), [child]: mergeEntries(records(records(official)[child]),
+        records(records(local[id])[child]), records(records(original[id])[child]),
+        records(records(latest[id])[child]), rest, captured && records(records(value)[child])) };
+    } else result[id] = value;
+  }
+  for (const [id, value] of Object.entries(local)) {
+    if (!Object.prototype.hasOwnProperty.call(published, id) && !Object.prototype.hasOwnProperty.call(original, id) && !Object.prototype.hasOwnProperty.call(latest, id)) result[id] = value;
+  }
   return result;
 }
 
-// A release's default view is immutable. A new timeline can pin a later
-// edition of the same release if the user has since edited private entries.
-const viewKey = (version: string) => `catalog-view/${version}`;
-const LEGACY_VIEW = 'catalog-view/legacy-libraries';
-export function hasReleaseView(version: string) { return persistentLocalStorage.getItem(viewKey(version)) !== null; }
+const parsed = (raw: string | null) => records(JSON.parse(raw || '{}'));
+type CachedLibrary = { inputs: (string | null)[]; result: string };
+const combined = new Map<string, CachedLibrary>();
 
-export function readCatalogItem(key: string, version: CatalogSelection = timelineCatalogVersion()): string | null {
-  if (version === AVAILABLE_CATALOG) return availableItem(key, latestVersion);
+export function readCatalogItem(key: string, selection: CatalogSelection = timelineCatalogVersion()): string | null {
   const local = persistentLocalStorage.getItem(key);
   if (!OFFICIAL_LIBRARY_KEYS.some(k => k === key)) return local;
-  if (!version) {
-    if (latestVersion && persistentLocalStorage.getItem(LEGACY_VIEW)) {
-      return persistentLocalStorage.getItem(`${LEGACY_VIEW}/${key}`);
-    }
-    return local;
-  }
-  return persistentLocalStorage.getItem(`${viewKey(version)}/${key}`)
-    ?? persistentLocalStorage.getItem(catalogKey(key, version.split('~')[0])) ?? local;
+  const latest = persistentLocalStorage.getItem(catalogKey(key, latestVersion));
+  const originalVersion = persistentLocalStorage.getItem(ORIGINAL_VERSION);
+  const original = originalVersion && persistentLocalStorage.getItem(catalogKey(key, originalVersion));
+  const version = selection === AVAILABLE_CATALOG ? latestVersion : selection.split('~')[0];
+  const legacy = !version && !!latestVersion && hasLegacyLibraries();
+  const official = legacy ? original ?? latest : persistentLocalStorage.getItem(catalogKey(key, version));
+  if (!official) return local;
+  const captured = legacy ? persistentLocalStorage.getItem(`${LEGACY_VIEW}/${key}`) ?? '{}' : null;
+  if (!legacy && (!local || local === original || local === official)) return official;
+  const inputs = [official, local, original, latest, captured];
+  const cacheKey = key + '/' + version;
+  const cached = combined.get(cacheKey);
+  if (cached && inputs.every((v, i) => cached.inputs[i] === v)) return cached.result;
+  try {
+    const pub = parsed(official), live = parsed(local), base = parsed(original), next = parsed(latest);
+    const saved = captured === null ? undefined : parsed(captured);
+    const merged = key === OFFICIAL_LIBRARY_KEYS[2]
+      ? { ...(saved ?? pub), gearSets: mergeEntries(records(pub.gearSets), records(live.gearSets),
+        records(base.gearSets), records(next.gearSets), ['equipments'], saved && records(saved.gearSets)) }
+      : mergeEntries(pub, live, base, next, key === OFFICIAL_LIBRARY_KEYS[3] ? ['items', 'effects'] : [], saved);
+    const result = JSON.stringify(merged);
+    combined.set(cacheKey, { inputs, result });
+    return result;
+  } catch { return captured ?? official; }
 }
 
 export async function captureLegacyLibraries() {
@@ -113,33 +108,20 @@ export function hasLegacyLibraries() {
   return persistentLocalStorage.getItem(LEGACY_VIEW) !== null;
 }
 
-function saveView(version: string, release: string, values: (string | null)[]) {
-  OFFICIAL_LIBRARY_KEYS.forEach((key, i) => {
-    const value = values[i];
-    if (value !== null && value !== persistentLocalStorage.getItem(catalogKey(key, release))) {
-      persistentLocalStorage.setItem(`${viewKey(version)}/${key}`, value);
+export async function activateOfficialCatalog(version: string) {
+  if (!hasLegacyLibraries()) {
+    // A fresh install also needs initial editable libraries for the data editors.
+    if (OFFICIAL_LIBRARY_KEYS.every(key => persistentLocalStorage.getItem(key) === null)) {
+      for (const key of OFFICIAL_LIBRARY_KEYS) {
+        const value = persistentLocalStorage.getItem(catalogKey(key, version));
+        if (value !== null) persistentLocalStorage.setItem(key, value);
+      }
     }
-  });
-  persistentLocalStorage.setItem(viewKey(version), '1');
-}
-
-export async function ensureReleaseView(version: string) {
-  if (!hasReleaseView(version)) {
-    saveView(version, version, OFFICIAL_LIBRARY_KEYS.map(key => availableItem(key, version)));
+    await captureLegacyLibraries();
   }
+  await rememberOriginalCatalog(version);
   await persistentLocalStorage.flush();
-}
-
-export async function pinAvailableCatalog(): Promise<string> {
-  const release = latestVersion;
-  if (!release) return '';
-  const values = OFFICIAL_LIBRARY_KEYS.map(key => availableItem(key, release));
-  if (values.every((value, i) => value === readCatalogItem(OFFICIAL_LIBRARY_KEYS[i], release))) return release;
-  const digest = await sha256Hex(new TextEncoder().encode(JSON.stringify(values)));
-  const revision = `${release}~${digest}`;
-  if (!persistentLocalStorage.getItem(viewKey(revision))) saveView(revision, release, values);
-  await persistentLocalStorage.flush();
-  return revision;
+  setLatestCatalogVersion(version);
 }
 
 export async function storeOfficialCatalog(version: string, local: Record<string, unknown>, repairVerifiedRelease = false) {
@@ -155,5 +137,6 @@ export async function storeOfficialCatalog(version: string, local: Record<string
   for (const [name, serialized] of entries) {
     if (persistentLocalStorage.getItem(name) !== serialized) persistentLocalStorage.setItem(name, serialized);
   }
-  await ensureReleaseView(version);
+  if (!hasReleaseView(version)) persistentLocalStorage.setItem(`catalog-view/${version}`, '1');
+  await persistentLocalStorage.flush();
 }

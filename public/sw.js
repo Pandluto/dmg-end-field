@@ -208,8 +208,8 @@ async function readInstalledPackage(request, cacheName) {
     const pointer = await index.match('/__dmg_official_active');
     const slot = await pointer?.text();
     const activeName = slot === 'a' || slot === 'b' ? cacheName + '-' + slot : cacheName;
-    const cache = await caches.open(activeName);
-    const cached = await cache.match(request);
+    const cache = !caches.has || await caches.has(activeName) ? await caches.open(activeName) : null;
+    const cached = await cache?.match(request);
     if (cached) return cached;
   } catch {
     // Keep the online path available when Cache Storage is unavailable.

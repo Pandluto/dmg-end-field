@@ -160,7 +160,9 @@ export async function verifyInstalledResourcePackageCache(
   }
 
   try {
-    const cache = await caches.open(slotCache(DATA_CACHE, slot));
+    const name = slotCache(DATA_CACHE, slot);
+    if (caches.has && !await caches.has(name)) return false;
+    const cache = await caches.open(name);
     const expectedUrls = new Set(
       installed.manifest.files.map((entry) => absoluteResourceCacheUrl(entry.path)),
     );

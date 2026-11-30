@@ -424,7 +424,9 @@ export async function verifyInstalledImagePackageCache(
   }
 
   try {
-    const cache = await caches.open(slotCache(IMAGE_CACHE, slot));
+    const name = slotCache(IMAGE_CACHE, slot);
+    if (caches.has && !await caches.has(name)) return false;
+    const cache = await caches.open(name);
     const cachedRequests = await cache.keys();
     const cachedByUrl = new Map(cachedRequests.map((request) => [request.url, request]));
     const verificationBatchSize = verifyBodies ? 8 : 32;
@@ -671,9 +673,9 @@ export async function stageImagePackage(
   manifest: ImagePackageManifest, target: Cache, onProgress?: (progress: ImageInstallProgress) => void,
 ): Promise<InstalledImagePackage> {
   const installed = await readInstalledImagePackage();
-  const previous = await caches.open(slotCache(IMAGE_CACHE, await activeSlot()));
-  const plan = installed && await planIncrementalInstall(installed, manifest, previous);
-  if (plan && installed) {
+  const previous = installed && await caches.open(slotCache(IMAGE_CACHE, await activeSlot()));
+  const plan = installed && previous && await planIncrementalInstall(installed, manifest, previous);
+  if (plan && installed && previous) {
     for (const entry of installed.manifest.files) {
       const path = absoluteImageCacheUrl(entry.path);
       const response = await previous.match(path);

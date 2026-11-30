@@ -35,7 +35,13 @@ export async function publishRelease(slot: ReleaseSlot, release: InstalledReleas
   await index.put(POINTER, new Response(slot));
 }
 
+// Call after verifying both packages. A failed publication leaves both legacy caches readable.
+export async function clearLegacyReleaseCaches(verifiedSlot: ReleaseSlot) {
+  if (await activeSlot() !== verifiedSlot) return;
+  await Promise.all([DATA_CACHE, IMAGE_CACHE].map(name => caches.delete(name)));
+}
+
 export async function clearReleaseCaches() {
-  await Promise.all([RELEASE_INDEX, slotCache(DATA_CACHE, 'a'), slotCache(DATA_CACHE, 'b'),
+  await Promise.all([RELEASE_INDEX, DATA_CACHE, IMAGE_CACHE, slotCache(DATA_CACHE, 'a'), slotCache(DATA_CACHE, 'b'),
     slotCache(IMAGE_CACHE, 'a'), slotCache(IMAGE_CACHE, 'b')].map(name => caches.delete(name)));
 }

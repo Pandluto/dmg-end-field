@@ -1,4 +1,4 @@
-import { activeSlot } from '../../platform/resources/releaseCache';
+import { activeSlot, clearLegacyReleaseCaches } from '../../platform/resources/releaseCache';
 import { useCallback, useEffect, useState } from 'react';
 import App from '../../App';
 import { AppProvider } from '../../context/AppContext';
@@ -82,7 +82,9 @@ export function WebBootstrap() {
       setInstalledPackage(installed);
       setInstalledImagePackage(imagePackage);
       const complete = Boolean(installed && imagePackage);
-      if (complete && !await activeSlot() && !hasAnyAppliedIndependentLibraries()) {
+      const slot = await activeSlot();
+      if (complete && slot) await clearLegacyReleaseCaches(slot);
+      if (complete && !slot && !hasAnyAppliedIndependentLibraries()) {
         await applyDefaultLocalDataPackage({ backup: false });
       }
       if (installed) await restoreOfficialCatalog(installed.version);

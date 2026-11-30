@@ -88,9 +88,14 @@ try {
   persistentLocalStorage.flush = async () => {};
   setLatestCatalogVersion('');
   db.prepare('INSERT INTO app_meta VALUES (?, ?)').run('active_local_data_package', 'share:' + legacyPackage);
+  await (await caches.open(DATA_CACHE)).put(dataPath, new Response('legacy data'));
+  await (await caches.open(IMAGE_CACHE)).put(imagePath, new Response('legacy image'));
+  await (await caches.open('private-test-cache')).put('/mine', new Response('mine'));
   await assert.rejects(updateOfficialData(), /pointer write failed/);
   assert.equal(latestCatalogVersion(), '');
   assert.equal(await activeSlot(), undefined);
+  assert.equal(await caches.has(DATA_CACHE), true);
+  assert.equal(await caches.has(IMAGE_CACHE), true);
   await restoreOfficialCatalog(legacyVersion);
   assert.equal(latestCatalogVersion(), '', 'reopening after a failed migration cannot enable a staged release');
   assert.equal(db.prepare('SELECT count(*) AS n FROM timeline_archives').get()!.n, 2);
@@ -98,6 +103,10 @@ try {
   failPublish = false;
   await assert.rejects(updateOfficialData(), /示例排轴尚未导入完成/);
   assert.equal(await activeSlot(), 'a');
+  assert.equal(await caches.has(DATA_CACHE), false);
+  assert.equal(await caches.has(IMAGE_CACHE), false);
+  assert.equal(await caches.has('private-test-cache'), true);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM local_data_packages').get()!.n, 1);
   failExample = false;
   const downloadsBeforeRetry = fileDownloads;
   await updateOfficialData();

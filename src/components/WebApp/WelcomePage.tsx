@@ -1,26 +1,8 @@
-import { activeSlot } from '../../platform/resources/releaseCache';
-import { updateOfficialData } from '../../platform/data/updateOfficialData';
-import { useEffect, useMemo, useState } from 'react';
-import {
-  fetchResourcePackageManifest,
-  readInstalledResourcePackage,
-  installDefaultResourcePackage,
-  type InstalledResourcePackage,
-  type ResourceInstallProgress,
-  type ResourcePackageManifest,
-} from '../../platform/resources/resourcePackage';
-import {
-  fetchImagePackageManifest,
-  installDefaultImagePackage,
-  readInstalledImagePackage,
-  type ImageInstallProgress,
-  type InstalledImagePackage,
-} from '../../platform/resources/imagePackage';
-import {
-  applyDefaultLocalDataPackage,
-  restoreOfficialCatalog,
-  hasAnyAppliedIndependentLibraries,
-} from '../../platform/data/localDataPackages';
+import { officialUpdateStatus, subscribeOfficialUpdate, updateOfficialData } from '../../platform/data/updateOfficialData';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { fetchResourcePackageManifest, readInstalledResourcePackage, type InstalledResourcePackage,
+  type ResourcePackageManifest } from '../../platform/resources/resourcePackage';
+import { readInstalledImagePackage, type InstalledImagePackage } from '../../platform/resources/imagePackage';
 import {
   fetchCurrentResourceRelease,
   type ResourceReleaseContext,
@@ -35,26 +17,12 @@ interface WelcomePageProps {
   ) => void;
 }
 
-type CombinedProgress =
-  | ({ packageLabel: '基础数据' } & ResourceInstallProgress)
-  | ({ packageLabel: '图片资源' } & ImageInstallProgress);
-
-function formatBytes(value: number): string {
-  if (value < 1024 * 1024) return `${Math.max(1, Math.round(value / 1024))} KB`;
-  return `${(value / 1024 / 1024).toFixed(1)} MB`;
-}
-
 export function WelcomePage({ onInstalled }: WelcomePageProps) {
-  const [progress, setProgress] = useState<CombinedProgress | null>(null);
+  const status = useSyncExternalStore(subscribeOfficialUpdate, officialUpdateStatus);
   const [isInstalling, setIsInstalling] = useState(false);
   const [error, setError] = useState('');
   const [availablePackage, setAvailablePackage] = useState<ResourcePackageManifest | null>(null);
   const [availableSource, setAvailableSource] = useState<ResourceReleaseContext['source'] | null>(null);
-  const percentage = useMemo(() => {
-    if (!progress?.totalBytes) return 0;
-    return Math.min(100, Math.round(progress.downloadedBytes / progress.totalBytes * 100));
-  }, [progress]);
-
   useEffect(() => {
     let cancelled = false;
     void fetchCurrentResourceRelease()
@@ -75,33 +43,11 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
     setIsInstalling(true);
     setError('');
     try {
-      if (await activeSlot() || hasAnyAppliedIndependentLibraries()) {
-        await updateOfficialData();
-        const [data, images] = await Promise.all([readInstalledResourcePackage(), readInstalledImagePackage()]);
-        if (!data || !images) throw new Error('资料校验未完成，请重试。');
-        await initializeWebImageLibrary();
-        onInstalled(data, images);
-        return;
-      }
-      const installed = await installDefaultResourcePackage((next) => {
-        setProgress({ ...next, packageLabel: '基础数据' });
-      });
-      const [installedImages, latestImageManifest] = await Promise.all([
-        readInstalledImagePackage(),
-        fetchImagePackageManifest(),
-      ]);
-      const images = (
-        installedImages?.version === latestImageManifest.version
-        && installedImages.manifest.archive.sha256 === latestImageManifest.archive.sha256
-      )
-        ? installedImages
-        : await installDefaultImagePackage((next) => {
-          setProgress({ ...next, packageLabel: '图片资源' });
-        });
+      await updateOfficialData();
+      const [data, images] = await Promise.all([readInstalledResourcePackage(), readInstalledImagePackage()]);
+      if (!data || !images) throw new Error('资料校验未完成，请重试。');
       await initializeWebImageLibrary();
-      await applyDefaultLocalDataPackage({ backup: false, replacePackage: true });
-      await restoreOfficialCatalog(installed.version, true);
-      onInstalled(installed, images);
+      onInstalled(data, images);
     } catch (installError) {
       setError(installError instanceof Error ? installError.message : String(installError));
     } finally {
@@ -162,16 +108,7 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
                 : '正在读取图片清单'}
             </span>
           </div>
-          {progress && (
-            <div className="install-progress">
-              <div className="progress-meta">
-                <span>{progress.packageLabel} · {percentage}%</span>
-                <span>{formatBytes(progress.downloadedBytes)} / {formatBytes(progress.totalBytes)}</span>
-              </div>
-              <div className="progress-track"><span style={{ width: `${percentage}%` }} /></div>
-              <p>{progress.currentPath}</p>
-            </div>
-          )}
+          {isInstalling && <p role="status">{status.message}</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-action" type="button" onClick={handleInstall} disabled={isInstalling}>
             {isInstalling ? '下载并校验中…' : '下载完整资料并开始'}

@@ -41,12 +41,15 @@ function equipmentIndex(library: Row) {
   }
   return index;
 }
-function effectsByName(groups: Row) {
+function effectIndex(groups: Row) {
   const result = new Map<string, Row>();
-  for (const group of Object.values(groups).map(row)) {
-    for (const item of Object.values(row(group.items)).map(row)) {
+  for (const [groupId, groupValue] of Object.entries(groups)) {
+    const group = row(groupValue);
+    for (const [itemId, itemValue] of Object.entries(row(group.items))) {
+      const item = row(itemValue);
       for (const [key, effect] of Object.entries(row(item.effects))) {
         const e = row(effect);
+        result.set(JSON.stringify([groupId, itemId, key]), e);
         result.set(JSON.stringify([e.sourceName || item.sourceName || group.sourceName || group.name, e.name || key]), e);
       }
     }
@@ -134,10 +137,10 @@ export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[
     }
   }
   const usedBuffs = new Set(buttons.flatMap(button => button.selectedBuff || []));
-  const oldEffects = effectsByName(buffs.old);
-  const newEffects = effectsByName(buffs.next);
+  const oldEffects = effectIndex(buffs.old);
+  const newEffects = effectIndex(buffs.next);
   for (const buff of payload.allBuffList.filter(buff => usedBuffs.has(buff.id))) {
-    const key = JSON.stringify([buff.sourceName, buff.name]);
+    const key = buff.libraryRef || JSON.stringify([buff.sourceName, buff.name]);
     if (differs(oldEffects.get(key), newEffects.get(key))) warnings.add(`Buff「${buff.displayName || buff.name}」与新版不同。`);
   }
   return [...warnings];
