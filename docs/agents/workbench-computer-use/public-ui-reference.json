@@ -1,0 +1,16 @@
+[
+  { "page": "选人", "role": "heading", "name": "选择干员", "behavior": "出战队列显示已选人数和入队顺序。" },
+  { "page": "选人", "role": "button", "name": "开始排轴", "behavior": "选定的队伍进入排轴工作区。" },
+  { "page": "排轴", "role": "button", "name": "干员配置", "behavior": "页面显示武器、装备、技能和角色配置。" },
+  { "page": "干员配置", "role": "button", "name": "选择武器", "behavior": "弹窗列出当前干员可用的武器。" },
+  { "page": "干员配置", "role": "button", "name": "选择配件", "behavior": "装备弹窗包含装备搜索框和按套装筛选。" },
+  { "page": "技能排轴详情", "role": "button", "name": "添加 Buff", "behavior": "面板显示 Buff、异常伤害及异常状态的页签。" },
+  { "page": "异常状态区", "role": "checkbox", "name": "特殊导电（物理与法术易伤）", "behavior": "特殊导电快照同时包含物理易伤和法术易伤。" },
+  { "page": "异常状态区", "role": "button", "name": "创建快照", "behavior": "快照出现在已选状态区，记录当时选择的来源和等级。修改表单不会改写已创建的快照。" },
+  { "page": "异常伤害", "role": "button", "name": "加入蓝框", "behavior": "选中的异常伤害出现在动作详情和 Hit 列表。" },
+  { "page": "技能排轴详情", "role": "button", "name": "禁用本段", "behavior": "选中的 Hit 从该动作的伤害计算中移除。" },
+  { "page": "排轴", "role": "button", "name": "计算伤害", "behavior": "伤害报表显示总伤害和分项统计。" },
+  { "page": "排轴", "role": "button", "name": "导出", "behavior": "打开恢复排轴窗口中的 SQLite 工作区列表。" },
+  { "page": "SQLite 工作区列表", "role": "button", "name": "导出本地存档", "behavior": "选定工作区写入浏览器本地存档库。" },
+  { "page": "第二个排轴标签页", "role": "heading", "name": "另一个标签页正在编辑", "behavior": "同一浏览器存储空间内存在写入连接时，其他标签页显示工作区已占用。" }
+]

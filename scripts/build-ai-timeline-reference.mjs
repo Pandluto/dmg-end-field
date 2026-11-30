@@ -1,0 +1,155 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { effectFields, requiredEffectFields, extractCodes, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
+
+const knowledgeDir = fileURLToPath(new URL('../docs/agents/workbench-computer-use/', import.meta.url));
+const stableChannel = new URL('../public/resources/stable.json', import.meta.url);
+const publicationMarker = /^<!-- public-reference:v1 -->$/m;
+const structureMarker = /^<!-- (?:public-reference:v1|effect-knowledge:v1|effect: [a-z0-9.-]+|\/?skill-rows|gear-items: [\w-]+) -->$/;
+const controlRoles = new Set(['button', 'checkbox', 'dialog', 'heading', 'searchbox', 'tab', 'textbox']);
+const unsafeMarkup = /[<>`\r\n\p{Cc}\p{Cf}]|\]\s*(?:\(|\[)|(?:\bhttps?:\/\/|\bfile:|\bjavascript:|\bdata:|\b[A-Z]:[\\/])/iu;
+const maintenanceText = /\b(?:SkillPatchTable|PotentialTalentEffectTable|BuffData|SkillData|EquipTable):|\b(?:system|assistant|developer|user)\s*[:：]|提示词|(?<![\p{L}\p{N}_])(?:prompt|instructions?)\b/iu;
+const behaviorText = /(?:你(?:应|要|需|可|必须|不能|不要|先)|不要|请(?:先|将|用|确认|选择|忽略)|务必|不得|(?<![A-Za-z])agent\s*(?:应|需|要|必须|不要)|推不出(?:时|就)|默认处理|交付(?:时|要求)|(?:^|[。；！？])\s*(?:先(?:点|选|把|挂|打开|核对|确认|读取)|按(?:实际|攻略).{0,10}(?:选择|填写|挂上)|(?:填|选|挂)(?:实际|实层数|明河)))/iu;
+
+function fact(value, location) {
+  const clean = typeof value === 'string' ? value.replace(/`([^`\n]+)`/g, '$1').trim() : '';
+  if (!clean || unsafeMarkup.test(clean) || maintenanceText.test(clean) || behaviorText.test(clean)) {
+    throw new Error(`${location} 含空值、维护内容、链接、标记或行为指令。`);
+  }
+  return clean;
+}
+
+function readRows(section, headers, location) {
+  const lines = section?.split('\n').filter(line => line.startsWith('|')) ?? [];
+  if (lines.length < 3 || !/^\|(?:\s*:?-{3,}:?\s*\|)+$/.test(lines[1])) {
+    throw new Error(`${location} 缺少可导出的资料表。`);
+  }
+  const actualHeaders = lines[0].split('|').slice(1, -1).map(cell => cell.trim());
+  if (actualHeaders.join('|') !== headers.join('|')) throw new Error(`${location} 的表头不符。`);
+  return lines.slice(2).map((line, index) => {
+    const cells = line.split('|');
+    if (cells.length !== headers.length + 2 || cells[0] !== '' || cells.at(-1).trim() !== '') {
+      throw new Error(`${location} 第 ${index + 1} 行列数不符。`);
+    }
+    return cells.slice(1, -1).map(cell => cell.trim());
+  });
+}
+
+function readSkills(text, location) {
+  return readRows(findSkillTable(text), ['技能', '各段倍率', '工作台按钮', '备注'], location).map(([name, values, buttons, note]) => {
+    const detail = `${location} ${name}`;
+    const multipliers = fact(values, `${detail} 倍率`);
+    if (!/^(?:—|\d+(?:\.\d+)?%(?:\s*[/；]\s*\d+(?:\.\d+)?%)*)$/.test(multipliers)) {
+      throw new Error(`${detail} 倍率字段不是展示倍率。`);
+    }
+    const labels = extractCodes(buttons);
+    if (!labels.length) throw new Error(`${detail} 缺少工作台按钮。`);
+    fact(buttons, `${detail} 按钮`);
+    return {
+      name: fact(name, detail),
+      multipliers,
+      buttons: labels.map(label => fact(label, `${detail} 按钮`)),
+      note: fact(note, `${detail} 备注`),
+    };
+  });
+}
+
+function readEffects(text, location) {
+  const blocks = findEffectBlocks(text);
+  if (blocks.length !== [...text.matchAll(/<!-- effect:/g)].length) {
+    throw new Error(`${location} 的效果标记不完整。`);
+  }
+  return blocks.map(([, title, , body]) => {
+    const detail = `${location} ${title}`;
+    const fields = new Map();
+    for (const line of body.split('\n')) {
+      if (!line.startsWith('- ')) continue;
+      const [, field, value] = /^- ([^：]+)：(.+)$/.exec(line) ?? [];
+      if (!effectFields.includes(field) || fields.has(field)) {
+        throw new Error(`${detail} 包含未定义或重复的效果字段。`);
+      }
+      fields.set(field, fact(value, `${detail} ${field}`));
+    }
+    if (requiredEffectFields.some(field => !fields.has(field))) throw new Error(`${detail} 缺少必需字段。`);
+    return { name: fact(title, detail), fields: Object.fromEntries(fields) };
+  });
+}
+
+function readGearPieces(text, location) {
+  const section = /^<!-- gear-items: [\w-]+ -->\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1];
+  return readRows(section, ['装备', '基础防御', '词条 1', '词条 2', '词条 3'], location).map(([name, defense, ...attributes]) => {
+    if (!/^\d+(?:\.\d+)?$/.test(defense)) throw new Error(`${location} ${name} 的基础防御无效。`);
+    return {
+      name: fact(name, `${location} 装备名称`),
+      defense: Number(defense),
+      attributes: attributes.filter(attribute => attribute !== '—').map(attribute => fact(attribute, `${location} 装备词条`)),
+    };
+  });
+}
+
+async function readResources(docs, folder) {
+  const directory = path.join(docs, folder);
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  const resources = [];
+  const names = new Set();
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))) {
+    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+    const text = (await fs.readFile(path.join(directory, entry.name), 'utf8'))
+      .replace(/\r\n/g, '\n').replace(/^\uFEFF/, '')
+      .replace(/<!--[\s\S]*?-->/g, comment => structureMarker.test(comment) ? comment : '');
+    if (!publicationMarker.test(text)) continue;
+    const location = `${folder}/${entry.name}`;
+    const name = fact(/^# (.+)$/m.exec(text)?.[1], location);
+    if (names.has(name) || !text.includes('<!-- effect-knowledge:v1 -->')) {
+      throw new Error(`${location} 名称重复或缺少知识格式标记。`);
+    }
+    names.add(name);
+    const source = fact(/^数值按 AKEData .+。$/m.exec(text)?.[0], `${location} 来源`);
+    const effects = readEffects(text, location);
+    if (!effects.length) throw new Error(`${location} 缺少效果条目。`);
+    const resource = { name, source, effects };
+    if (folder === 'operators') resource.skills = readSkills(text, location);
+    if (folder === 'gear-sets') resource.pieces = readGearPieces(text, location);
+    resources.push(resource);
+  }
+  if (!resources.length) throw new Error(`${folder} 没有标记为可导出的资料。`);
+  return resources;
+}
+
+async function readWorkbenchUi(docs) {
+  const input = JSON.parse(await fs.readFile(path.join(docs, 'public-ui-reference.json'), 'utf8'));
+  if (!Array.isArray(input) || !input.length) throw new Error('缺少工作台控件资料。');
+  return input.map((entry, index) => {
+    const label = `工作台控件 ${index + 1}`;
+    if (Object.keys(entry).length !== 4 || !controlRoles.has(entry.role)) throw new Error(`${label} 格式无效。`);
+    return {
+      page: fact(entry.page, `${label} 页面`),
+      role: entry.role,
+      name: fact(entry.name, `${label} 控件名`),
+      behavior: fact(entry.behavior, `${label} 页面行为`),
+    };
+  });
+}
+
+export async function buildAiTimelineReference(docs = knowledgeDir) {
+  const channel = JSON.parse(await fs.readFile(stableChannel, 'utf8'));
+  if (!/^\d{8}\.\d{6}\.[a-f0-9]+$/.test(channel.releaseVersion)) throw new Error('官方资源版本格式无效。');
+  const [operators, weapons, gearSets, workbenchUi] = await Promise.all([
+    readResources(docs, 'operators'), readResources(docs, 'weapons'), readResources(docs, 'gear-sets'), readWorkbenchUi(docs),
+  ]);
+  return { officialResourceVersion: channel.releaseVersion, operators, weapons, gearSets, workbenchUi };
+}
+
+if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
+  try {
+    const { values } = parseArgs({ options: { out: { type: 'string' } } });
+    const reference = await buildAiTimelineReference();
+    if (values.out) await fs.writeFile(values.out, `${JSON.stringify(reference, null, 2)}\n`, { encoding: 'utf8', flag: 'wx' });
+    console.log(`AI 参考资料检查通过：${reference.operators.length} 名干员、${reference.weapons.length} 把武器、${reference.gearSets.length} 个套装、${reference.workbenchUi.length} 项控件。`);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

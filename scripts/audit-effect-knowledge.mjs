@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { effectFields as fieldsInOrder, requiredEffectFields as required, extractCodes, findSkillTable, findEffectBlocks } from './effect-knowledge-format.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const defaultDocs = path.join(root, 'docs/agents/workbench-computer-use');
@@ -18,10 +19,6 @@ if (values.help) {
 }
 if (!values.ake) throw new Error('请用 --ake 指定待核版本的本地原表目录。');
 
-const fieldsInOrder = [
-  '效果', '条件', '持续和层数', '叠加和刷新', '内置冷却', '快照或实时', '消耗', '对象', '乘区', '工作台', '可信度',
-];
-const required = ['效果', '工作台', '可信度'];
 const numberFields = ['效果', '条件', '持续和层数', '内置冷却', '消耗'];
 const tableNames = new Set(['SkillPatchTable', 'PotentialTalentEffectTable', 'EquipSuitTable', 'BuffData', 'SkillData', 'EquipTable']);
 const tableCache = new Map();
@@ -31,7 +28,6 @@ const workbenchDifferences = [];
 const stats = { pages: 0, effects: 0, skillRows: 0, sourceKeys: 0, numericValues: 0, buttons: 0, gearPieces: 0, loadouts: 0 };
 const read = file => fs.readFile(file, 'utf8');
 const readJson = async file => JSON.parse((await read(file)).replace(/^\uFEFF/, ''));
-const extractCodes = value => [...value.matchAll(/\x60([^\x60]+)\x60/g)].map(m => m[1]);
 const sourceComments = value => [...value.matchAll(/<!-- src: ([^\n]+?) -->/g)].map(match => match[1]);
 const splitSources = value => value.split(' · ');
 const withIssue = async (location, code, fn) => {
@@ -222,13 +218,13 @@ async function auditEffect(location, heading, lines, prefix) {
 }
 
 async function auditSkillRows(file, text, prefix) {
-  const section = /<!-- skill-rows -->\n([\s\S]*?)<!-- \/skill-rows -->/.exec(text);
+  const section = findSkillTable(text);
   if (!section) {
     if (text.includes('<!-- skill-rows -->')) issues.push({file, code: 'invalid-skill-table', message: '技能表缺少结束标记。'});
     return;
   }
   const operator = operators.get(path.basename(file, '.md'));
-  for (const line of section[1].split('\n').filter(line => line.startsWith('|'))) {
+  for (const line of section.split('\n').filter(line => line.startsWith('|'))) {
     const [action, valuesCell, buttons, note, ...rest] = line.slice(1, -1).split('|').map(cell => cell.trim());
     if (action === '技能' || /^-+$/.test(action)) continue;
     const location = {file, effect: action};
@@ -326,7 +322,7 @@ for (const folder of ['operators', 'weapons', 'gear-sets']) {
     if (!text.includes('<!-- effect-knowledge:v1 -->')) continue;
     const prefix = /<!-- ake-prefix: ([\w-]+) -->/.exec(text)?.[1];
     stats.pages++;
-    const blocks = [...text.matchAll(/^### (.+)\n<!-- effect: ([a-z0-9.-]+) -->\n([\s\S]+?)(?=^#{2,3} |$(?![\s\S]))/gm)];
+    const blocks = findEffectBlocks(text);
     if (!blocks.length && !text.includes('<!-- skill-rows -->') && !text.includes('<!-- gear-items:')) {
       issues.push({ file, code: 'empty-page', message: '没有可核验的条目。' });
     }
