@@ -4,9 +4,13 @@ import { latestCatalogVersion } from '../../platform/data/officialCatalog';
 import { readActiveLocalDataVersion } from '../../platform/data/localDataPackages';
 import { fetchResourcePackageManifest } from '../../platform/resources/resourcePackage';
 import { readInstalledImagePackage, fetchImagePackageManifest } from '../../platform/resources/imagePackage';
+import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdate';
+import { getAppHostExtension } from '../../platform/host/appHost';
+import { LocalDataRecovery } from './LocalDataRecovery';
 
 export function DataWorkspacePage({ startUpdate = false }: { startUpdate?: boolean }) {
   const status = useSyncExternalStore(subscribeOfficialUpdate, officialUpdateStatus);
+  const { state: pageVersion, update: updatePage } = usePageVersionUpdate(getAppHostExtension().ui?.showPageVersionUpdate !== false);
   const [availability, setAvailability] = useState('');
   const started = useRef(false);
   useEffect(() => {
@@ -37,7 +41,7 @@ export function DataWorkspacePage({ startUpdate = false }: { startUpdate?: boole
             <div>
               <h2>官方资料</h2>
               <p>官方资料由我们统一维护。更新后，新排轴使用新版，旧排轴沿用原版，有差异时会提醒。</p>
-              <p>改过的官方条目不会带入新版。想保留修改，请先另存为自己的条目。自己建的条目修改后，会立即用于已有排轴。</p>
+              <p>当前资料版本 {latestCatalogVersion() || '正在读取'}</p>
               <p role={status.phase === 'failed' ? 'alert' : 'status'}>{message}</p>
             </div>
           </div>
@@ -49,6 +53,13 @@ export function DataWorkspacePage({ startUpdate = false }: { startUpdate?: boole
           </div>
         </div>
       </section>
+      {['update-available', 'update-failed', 'updating'].includes(pageVersion.phase) && <section className="data-package-panel">
+        <div className="data-package-main">
+          <div><h3>工作台程序 {pageVersion.latestVersionLabel}</h3><p role="status">{pageVersion.error || '程序更新完成后会重新载入工作台。'}</p></div>
+          <div className="data-package-actions"><button type="button" disabled={status.phase === 'busy' || pageVersion.phase === 'updating'} onClick={() => void updatePage()}>更新程序并重新载入</button></div>
+        </div>
+      </section>}
+      <LocalDataRecovery updateBusy={status.phase === 'busy' || pageVersion.phase === 'updating'} />
     </div>
   );
 }

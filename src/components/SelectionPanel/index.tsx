@@ -12,7 +12,7 @@ import {
 import { LOCAL_LIBRARY_CHANGED_EVENT } from '../../constants/events';
 import { Character } from '../../types';
 import { normalizeAssetUrl } from '../../utils/assetResolver';
-import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import { APP_ROUTE_PATHS, isDeveloperMode, navigateToAppPath } from '../../utils/appRoute';
 import { useTimelineSession } from '../../agentKernel/timelineRepository/useTimelineSession';
 import './SelectionPanel.css';
 
@@ -189,9 +189,9 @@ export function SelectionPanel() {
             <button type="button" className="selection-ghost-button" onClick={refreshLocalCharacters}>
               刷新
             </button>
-            <button type="button" className="selection-ghost-button" onClick={openOperatorDraft}>
+            {isDeveloperMode() && <button type="button" className="selection-ghost-button" onClick={openOperatorDraft}>
               编辑干员
-            </button>
+            </button>}
           </div>
         </header>
 
@@ -235,7 +235,7 @@ export function SelectionPanel() {
                   className="selection-new-archive-button"
                   onClick={handleCreateDetachedWorkspace}
                   disabled={draftCharacters.length === 0 || pendingWorkspaceAction !== null}
-                  title="先自动保存当前排轴，再以所选队伍创建独立 SQLite"
+                  title="先自动保存当前排轴，再以所选队伍创建独立排轴"
                 >
                   {pendingWorkspaceAction === 'detached' ? '正在新建…' : '新建存档'}
                 </button>
@@ -269,9 +269,9 @@ export function SelectionPanel() {
             {localCharacters.length === 0 ? (
               <div className="selection-empty">
                 <strong>干员资料尚未载入</strong>
-                <button type="button" className="selection-ghost-button" onClick={openOperatorDraft}>
+                {isDeveloperMode() ? <button type="button" className="selection-ghost-button" onClick={openOperatorDraft}>
                   新建干员
-                </button>
+                </button> : <button type="button" className="selection-ghost-button" onClick={() => navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace)}>打开官方资料更新</button>}
               </div>
             ) : (
               <div className="selection-character-grid">

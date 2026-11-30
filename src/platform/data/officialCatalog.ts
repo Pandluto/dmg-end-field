@@ -1,5 +1,6 @@
 import { persistentLocalStorage, persistentWorkspaceStorage } from '../storage/persistentStorage';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
+import { sha256Hex } from '../resources/resourceIntegrity';
 
 export const AVAILABLE_CATALOG = Symbol('available catalog');
 export type CatalogSelection = string | typeof AVAILABLE_CATALOG;
@@ -10,8 +11,24 @@ export function latestCatalogVersion() { return latestVersion; }
 export function setLatestCatalogVersion(version: string) { latestVersion = version; }
 export function timelineCatalogVersion() { return persistentWorkspaceStorage.getItem(TIMELINE_CATALOG) || ''; }
 function catalogKey(key: string, version: string) { return `official/${version}/${key}`; }
+const portableKey = (version: string) => `timeline-file/catalog/${version}`;
+
+export async function storePortableTimelineCatalog(libraries: Record<string, unknown>): Promise<string> {
+  const serialized = JSON.stringify(Object.fromEntries(OFFICIAL_LIBRARY_KEYS.map(key => [key, records(libraries[key])])));
+  const version = `timeline-file-${await sha256Hex(new TextEncoder().encode(serialized))}`;
+  persistentLocalStorage.setItem(portableKey(version), serialized);
+  await persistentLocalStorage.flush();
+  return version;
+}
+
+function portableCatalog(version: string): Records | undefined {
+  if (!version.startsWith('timeline-file-')) return undefined;
+  const raw = persistentLocalStorage.getItem(portableKey(version));
+  return raw ? parsed(raw) : undefined;
+}
 
 export function hasCatalog(version: string) {
+  if (version.startsWith('timeline-file-')) return Boolean(portableCatalog(version));
   // Older timelines appended a private-view hash to their official release.
   const [release] = version.split('~');
   return OFFICIAL_LIBRARY_KEYS.every(key => persistentLocalStorage.getItem(catalogKey(key, release)) !== null);
@@ -67,6 +84,10 @@ const combined = new Map<string, CachedLibrary>();
 export function readCatalogItem(key: string, selection: CatalogSelection = timelineCatalogVersion()): string | null {
   const local = persistentLocalStorage.getItem(key);
   if (!OFFICIAL_LIBRARY_KEYS.some(k => k === key)) return local;
+  if (typeof selection === 'string') {
+    const frozen = portableCatalog(selection);
+    if (frozen) return JSON.stringify(frozen[key] ?? {});
+  }
   const latest = persistentLocalStorage.getItem(catalogKey(key, latestVersion));
   const originalVersion = persistentLocalStorage.getItem(ORIGINAL_VERSION);
   const original = originalVersion && persistentLocalStorage.getItem(catalogKey(key, originalVersion));

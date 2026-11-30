@@ -71,7 +71,7 @@ import {
   getWeaponSkill3PotentialBonus,
   refreshOperatorConfigSnapshotsForCharacters,
 } from '../../core/services/operatorConfigSnapshotRefreshService';
-import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import { APP_ROUTE_PATHS, isDeveloperMode, navigateToAppPath } from '../../utils/appRoute';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
 import {
   getCharacterConfig,
@@ -84,17 +84,10 @@ import {
 } from '../../utils/storage';
 import {
   applyTimelineSnapshotPayload,
-  buildTimelineBundleV2,
-  buildTimelineShareFileName,
   createTimelineSnapshotEntry,
   getCurrentTimelineSnapshotPayload,
   listTimelineSnapshots,
-  parseTimelineShareFile,
-  parseTimelineBundleV2,
-  type TimelineSnapshotEntry,
   type TimelineSnapshotPayload,
-  type TimelineBundleV2,
-  type TimelineShareFile,
 } from '../../utils/timelineSnapshotStorage';
 import { flushUserWorkspaceState, restoreUserWorkspaceSnapshot } from '../../utils/userWorkspaceBridge';
 import './CanvasBoard.css';
@@ -129,12 +122,13 @@ import type { TimelineCheckoutRef, TimelineDocument } from '../../core/domain/ti
 import { createTimelineRepositoryClient, formatTimelineOperationError } from '../../agentKernel/timelineRepository/localTimelineClient';
 import type {
   TimelineArchiveSummary,
-  TimelineRepositoryBundleWorkNode,
   TimelineSqliteWorkspace,
 } from '../../agentKernel/timelineRepository/localTimelineClient';
 import { useTimelineSession } from '../../agentKernel/timelineRepository/useTimelineSession';
 import { setActiveTimelineDocument, shouldHydrateTimelineCheckoutOnCanvasMount } from '../../agentKernel/timelineRepository/timelineSession';
 import { runTimelineArchiveConversionForReload } from './timelineArchiveConversionFlow';
+import { TimelinePlayerFiles, downloadCurrentTimelineFile } from './TimelinePlayerFiles';
+import { setTimelineWritePending } from '../../platform/timeline/timelineWriteStatus';
 import { hasTimelineCheckpointPayloadChanged } from '../../core/services/timelineCheckpointService';
 import { decodeMobileShareIdFromImage } from '../../mobile/mobileShare';
 
@@ -490,6 +484,7 @@ function buildSandboxSkillsFromRuntimeTemplate(characterId: string): SandboxSkil
 
 interface CanvasBoardProps {
   activeSkillButtonId?: string | null;
+  showExport?: boolean;
   isWorkbenchTopZoneOpen?: boolean;
   onOpenOperatorConfig?: (characterId: string) => void;
   workbenchControl?: React.ReactNode;
@@ -519,6 +514,7 @@ const DEFAULT_TIMELINE_NAME_PROMPT: TimelineNamePromptCopy = {
 
 export function CanvasBoard({
   activeSkillButtonId = null,
+  showExport = false,
   isWorkbenchTopZoneOpen = false,
   onOpenOperatorConfig,
   workbenchControl,
@@ -526,22 +522,16 @@ export function CanvasBoard({
 }: CanvasBoardProps) {
   const { state, dispatch, refreshSelectedCharacters } = useAppContext();
   const { currentView, selectedCharacters, canvasConfig, skillButtons, loadedCharacters } = state;
+  const developerMode = isDeveloperMode();
   const canvasRef = useRef<HTMLDivElement>(null);
   const [isSnapshotModalOpen, setIsSnapshotModalOpen] = useState(false);
   const [isSaveSnapshotModalOpen, setIsSaveSnapshotModalOpen] = useState(false);
   const [isTimelineNameModalOpen, setIsTimelineNameModalOpen] = useState(false);
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [snapshotDraftName, setSnapshotDraftName] = useState('');
   const [timelineNameDraft, setTimelineNameDraft] = useState('');
   const [timelineNameError, setTimelineNameError] = useState('');
   const [timelineNamePromptCopy, setTimelineNamePromptCopy] = useState<TimelineNamePromptCopy>(DEFAULT_TIMELINE_NAME_PROMPT);
-  const [shareDraftName, setShareDraftName] = useState('');
-  const [shareScope, setShareScope] = useState<'snapshot' | 'branch' | 'document'>('snapshot');
-  const [shareBranchRootId, setShareBranchRootId] = useState('');
-  const [shareWorkNodes, setShareWorkNodes] = useState<TimelineRepositoryBundleWorkNode[]>([]);
   const [projectionVisibilityRevision, setProjectionVisibilityRevision] = useState(0);
-  const [pendingImportShare, setPendingImportShare] = useState<TimelineShareFile | null>(null);
-  const [pendingImportBundle, setPendingImportBundle] = useState<TimelineBundleV2 | null>(null);
   const [localTimelineArchives, setLocalTimelineArchives] = useState<TimelineArchiveSummary[]>([]);
   const [sharedTimelineArchives, setSharedTimelineArchives] = useState<TimelineArchiveSummary[]>([]);
   const [sqliteTimelineWorkspaces, setSqliteTimelineWorkspaces] = useState<TimelineSqliteWorkspace[]>([]);
@@ -584,7 +574,6 @@ export function CanvasBoard({
     activate: activateTimeline,
     refreshActiveDocument,
   } = useTimelineSession();
-  const shareImportInputRef = useRef<HTMLInputElement>(null);
   const workNodeTreePanelRef = useRef<WorkNodeTreePanelHandle>(null);
   const tacticalShareImageInputRef = useRef<HTMLInputElement>(null);
   const isProcessingWorkbenchCommandRef = useRef(false);
@@ -3614,11 +3603,13 @@ export function CanvasBoard({
   const runWorkspaceWrite = async (write: () => Promise<unknown>) => {
     if (workspaceWriteLock.current) return;
     workspaceWriteLock.current = true;
+    setTimelineWritePending(true);
     setWorkspaceWritePending(true);
     try {
       await write();
     } finally {
       workspaceWriteLock.current = false;
+      setTimelineWritePending(false);
       setWorkspaceWritePending(false);
     }
   };
@@ -3876,7 +3867,7 @@ export function CanvasBoard({
       });
       await refreshTimelineArchiveLibrary();
       handleCloseSaveSnapshotModal();
-      setWorkNodeSaveNotice(`已导出本地存档：${result.archive.label}`);
+      setWorkNodeSaveNotice(`已保存到浏览器：${result.archive.label}`);
       window.setTimeout(() => setWorkNodeSaveNotice(''), 2200);
     } catch (error) {
       alert(`导出本地存档失败：${formatTimelineOperationError(error)}`);
@@ -3884,12 +3875,13 @@ export function CanvasBoard({
   };
 
   const handleOpenSnapshotModal = () => {
+    setIsSnapshotModalOpen(true);
+    if (!developerMode) return;
     setRestorePanelTab('local');
     void refreshTimelineArchiveLibrary().catch((error) => {
       setWorkNodeSaveNotice(`读取数据管理库失败：${formatTimelineOperationError(error)}`);
       window.setTimeout(() => setWorkNodeSaveNotice(''), 2600);
     });
-    setIsSnapshotModalOpen(true);
   };
 
   const handleCloseSnapshotModal = () => {
@@ -3980,7 +3972,7 @@ export function CanvasBoard({
       await refreshTimelineArchiveLibrary();
       setWorkNodeSaveNotice(kind === 'shared'
         ? `已预存到共享存档：${result.archive.label}`
-        : `已导出本地存档：${result.archive.label}`);
+        : `已保存到浏览器：${result.archive.label}`);
       window.setTimeout(() => setWorkNodeSaveNotice(''), 2400);
     } catch (error) {
       alert(`导出存档失败：${formatTimelineOperationError(error)}`);
@@ -4037,180 +4029,14 @@ export function CanvasBoard({
     }
   };
 
-  const handleOpenShareModal = () => {
-    // New exports are TimelineArchive files. The old browser JSON share flow
-    // stays as a hidden compatibility reader only; it must not become a new
-    // direct-apply path around SQLite.
-    setRestorePanelTab('sqlite');
-    setShareWorkNodes([]);
-    void refreshTimelineArchiveLibrary().catch((error) => {
-      setWorkNodeSaveNotice(`读取 SQLite 工作区失败：${formatTimelineOperationError(error)}`);
-      window.setTimeout(() => setWorkNodeSaveNotice(''), 2600);
+  const handleDownloadTimelineFile = async () => {
+    let downloaded = false;
+    await runWorkspaceWrite(async () => {
+      if (!await handleSaveWorkNodeCheckpoint()) return;
+      await downloadCurrentTimelineFile();
+      downloaded = true;
     });
-    setIsSnapshotModalOpen(true);
-  };
-
-  const handleCloseShareModal = () => {
-    setIsShareModalOpen(false);
-    setPendingImportShare(null);
-    setPendingImportBundle(null);
-    if (shareImportInputRef.current) {
-      shareImportInputRef.current.value = '';
-    }
-  };
-
-  const handleExportTimelineJson = async () => {
-    saveTimelineData();
-    setSelectedCharacterIds(selectedCharacters.map((character) => character.id));
-
-    const snapshot = createTimelineSnapshotEntry(shareDraftName);
-    if (!snapshot) {
-      alert('当前没有可导出的排轴数据');
-      return;
-    }
-    if (shareScope === 'branch' && !shareBranchRootId) {
-      alert('请选择要导出的 AI 分支根节点。');
-      return;
-    }
-    let shareFile;
-    try {
-      const exported = await createTimelineRepositoryClient().exportDocumentBundle(activeTimelineId);
-      const snapshots = exported.snapshots.map((item) => ({
-        id: item.id,
-        label: item.label,
-        createdAt: item.createdAt,
-        payload: item.payload,
-        summary: { characterCount: 0, buttonCount: 0, buffCount: 0 },
-      } as TimelineSnapshotEntry));
-      const branchNodeIds = new Set<string>();
-      if (shareScope === 'branch' && shareBranchRootId) {
-        const pendingNodeIds = [shareBranchRootId];
-        while (pendingNodeIds.length) {
-          const nodeId = pendingNodeIds.pop()!;
-          if (branchNodeIds.has(nodeId)) continue;
-          branchNodeIds.add(nodeId);
-          exported.workNodes.filter((node) => node.parentNodeId === nodeId).forEach((node) => pendingNodeIds.push(node.id));
-        }
-      }
-      const workNodes = shareScope === 'document'
-        ? exported.workNodes
-        : shareScope === 'branch'
-        ? exported.workNodes
-          .filter((node) => branchNodeIds.has(node.id))
-          .map((node) => node.id === shareBranchRootId ? { ...node, parentNodeId: undefined } : node)
-          : [];
-      const includedNodeIds = new Set(workNodes.map((node) => node.id));
-      const commits = shareScope === 'snapshot'
-        ? []
-        : exported.commits.filter((commit) => includedNodeIds.has(commit.nodeId));
-      const bundledSnapshots = shareScope === 'document' && snapshots.length ? snapshots : [snapshot];
-      const checkoutRef = shareScope === 'snapshot'
-        ? { targetType: 'snapshot' as const, targetId: snapshot.id, updatedAt: snapshot.createdAt }
-        : exported.checkoutRef && (
-          exported.checkoutRef.targetType === 'snapshot'
-            ? (shareScope === 'document' && snapshots.some((entry) => entry.id === exported.checkoutRef!.targetId))
-            : includedNodeIds.has(exported.checkoutRef.targetId)
-        )
-          ? { targetType: exported.checkoutRef.targetType, targetId: exported.checkoutRef.targetId, updatedAt: exported.checkoutRef.updatedAt }
-          : workNodes[0]
-            ? { targetType: 'work-node' as const, targetId: workNodes[0].id, updatedAt: workNodes[0].updatedAt }
-            : { targetType: 'snapshot' as const, targetId: bundledSnapshots[0].id, updatedAt: bundledSnapshots[0].createdAt };
-      shareFile = await buildTimelineBundleV2({
-        timelineId: activeTimelineId,
-        label: shareDraftName,
-        snapshot,
-        snapshots: bundledSnapshots,
-        ...(workNodes.length ? { workNodes } : {}),
-        ...(commits.length ? { commits } : {}),
-        checkoutRef,
-        scope: shareScope,
-      });
-    } catch {
-      if (shareScope !== 'snapshot') {
-        alert('当前无法读取排轴文档，不能导出 AI 分支或完整文档。');
-        return;
-      }
-      shareFile = await buildTimelineBundleV2({ timelineId: activeTimelineId, label: shareDraftName, snapshot });
-    }
-
-    const blob = new Blob([JSON.stringify(shareFile, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = buildTimelineShareFileName(shareFile.manifest.label, shareFile.manifest.exportedAt);
-    link.click();
-    window.URL.revokeObjectURL(url);
-  };
-
-  const handleOpenShareImportPicker = () => {
-    shareImportInputRef.current?.click();
-  };
-
-  const handleShareFileSelected = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
-
-    const rawText = await file.text();
-    const bundle = await parseTimelineBundleV2(rawText);
-    if (bundle) {
-      const snapshot = bundle.snapshots[0];
-      const payload = bundle.payloads[snapshot.payloadIndex];
-      setPendingImportShare({ type: 'timeline-share.v1', exportedAt: bundle.manifest.exportedAt, label: bundle.manifest.label, payload });
-      setPendingImportBundle(bundle);
-      event.target.value = '';
-      return;
-    }
-    const parsed = parseTimelineShareFile(rawText);
-    if (!parsed) {
-      alert('导入失败：文件不是有效的排轴分享 JSON');
-      event.target.value = '';
-      return;
-    }
-
-    setPendingImportShare(parsed);
-    setPendingImportBundle(null);
-    event.target.value = '';
-  };
-
-  const handleCancelImportShare = () => {
-    setPendingImportShare(null);
-    setPendingImportBundle(null);
-  };
-
-  const handleConfirmImportShare = async () => {
-    if (!pendingImportShare) {
-      return;
-    }
-
-    const importedAt = Date.now();
-    const bundle = pendingImportBundle || {
-      type: 'dmg.timeline-bundle.v2' as const,
-      schemaVersion: 2 as const,
-      manifest: {
-        exportedAt: pendingImportShare.exportedAt,
-        scope: 'snapshot' as const,
-        timelineId: `legacy-share-${importedAt}`,
-        label: pendingImportShare.label,
-        payloadHash: 'legacy-timeline-share',
-      },
-      document: { id: `legacy-share-${importedAt}`, label: pendingImportShare.label },
-      payloads: [pendingImportShare.payload],
-      snapshots: [{ id: `legacy-share-snapshot-${importedAt}`, label: pendingImportShare.label, createdAt: pendingImportShare.exportedAt, payloadIndex: 0 }],
-    };
-    try {
-      const imported = await createTimelineRepositoryClient().importLegacyTimelineBundle({ bundle, sourceName: `${pendingImportShare.label}.json` });
-      setPendingImportShare(null);
-      setPendingImportBundle(null);
-      setIsShareModalOpen(false);
-      setWorkNodeSaveNotice(`已归档为本地存档：${imported.archive.label}；请在恢复 → 存档库中转换为 SQLite`);
-      window.setTimeout(() => setWorkNodeSaveNotice(''), 3200);
-    } catch (error) {
-      alert(`导入存档失败：${formatTimelineOperationError(error)}`);
-    }
+    return downloaded;
   };
 
   const handleOpenDamageReport = () => {
@@ -4268,7 +4094,7 @@ export function CanvasBoard({
       isInspectMode={isInspectMode}
       onInspectStart={() => setIsInspectMode(true)}
       onInspectEnd={() => setIsInspectMode(false)}
-      onOpenWorkNodePanel={() => void runWorkspaceWrite(openWorkNodePanel)}
+      onOpenWorkNodePanel={developerMode ? () => void runWorkspaceWrite(openWorkNodePanel) : undefined}
     />
   );
 
@@ -4357,7 +4183,7 @@ export function CanvasBoard({
               onSave={() => void runWorkspaceWrite(handleOpenSaveSnapshotModal)}
               savePending={workspaceWritePending}
               onRestore={handleOpenSnapshotModal}
-              onShare={handleOpenShareModal}
+              onShare={() => navigateToAppPath(APP_ROUTE_PATHS.timelineExport)}
               onCalculate={handleOpenDamageReport}
             />
           </div>
@@ -4366,7 +4192,7 @@ export function CanvasBoard({
         </div>
       </div>
 
-      {isWorkNodePanelOpen && (
+      {developerMode && isWorkNodePanelOpen && (
         <div className="work-node-modal-overlay" onClick={closeWorkNodePanel}>
           <div className="work-node-modal" onClick={(event) => event.stopPropagation()}>
             <div className="work-node-modal-head">
@@ -4490,7 +4316,7 @@ export function CanvasBoard({
         </div>
       )}
 
-      {isSnapshotModalOpen && (
+      {developerMode && isSnapshotModalOpen && (
         <div className="timeline-snapshot-modal-overlay" onClick={handleCloseSnapshotModal}>
           <div className="timeline-snapshot-modal" onClick={(event) => event.stopPropagation()}>
             <div className="timeline-snapshot-modal-head">
@@ -4740,124 +4566,12 @@ export function CanvasBoard({
         </div>
       )}
 
-      {isShareModalOpen && (
-        <div className="timeline-snapshot-modal-overlay" onClick={handleCloseShareModal}>
-          <div className="timeline-snapshot-modal timeline-snapshot-share-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="timeline-snapshot-modal-head">
-              <div>
-                <h3>排轴分享</h3>
-                <p>导出当前排轴 JSON，用于分享或外部留档。</p>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={handleCloseShareModal}>
-                关闭
-              </button>
-            </div>
-
-            <div className="timeline-snapshot-confirm-body">
-              <strong>当前排轴导出</strong>
-              <span>{selectedCharacters.length} 干员 / {skillButtons.length} 运行时按钮 / 导出 4 项恢复数据</span>
-            </div>
-
-            <label className="timeline-snapshot-form-label" htmlFor="timeline-share-name">
-              导出文件名
-            </label>
-            <input
-              id="timeline-share-name"
-              className="timeline-snapshot-name-input"
-              type="text"
-              value={shareDraftName}
-              onChange={(event) => setShareDraftName(event.target.value)}
-              placeholder="留空则使用未命名"
-              maxLength={60}
-            />
-
-            <label className="timeline-snapshot-form-label" htmlFor="timeline-share-scope">
-              导出范围
-            </label>
-            <select
-              id="timeline-share-scope"
-              className="timeline-snapshot-name-input"
-              value={shareScope}
-              onChange={(event) => setShareScope(event.target.value as 'snapshot' | 'branch' | 'document')}
-            >
-              <option value="snapshot">当前排轴</option>
-              <option value="branch" disabled={shareWorkNodes.length === 0}>指定 AI 分支</option>
-              <option value="document" disabled={shareWorkNodes.length === 0}>完整排轴文档</option>
-            </select>
-
-            {shareScope === 'branch' && (
-              <>
-                <label className="timeline-snapshot-form-label" htmlFor="timeline-share-branch">
-                  AI 分支根节点
-                </label>
-                <select
-                  id="timeline-share-branch"
-                  className="timeline-snapshot-name-input"
-                  value={shareBranchRootId}
-                  onChange={(event) => setShareBranchRootId(event.target.value)}
-                >
-                  {shareWorkNodes.map((node) => (
-                    <option key={node.id} value={node.id}>{node.parentNodeId ? `↳ ${node.label}` : node.label}</option>
-                  ))}
-                </select>
-              </>
-            )}
-
-            <input
-              ref={shareImportInputRef}
-              className="timeline-share-file-input"
-              type="file"
-              accept="application/json,.json"
-              onChange={handleShareFileSelected}
-            />
-
-            <div className="timeline-snapshot-form-actions">
-              <button type="button" className="btn-save" onClick={handleOpenShareImportPicker}>
-                导入分享
-              </button>
-              <button type="button" className="btn-calculate" onClick={handleCloseShareModal}>
-                取消
-              </button>
-              <button type="button" className="btn-save" onClick={handleExportTimelineJson}>
-                一键导出 JSON
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {pendingImportShare && (
-        <div className="timeline-snapshot-modal-overlay" onClick={handleCancelImportShare}>
-          <div className="timeline-snapshot-confirm-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="timeline-snapshot-modal-head">
-              <div>
-                <h3>确认导入分享</h3>
-                <p>导入会创建新的本地排轴文档，不会覆盖当前排轴。</p>
-              </div>
-              <button type="button" className="modal-close-btn" onClick={handleCancelImportShare}>
-                关闭
-              </button>
-            </div>
-
-            <div className="timeline-snapshot-confirm-body">
-              <strong>{pendingImportShare.label}</strong>
-              <span>
-                {pendingImportShare.payload.selectedCharacters.length} 干员 / {pendingImportShare.payload.allBuffList.length} Buff / 分享时间 {new Date(pendingImportShare.exportedAt).toLocaleString()}
-                {pendingImportBundle ? ` / v${pendingImportBundle.schemaVersion} / ${pendingImportBundle.snapshots.length} 快照 / ${pendingImportBundle.workNodes?.length || 0} 节点` : ' / 旧版单快照文件'}
-              </span>
-            </div>
-
-            <div className="timeline-snapshot-form-actions">
-              <button type="button" className="btn-calculate" onClick={handleCancelImportShare}>
-                取消
-              </button>
-              <button type="button" className="btn-save" onClick={handleConfirmImportShare}>
-                确认导入
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {!developerMode && isSnapshotModalOpen && <TimelinePlayerFiles mode="saves" onClose={handleCloseSnapshotModal} />}
+      {showExport && !isTimelineNameModalOpen && <TimelinePlayerFiles
+        mode="export"
+        onClose={() => navigateToAppPath(APP_ROUTE_PATHS.timelineWorkspace)}
+        onDownload={handleDownloadTimelineFile}
+      />}
 
       {pendingCopy && (
         <div

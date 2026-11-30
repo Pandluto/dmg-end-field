@@ -2,35 +2,39 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import { safeSessionStorage } from '../../utils/storage';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
-import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import { APP_ROUTE_PATHS, isDeveloperMode, navigateToAppPath } from '../../utils/appRoute';
 import { setSelectedSkillButton } from '../../hooks/useSkillButtonBuffs';
 import { SelectionPanel } from '../SelectionPanel';
 import { CanvasBoard } from '../CanvasBoard';
 import { BuffBatchEditWorkbench } from '../BuffBatchEditWorkbench';
 import { WorkbenchReferenceLink } from '../WebApp/WorkbenchReferenceLink';
+import { TimelinePlayerFiles } from '../CanvasBoard/TimelinePlayerFiles';
 import './WorkbenchFrame.css';
 
 export type WorkbenchMode = 'selection' | 'timeline' | 'buffBatchEdit';
 
 interface WorkbenchFrameProps {
   activeSkillButtonId?: string | null;
+  showExport?: boolean;
 }
 
-export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFrameProps) {
+export function WorkbenchFrame({ activeSkillButtonId = null, showExport = false }: WorkbenchFrameProps) {
   const { state, dispatch } = useAppContext();
   const { currentView, selectedCharacters } = state;
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [workbenchMode, setWorkbenchMode] = useState<WorkbenchMode>('selection');
+  const [showSaves, setShowSaves] = useState(false);
+  const developerMode = isDeveloperMode();
 
   const canAccessCanvas = selectedCharacters.length > 0;
   const isSelectionActive = currentView === 'selection';
 
   useEffect(() => {
-    if (activeSkillButtonId) {
+    if (activeSkillButtonId || (showExport && canAccessCanvas)) {
       dispatch({ type: 'SET_VIEW', view: 'canvas' });
       setWorkbenchMode('timeline');
     }
-  }, [activeSkillButtonId, dispatch]);
+  }, [activeSkillButtonId, canAccessCanvas, dispatch, showExport]);
 
   useEffect(() => {
     if (currentView === 'canvas' && workbenchMode === 'selection') {
@@ -66,7 +70,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
       ? '时间轴'
       : '选择队伍';
 
-  const workbenchControl = (
+  const workbenchControl = developerMode && (
     <button
       className="workbench-top-trigger"
       type="button"
@@ -81,6 +85,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
   const workspaceActions = (
     <div className="workbench-bottom-actions">
       <WorkbenchReferenceLink />
+      {isSelectionActive && <button type="button" className="workbench-top-trigger workbench-bottom-nav-button" onClick={() => setShowSaves(true)}>我的存档</button>}
       <button
         className={`workbench-top-trigger workbench-bottom-nav-button ${isSelectionActive ? 'is-active' : ''}`}
         type="button"
@@ -118,7 +123,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
 
   return (
     <div className={`workbench-frame ${isDrawerOpen ? 'has-top-zone' : ''}`}>
-      <div className={`workbench-top-zone ${isDrawerOpen ? 'is-open' : ''}`}>
+      {developerMode && <div className={`workbench-top-zone ${isDrawerOpen ? 'is-open' : ''}`}>
         <div className="workbench-drawer-tabs">
           <button
             className={`workbench-drawer-tab ${isSelectionActive ? 'is-active' : ''}`}
@@ -152,7 +157,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
             干员配置
           </button>
         </div>
-      </div>
+      </div>}
 
       <main className="workbench-content">
         {currentView === 'selection' && (
@@ -177,6 +182,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
         {currentView === 'canvas' && workbenchMode !== 'buffBatchEdit' && (
           <CanvasBoard
             activeSkillButtonId={activeSkillButtonId}
+            showExport={showExport}
             onOpenOperatorConfig={openOperatorConfig}
             workbenchControl={workbenchControl}
             bottomRightControl={workspaceActions}
@@ -184,6 +190,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
           />
         )}
       </main>
+      {showSaves && <TimelinePlayerFiles mode="saves" onClose={() => setShowSaves(false)} />}
     </div>
   );
 }

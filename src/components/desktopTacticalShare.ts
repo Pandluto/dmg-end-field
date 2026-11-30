@@ -24,7 +24,7 @@ function payloadButtonCount(payload: TimelineSnapshotPayload): number {
   return Object.keys(payload.skillButtonTable).length;
 }
 
-async function checkpointCurrentWorkspaceBeforeImport(): Promise<string | null> {
+export async function checkpointCurrentWorkspaceBeforeImport(): Promise<string | null> {
   const payload = getCurrentTimelineSnapshotPayload();
   if (!payload) return null;
 
@@ -144,12 +144,21 @@ export async function importTacticalShareIntoDesktop(input: {
   label: string;
   bundle: TimelineBundleV2;
 }) {
+  return importDesktopTimelineBundle({ ...input, fileName: `tactical-share-${input.shareId}` });
+}
+
+export async function importDesktopTimelineBundle(input: {
+  fileName: string;
+  source: 'mobile' | 'desktop';
+  label: string;
+  bundle: TimelineBundleV2;
+}) {
   const repository = createTimelineRepositoryClient();
   const previousTimelineId = await checkpointCurrentWorkspaceBeforeImport();
   try {
     const imported = await repository.importLegacyTimelineBundle({
       bundle: input.bundle,
-      sourceName: `tactical-share-${input.shareId}`,
+      sourceName: input.fileName,
       dedupeByBundle: input.source === 'desktop',
     });
     const converted = await repository.convertTimelineArchive({

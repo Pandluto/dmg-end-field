@@ -3,7 +3,7 @@ import { fetchCurrentResourceRelease } from '../resources/resourceChannel';
 import { fetchResourcePackageManifest, stageResourcePackage, verifyInstalledResourcePackageCache } from '../resources/resourcePackage';
 import { fetchImagePackageManifest, stageImagePackage, verifyInstalledImagePackageCache } from '../resources/imagePackage';
 import { activeSlot, clearLegacyReleaseCaches, DATA_CACHE, IMAGE_CACHE, publishRelease, readRelease, slotCache } from '../resources/releaseCache';
-import { fetchDefaultLocalDataArchive, importNewOfficialExamples, normalizeLocalDataArchive, prepareLegacyOfficialCatalog } from './localDataPackages';
+import { fetchDefaultLocalDataArchive, hasAnyAppliedIndependentLibraries, importNewOfficialExamples, normalizeLocalDataArchive, prepareLegacyOfficialCatalog, saveCurrentLocalDataPackage } from './localDataPackages';
 import { activateOfficialCatalog, storeOfficialCatalog } from './officialCatalog';
 
 type Status = { phase: 'idle' | 'busy' | 'done' | 'failed'; message: string };
@@ -68,6 +68,13 @@ async function install() {
   const images = await stageImagePackage(imageManifest, await caches.open(imageName), p => {
     report('busy', `正在更新图片 ${p.completed}/${p.total}`);
   });
+  if (previousVersion !== data.version && hasAnyAppliedIndependentLibraries()) {
+    report('busy', '正在保存更新前备份…');
+    await saveCurrentLocalDataPackage('local', {
+      name: `更新前备份 ${new Date().toLocaleString('zh-CN')}`,
+      description: `应用 ${data.version} 前自动保存`,
+    });
+  }
   await storeOfficialCatalog(data.version, archive.storage.local, sameData);
   await publishRelease(next, { data, images });
   await activateOfficialCatalog(data.version);

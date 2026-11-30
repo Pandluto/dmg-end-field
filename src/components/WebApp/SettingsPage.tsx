@@ -16,7 +16,7 @@ import {
 } from '../../platform/resources/imagePackage';
 import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdate';
 import { getAppHostExtension } from '../../platform/host/appHost';
-import { flushPersistentStorage } from '../../platform/storage/persistentStorage';
+import { downloadBrowserBackup } from '../../platform/data/browserBackup';
 import {
   APP_THEME_OPTIONS,
   readAppTheme,
@@ -102,18 +102,10 @@ export function SettingsPage() {
 
   const handleExport = async () => {
     setMessage('正在整理数据库备份…');
-    await flushPersistentStorage();
-    const bytes = await webDatabase.exportFile();
-    const exportedBytes = new Uint8Array(bytes.byteLength);
-    exportedBytes.set(bytes);
-    const blob = new Blob([exportedBytes.buffer], { type: 'application/vnd.sqlite3' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `dmg-web-lts-backup-${new Date().toISOString().slice(0, 10)}.sqlite3`;
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage('数据库备份已导出。');
+    try {
+      await downloadBrowserBackup();
+      setMessage('数据库备份已导出。');
+    } catch (error) { setMessage(error instanceof Error ? error.message : String(error)); }
   };
 
   const handleRemovePackage = async () => {

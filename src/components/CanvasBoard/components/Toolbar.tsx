@@ -96,9 +96,9 @@ export function Toolbar({
         >
           保存到浏览器
         </button>
-        <button className="btn-save" onClick={onRestore}>恢复</button>
-        <button className="btn-save" onClick={onShare}>导出</button>
-        <button className="btn-calculate" onClick={onCalculate} disabled={savePending}>计算伤害</button>
+        <button className="btn-save" onClick={onRestore} disabled={savePending}>我的存档</button>
+        <button className="btn-save" onClick={onShare} disabled={savePending}>导出</button>
+        <button className="btn-calculate" onClick={onCalculate} disabled={savePending}>看报表</button>
       </div>
     </div>
   );

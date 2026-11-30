@@ -9,7 +9,9 @@ import {
 } from '../core/calculators/gridSnapLayout';
 import { resolveRuntimeTemplateSkill } from '../core/services/skillDamageTemplateResolver';
 import { APP_ROUTE_PATHS, navigateToAppPath } from '../utils/appRoute';
-import { readCatalogItem } from '../platform/data/officialCatalog';
+import { latestCatalogVersion, readCatalogItem } from '../platform/data/officialCatalog';
+import { readInstalledImagePackage } from '../platform/resources/imagePackage';
+import { OFFICIAL_LIBRARY_KEYS } from '../platform/resources/resourceReleaseCore';
 import {
   getElementBackgroundColor,
   normalizeAssetUrl,
@@ -20,7 +22,7 @@ import { getSelectedCharacterIds } from '../utils/storage';
 import type { Character, SkillButtonData, TimelineData } from '../types';
 import type { ConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
 import { RdpsOverviewChart, RdpsCharacterSplitChart } from './DamageReportRdpsCharts';
-import { loadMobileCatalog } from '../mobile/mobileCatalog';
+import { createDesktopReportCatalog } from '../mobile/mobileCatalog';
 import { timelinePayloadToMobileDraft } from '../mobile/tacticalShareInterop';
 import { buildMobileRuntimeState } from '../mobile/mobileRuntime';
 import type { MobileCatalog, MobileDraft } from '../mobile/model';
@@ -818,9 +820,9 @@ function ChartSlide({
   );
 }
 
-export function DamageReportPptPage() {
+export function DamageReportPptPage({ showImageExport = false }: { showImageExport?: boolean }) {
   const { state } = useAppContext();
-  const [reportMode, setReportMode] = useState<'desktop' | 'mobile'>('desktop');
+  const [reportMode, setReportMode] = useState<'desktop' | 'mobile'>(showImageExport ? 'mobile' : 'desktop');
   const [mobileCatalog, setMobileCatalog] = useState<MobileCatalog | null>(null);
   const [mobileDraft, setMobileDraft] = useState<MobileDraft | null>(null);
   const [mobilePresentedPayload, setMobilePresentedPayload] = useState<TimelineSnapshotPayload | null>(null);
@@ -845,7 +847,10 @@ export function DamageReportPptPage() {
       try {
         const payload = getCurrentTimelineSnapshotPayload();
         if (!payload) throw new Error('当前 SQLite 工作区没有可用于移动报表的 checkout。');
-        const catalog = await loadMobileCatalog();
+        const images = await readInstalledImagePackage();
+        if (!images) throw new Error('缺少本机图片资料，请先完成一键更新。');
+        const libraries = Object.fromEntries(OFFICIAL_LIBRARY_KEYS.map(key => [key, JSON.parse(readCatalogItem(key, payload.officialDataVersion ?? '') ?? '{}')]));
+        const catalog = createDesktopReportCatalog(libraries, payload.officialDataVersion || latestCatalogVersion(), images.manifest);
         const draft = timelinePayloadToMobileDraft(payload, catalog);
         if (cancelled) return;
         setMobileCatalog(catalog);
@@ -910,7 +915,7 @@ export function DamageReportPptPage() {
           className="report-ppt-mode-toggle"
           onClick={() => setReportMode((current) => current === 'desktop' ? 'mobile' : 'desktop')}
         >
-          {reportMode === 'desktop' ? '切换到手机版' : '切换到桌面版'}
+          {reportMode === 'desktop' ? '导出报表图片' : '返回桌面报表'}
         </button>
         <div>
           <strong>{reportMode === 'desktop' ? '伤害报表 PPT' : '手机版战术报告'}</strong>

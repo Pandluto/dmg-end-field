@@ -5,6 +5,7 @@ import {
   getTacticalShareId,
   getTimelineSkillDetailButtonId,
   getTimelineSkillDetailPath,
+  playerAccessiblePath,
 } from './appRoute';
 
 assert.equal(getCurrentAppPath({ hash: '', pathname: '/' } as Location), APP_ROUTE_PATHS.root);
@@ -37,3 +38,14 @@ assert.equal(getTacticalShareId('/share/too-short'), null);
 assert.equal(getTacticalShareId('/share/AbCdEfGhIjKlMn01/extra'), null);
 
 console.log('App route and skill detail route contract: PASS');
+
+for (const path of [APP_ROUTE_PATHS.draft, APP_ROUTE_PATHS.buffSheet, APP_ROUTE_PATHS.weaponSheet,
+  APP_ROUTE_PATHS.equipmentSheet, APP_ROUTE_PATHS.imageManager, APP_ROUTE_PATHS.settings,
+  APP_ROUTE_PATHS.resourcePackager, APP_ROUTE_PATHS.developerLibrary]) {
+  assert.equal(playerAccessiblePath(path, false), APP_ROUTE_PATHS.dataWorkspace);
+  assert.equal(playerAccessiblePath(path, true), path);
+}
+for (const path of [APP_ROUTE_PATHS.timelineWorkspace, APP_ROUTE_PATHS.operatorConfig,
+  APP_ROUTE_PATHS.timelineExport, APP_ROUTE_PATHS.damageReportPpt, '/share/abcdefghijklmnop']) {
+  assert.equal(playerAccessiblePath(path, false), path);
+}

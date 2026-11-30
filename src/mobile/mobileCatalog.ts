@@ -549,3 +549,15 @@ export async function loadMobileCatalog(): Promise<MobileCatalog> {
 
   return buildMobileCatalog(archive, dataManifest, imageManifest);
 }
+
+export function createDesktopReportCatalog(
+  libraries: JsonRecord,
+  dataVersion: string,
+  images: Pick<MobileImageManifest, 'version' | 'generatedAt' | 'files'>,
+): MobileCatalog {
+  return buildMobileCatalog(
+    { id: 'desktop-report', storage: { local: libraries, session: {} } },
+    { packageId: 'desktop-report', version: dataVersion, schemaVersion: 1, files: [] },
+    { packageId: 'desktop-report', schemaVersion: 1, ...images },
+  );
+}

@@ -17,14 +17,14 @@ const { summary: releaseSummary } = JSON.parse(
 const EXPECTED_OPERATOR_COUNT = readCountEnvironment('E2E_EXPECTED_OPERATOR_COUNT', releaseSummary.operators);
 const EXPECTED_WEAPON_COUNT = readCountEnvironment('E2E_EXPECTED_WEAPON_COUNT', releaseSummary.weapons);
 const EXPECTED_IMAGE_COUNT = readCountEnvironment('E2E_EXPECTED_IMAGE_COUNT', releaseSummary.images);
-const EXPECTED_VERSION_LABEL = readTextEnvironment('E2E_EXPECTED_VERSION_LABEL', 'Web LTS 1.8');
 const EXPECTED_APP_VERSION_LABEL = readTextEnvironment(
   'E2E_EXPECTED_APP_VERSION_LABEL',
   `v${packageMetadata.version}`,
 );
 
 async function openRoute(page: Page, path: string, heading: string): Promise<void> {
-  await page.goto(`${BASE_URL}/#${path}`);
+  const developerQuery = path.startsWith('/data/') ? '?dev=1' : '';
+  await page.goto(`${BASE_URL}/${developerQuery}#${path}`);
   await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
   await expect(page.locator('.app-route-loading')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -417,12 +417,13 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await expect(page.getByRole('heading', { name: '建立第一份排轴', exact: true })).toBeVisible({
       timeout: 120_000,
     });
-    await expect(page.getByText(EXPECTED_VERSION_LABEL, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '排轴', exact: true })).toBeVisible();
     expect(await page.evaluate(() => window.localStorage.getItem('dmg.web.access-lease.v1'))).toBeNull();
   });
 
   await test.step('version check is automatic while update activation stays manual', async () => {
-    await openRoute(page, '/timeline', '选择干员');
+    await page.goto(`${BASE_URL}/?dev=1#/timeline`);
+    await expect(page.getByRole('heading', { name: '选择干员', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '打开工作台菜单', exact: true }).click();
 
     const currentVersionStatus = page.getByRole('button', {
@@ -433,7 +434,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await expect(currentVersionStatus).toBeDisabled();
     await expect(currentVersionStatus.getByText(`当前联网 · ${EXPECTED_APP_VERSION_LABEL}`, { exact: true })).toBeVisible();
     await expect(currentVersionStatus.getByText('页面程序已是最新', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '数据与更新', exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: '工作台导航' }).getByRole('button', { name: '一键更新', exact: true })).toBeVisible();
     expect(versionCheckRequests).toBeGreaterThan(0);
 
     advertisedPageVersion = '9.9.9';
@@ -472,7 +473,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
   });
 
   await test.step('all five themes switch live without reloading the mounted app', async () => {
-    await page.goto(`${BASE_URL}/#/settings`);
+    await page.goto(`${BASE_URL}/?dev=1#/settings`);
     await expect(page.getByRole('heading', { name: '界面主题', exact: true })).toBeVisible();
     await page.evaluate(() => {
       document.body.dataset.slimE2eThemeMarker = 'mounted';
@@ -1439,7 +1440,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
 
     await expect(page.getByRole('button', { name: '表格', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '伤害表', exact: true })).toHaveCount(0);
-    const calculateDamageButton = page.getByRole('button', { name: '计算伤害', exact: true });
+    const calculateDamageButton = page.getByRole('button', { name: '看报表', exact: true });
     await expect(calculateDamageButton).toBeVisible();
     await calculateDamageButton.click();
     await expect(page).toHaveURL(/#\/timeline\/report\/presentation$/);
@@ -1930,13 +1931,12 @@ test('legacy shared rotation opens the operator Buff picker and can dismiss its 
   }, yvonneArchive);
 
   async function restoreArchive(label: string, library: '本地存档' | '共享存档') {
-    await page.getByRole('button', { name: '恢复', exact: true }).click();
-    const restore = page.locator('.timeline-snapshot-modal').filter({
-      has: page.getByRole('heading', { name: '恢复排轴', exact: true }),
+    await page.getByRole('button', { name: '我的存档', exact: true }).click();
+    const restore = page.getByRole('dialog', { name: '我的存档', exact: true });
+    const archive = restore.locator('.timeline-snapshot-item').filter({ hasText: label }).filter({
+      hasText: library === '本地存档' ? '浏览器存档' : '示例或旧共享存档',
     });
-    await restore.getByRole('tab', { name: library }).click();
-    const archive = restore.locator('.timeline-document-item').filter({ hasText: label });
-    await archive.getByRole('button', { name: '转换为 SQLite', exact: true }).click();
+    await archive.getByRole('button', { name: '打开存档', exact: true }).click();
     await expect(restore).not.toBeVisible({ timeout: 45_000 });
     await expect(canvas).toBeVisible();
   }

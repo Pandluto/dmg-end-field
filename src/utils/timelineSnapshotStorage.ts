@@ -281,7 +281,7 @@ function isLocalMachinePath(value: string): boolean {
     || /^\/(?:Users|home)\//i.test(value);
 }
 
-function sanitizePortableValue(value: unknown): unknown {
+export function sanitizePortableValue(value: unknown): unknown {
   if (typeof value === 'string') return isLocalMachinePath(value) ? '' : value;
   if (Array.isArray(value)) return value.map(sanitizePortableValue);
   if (!value || typeof value !== 'object') return value;

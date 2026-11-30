@@ -326,7 +326,7 @@ export function resolveWebImageUrl(path?: string | null): string | null {
   return objectUrlRegistry.get(normalized) || staticAssetUrl(normalized);
 }
 
-export async function exportWebImageAssets(): Promise<PortableWebImageAsset[]> {
+export async function exportWebImageAssets(paths?: ReadonlySet<string>): Promise<PortableWebImageAsset[]> {
   const rows = await webDatabase.query<ImageRow>(
     `
       SELECT * FROM image_assets
@@ -338,6 +338,7 @@ export async function exportWebImageAssets(): Promise<PortableWebImageAsset[]> {
   const assets: PortableWebImageAsset[] = [];
   for (const row of rows) {
     const relativePath = String(row.relative_path || '');
+    if (paths && !paths.has(relativePath)) continue;
     const validated = validateManagedFilePath(relativePath);
     const bytes = toBytes(row.content);
     if (!validated.ok || !bytes) continue;

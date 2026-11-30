@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
@@ -19,14 +20,17 @@ import type { AppNotification } from '../../platform/notifications/notificationT
 import { NotificationBell } from './NotificationBell';
 import { NotificationPanel } from './NotificationPanel';
 import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import { subscribeTimelineWrite, timelineWritePending } from '../../platform/timeline/timelineWriteStatus';
+import { useAppContext } from '../../context/AppContext';
 import xiaoniaoLogo from '../../assets/brand/xiaoniao.png';
 import dijiangLogo from '../../assets/brand/dijiang-dark.png';
 import './app-shell.css';
 
-type NavKey = 'start' | 'timeline' | 'data' | 'settings';
+type NavKey = 'start' | 'timeline' | 'data' | 'settings' | 'report' | 'export' | 'library';
 
 interface AppShellProps {
   currentPath: string;
+  developerMode: boolean;
   onRequestOfficialUpdate: () => void;
   children: ReactNode;
   overlay?: ReactNode;
@@ -77,6 +81,9 @@ function clampLauncherPosition(
 }
 
 function sectionMeta(path: string): SectionMeta {
+  if (path === APP_ROUTE_PATHS.damageReportPpt) return { key: 'report', title: '看报表', description: '队伍与伤害' };
+  if (path === APP_ROUTE_PATHS.timelineExport) return { key: 'export', title: '导出', description: '报表与排轴文件' };
+  if (path === APP_ROUTE_PATHS.developerLibrary) return { key: 'library', title: '资料管理', description: '资料编辑与数据库' };
   if (path === APP_ROUTE_PATHS.settings || path.startsWith(`${APP_ROUTE_PATHS.settings}/`)) {
     return {
       key: 'settings',
@@ -94,7 +101,7 @@ function sectionMeta(path: string): SectionMeta {
   if (path.startsWith('/data')) {
     return {
       key: 'data',
-      title: '数据',
+      title: '一键更新',
       description: '资料与资源',
     };
   }
@@ -106,6 +113,9 @@ function sectionMeta(path: string): SectionMeta {
 }
 
 function NavGlyph({ name }: { name: NavKey }) {
+  if (name === 'report' || name === 'export') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={name === 'report' ? 'M4 4v16h16M8 16v-4m5 4V7m5 9v-6' : 'M12 4v12m-5-5 5 5 5-5M4 16v4h16v-4'} /></svg>;
+  }
   if (name === 'start') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -120,7 +130,7 @@ function NavGlyph({ name }: { name: NavKey }) {
       </svg>
     );
   }
-  if (name === 'data') {
+  if (name === 'data' || name === 'library') {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <ellipse cx="12" cy="6" rx="7.5" ry="3" />
@@ -156,7 +166,10 @@ function CobrandMark() {
   );
 }
 
-export function AppShell({ currentPath, children, overlay, onRequestOfficialUpdate }: AppShellProps) {
+export function AppShell({ currentPath, developerMode, children, overlay, onRequestOfficialUpdate }: AppShellProps) {
+  const workspaceWritePending = useSyncExternalStore(subscribeTimelineWrite, timelineWritePending);
+  const { state } = useAppContext();
+  const canOpenReport = state.selectedCharacters.length > 0 && !workspaceWritePending;
   const showPageVersionUpdate = getAppHostExtension().ui?.showPageVersionUpdate !== false;
   const [menuOpen, setMenuOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(
@@ -249,13 +262,17 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
   const launcherDragRef = useRef<LauncherDragState | null>(null);
   const suppressLauncherClickRef = useRef(false);
   const meta = sectionMeta(currentPath);
-  const navItems: Array<{ key: NavKey; label: string; path: string }> = [
-    { key: 'start', label: '开始', path: APP_ROUTE_PATHS.welcome },
-    { key: 'timeline', label: '工作区', path: APP_ROUTE_PATHS.timelineWorkspace },
-    { key: 'data', label: '数据与更新', path: APP_ROUTE_PATHS.dataWorkspace },
-    { key: 'settings', label: '设置', path: APP_ROUTE_PATHS.settings },
+  const navItems: Array<{ key: NavKey; label: string; path: string; disabled?: boolean }> = [
+    { key: 'data', label: '一键更新', path: APP_ROUTE_PATHS.dataWorkspace },
+    { key: 'timeline', label: '排轴', path: APP_ROUTE_PATHS.timelineWorkspace },
+    { key: 'report', label: '看报表', path: APP_ROUTE_PATHS.damageReportPpt, disabled: !canOpenReport },
+    { key: 'export', label: '导出', path: APP_ROUTE_PATHS.timelineExport, disabled: !canOpenReport },
   ];
-  const windowNavItems = navItems.filter((item) => item.key !== 'timeline');
+  if (developerMode) {
+    navItems.push({ key: 'library', label: '资料管理', path: APP_ROUTE_PATHS.developerLibrary });
+    navItems.push({ key: 'settings', label: '开发设置', path: APP_ROUTE_PATHS.settings });
+  }
+  const windowNavItems = developerMode ? navItems.filter((item) => item.key === 'library' || item.key === 'settings') : [];
   const showLauncher = !overlay;
   const viewportWidth = typeof window === 'undefined' ? 1280 : window.innerWidth;
   const viewportHeight = typeof window === 'undefined' ? 720 : window.innerHeight;
@@ -445,7 +462,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
         {officialDataUpdate.notes && <p>{officialDataUpdate.notes}</p>}
       </div>
       <div className="official-data-update-actions">
-        <button type="button" className="official-data-update-apply" onClick={onRequestOfficialUpdate}>一键更新</button>
+        {meta.key !== 'start' && <button type="button" className="official-data-update-apply" onClick={onRequestOfficialUpdate}>一键更新</button>}
         <button type="button" onClick={dismissOfficialDataUpdate}>稍后</button>
         {isTimelineRoute && <CobrandMark />}
       </div>
@@ -491,11 +508,11 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
             <BrandLogo />
           </button>
 
-          <NotificationBell
+          {developerMode && <NotificationBell
             unreadCount={unreadCount}
             open={notificationOpen}
             onClick={openNotificationPanel}
-          />
+          />}
 
           {menuOpen && (
             <div className="web-shell-popover">
@@ -513,6 +530,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
                     key={item.key}
                     className={meta.key === item.key ? 'is-active' : ''}
                     type="button"
+                    disabled={item.disabled}
                     onClick={() => navigateToAppPath(item.path)}
                   >
                     <span className="web-shell-nav-icon"><NavGlyph name={item.key} /></span>
@@ -522,7 +540,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
                 ))}
               </nav>
 
-              {showPageVersionUpdate && <button
+              {developerMode && showPageVersionUpdate && <button
                 className={`web-shell-local-state is-${pageVersionUpdate.phase}`}
                 type="button"
                 disabled={!pageVersionCanUpdate}
@@ -593,7 +611,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
             </div>
           )}
 
-          {notificationOpen && (
+          {developerMode && notificationOpen && (
             <NotificationPanel
               notifications={notifications}
               unreadCount={unreadCount}
@@ -632,7 +650,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
                 </span>
               </div>
 
-              <nav className="web-shell-window-tabs" aria-label="面板导航">
+              {windowNavItems.length > 0 && <nav className="web-shell-window-tabs" aria-label="面板导航">
                 {windowNavItems.map((item) => (
                   <button
                     key={item.key}
@@ -643,7 +661,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
                     {item.label}
                   </button>
                 ))}
-              </nav>
+              </nav>}
 
               <button
                 className="web-shell-window-close"

@@ -4,6 +4,7 @@ export const APP_ROUTE_PATHS = {
   home: '/timeline',
   timelineWorkspace: '/timeline',
   dataWorkspace: '/data',
+  developerLibrary: '/data/library',
   settings: '/settings',
   resourcePackager: '/settings/resource-packager',
   draft: '/data/operators',
@@ -13,9 +14,35 @@ export const APP_ROUTE_PATHS = {
   imageManager: '/data/images',
   operatorConfig: '/timeline/operator-config',
   timelineSkillDetail: '/timeline/skill',
+  timelineExport: '/timeline/export',
   damageReportPpt: '/timeline/report/presentation',
+  damageReportExport: '/timeline/report/export',
   tacticalShare: '/share',
 } as const;
+
+const DEVELOPER_MODE_KEY = 'dmg-workbench-developer-mode';
+
+export function isDeveloperMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  const query = new URLSearchParams(window.location.search);
+  const requested = query.get('dev')
+    ?? new URLSearchParams(window.location.hash.split('?')[1]).get('dev');
+  try {
+    if (requested === '1') window.localStorage.setItem(DEVELOPER_MODE_KEY, '1');
+    if (requested === '0') window.localStorage.removeItem(DEVELOPER_MODE_KEY);
+    return requested === '1' || (requested !== '0' && window.localStorage.getItem(DEVELOPER_MODE_KEY) === '1');
+  } catch {
+    return requested === '1';
+  }
+}
+
+export function playerAccessiblePath(path: string, developerMode: boolean): string {
+  if (developerMode) return path;
+  if ((path.startsWith('/data/') && path !== APP_ROUTE_PATHS.dataWorkspace)
+    || (path.startsWith('/settings/') && path !== APP_ROUTE_PATHS.settings)
+    || path === APP_ROUTE_PATHS.settings) return APP_ROUTE_PATHS.dataWorkspace;
+  return path;
+}
 
 export function getTacticalShareId(path: string): string | null {
   const match = path.match(/^\/share\/([A-Za-z0-9_-]{16})$/);

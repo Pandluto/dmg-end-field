@@ -245,7 +245,7 @@ export function SkillSandbox({
               <path d="M17.6 8.5c-1.4.1-2.5.4-3.4 1" />
             </svg>
           </button>
-          <button
+          {onOpenWorkNodePanel && <button
             type="button"
             className="sandbox-reserved-action sandbox-reserved-action--worknode"
             aria-label="Work node 节点树"
@@ -254,7 +254,7 @@ export function SkillSandbox({
             disabled={savePending}
           >
             <WorkNodeTreeIcon className="sandbox-reserved-action-icon" />
-          </button>
+          </button>}
         </div>
         {selectedCharacters.map((character, index) => {
           const form = arcaneFormStatus(character.id, getCharacterConfig(character.id)?.panelSnapshot);

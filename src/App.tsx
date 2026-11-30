@@ -19,7 +19,9 @@ import {
   getCurrentAppPath,
   getTacticalShareId,
   getTimelineSkillDetailButtonId,
+  isDeveloperMode,
   navigateToAppPath,
+  playerAccessiblePath,
 } from './utils/appRoute';
 import { getAppHostExtension } from './platform/host/appHost';
 import './styles/global.css';
@@ -67,6 +69,9 @@ const DataWorkspacePage = lazy(async () => ({
 const SettingsPage = lazy(async () => ({
   default: (await import('./components/WebApp/SettingsPage')).SettingsPage,
 }));
+const DeveloperLibraryPage = lazy(async () => ({
+  default: (await import('./components/WebApp/DeveloperLibraryPage')).DeveloperLibraryPage,
+}));
 const ResourcePackagerPage = lazy(async () => ({
   default: (await import('./components/WebApp/ResourcePackagerPage')).ResourcePackagerPage,
 }));
@@ -86,12 +91,14 @@ function isOverlayPath(path: string): boolean {
   return path === APP_ROUTE_PATHS.root
     || path === APP_ROUTE_PATHS.welcome
     || path === APP_ROUTE_PATHS.dataWorkspace
+    || path === APP_ROUTE_PATHS.developerLibrary
     || path === APP_ROUTE_PATHS.settings
     || path === APP_ROUTE_PATHS.resourcePackager;
 }
 
 function isWorkbenchPath(path: string): boolean {
   return path === APP_ROUTE_PATHS.timelineWorkspace
+    || path === APP_ROUTE_PATHS.timelineExport
     || path.startsWith(`${APP_ROUTE_PATHS.timelineSkillDetail}/`)
     || getAppHostExtension().routes?.isWorkspacePath?.(path) === true;
 }
@@ -155,9 +162,10 @@ function IdleWorkbenchBackdrop() {
 
 function App() {
   const hostExtension = getAppHostExtension();
+  const [developerMode, setDeveloperMode] = useState(isDeveloperMode);
   const [currentPath, setCurrentPath] = useState(() => {
     if (typeof window === 'undefined') return APP_ROUTE_PATHS.root;
-    return getCurrentAppPath(window.location);
+    return playerAccessiblePath(getCurrentAppPath(window.location), developerMode);
   });
   const [startOfficialUpdateOnOpen, setStartOfficialUpdateOnOpen] = useState(false);
   const [workspaceActivated, setWorkspaceActivated] = useState(
@@ -167,7 +175,11 @@ function App() {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncCurrentPath = () => {
-      const next = getCurrentAppPath(window.location);
+      const requested = getCurrentAppPath(window.location);
+      const mode = isDeveloperMode();
+      const next = playerAccessiblePath(requested, mode);
+      setDeveloperMode(mode);
+      if (next !== requested) window.history.replaceState(window.history.state, '', `#${next}`);
       if (next !== APP_ROUTE_PATHS.dataWorkspace) setStartOfficialUpdateOnOpen(false);
       setCurrentPath(next);
     };
@@ -246,9 +258,10 @@ function App() {
   if (isOverlayPath(currentPath)) {
     page = workspaceActivated ? <WorkbenchFrame /> : <IdleWorkbenchBackdrop />;
     if (currentPath === APP_ROUTE_PATHS.dataWorkspace) overlay = <DataWorkspacePage startUpdate={startOfficialUpdateOnOpen} />;
+    else if (currentPath === APP_ROUTE_PATHS.developerLibrary) overlay = <DeveloperLibraryPage />;
     else if (currentPath === APP_ROUTE_PATHS.settings) overlay = <SettingsPage />;
     else if (currentPath === APP_ROUTE_PATHS.resourcePackager) overlay = <ResourcePackagerPage />;
-    else overlay = <StartPage />;
+    else overlay = <StartPage onRequestOfficialUpdate={openOfficialUpdate} />;
   } else if (currentPath === APP_ROUTE_PATHS.draft) {
     page = <OperatorDraftPage />;
   } else if (currentPath === APP_ROUTE_PATHS.buffSheet) {
@@ -257,8 +270,8 @@ function App() {
     page = <WeaponDraftSheetPage />;
   } else if (currentPath === APP_ROUTE_PATHS.equipmentSheet) {
     page = <EquipmentSheetPage />;
-  } else if (currentPath === APP_ROUTE_PATHS.damageReportPpt) {
-    page = <DamageReportPptPage />;
+  } else if (currentPath === APP_ROUTE_PATHS.damageReportPpt || currentPath === APP_ROUTE_PATHS.damageReportExport) {
+    page = <DamageReportPptPage showImageExport={currentPath === APP_ROUTE_PATHS.damageReportExport} />;
   } else if (getTacticalShareId(currentPath)) {
     page = <DesktopTacticalSharePage />;
   } else if (currentPath === APP_ROUTE_PATHS.imageManager) {
@@ -269,12 +282,12 @@ function App() {
     page = hostRoute.node;
   } else {
     const activeSkillButtonId = getTimelineSkillDetailButtonId(currentPath);
-    page = <WorkbenchFrame activeSkillButtonId={activeSkillButtonId} />;
+    page = <WorkbenchFrame activeSkillButtonId={activeSkillButtonId} showExport={currentPath === APP_ROUTE_PATHS.timelineExport} />;
   }
 
   return (
     <div className="app">
-      <AppShell currentPath={currentPath} onRequestOfficialUpdate={openOfficialUpdate} overlay={overlay && (
+      <AppShell currentPath={currentPath} developerMode={developerMode} onRequestOfficialUpdate={openOfficialUpdate} overlay={overlay && (
         <RouteLoadBoundary key={currentPath}>
           <Suspense fallback={<PageLoadingFallback />}>{overlay}</Suspense>
         </RouteLoadBoundary>
