@@ -14,6 +14,8 @@ const docs = path.join(root, 'docs/agents/workbench-computer-use');
 const manifestHref = '/api/ai/v1/manifest.json';
 const versionPattern = /^\d{8}\.\d{6}\.[a-f0-9]{12}$/;
 const stageNames = ['01-import', '02-reference', '03-reconcile', '04-package', '05-code'];
+const stageLabels = ['导包审计', '资料审计', '段间对账与攻略检查', '打包校验', '代码检查'];
+const statusLabels = { pending: '待执行', running: '执行中', passed: '通过', failed: '失败', skipped: '未执行' };
 const json = bytes => JSON.parse(Buffer.from(bytes).toString('utf8').replace(/^\uFEFF/, ''));
 const readJson = async file => json(await readFile(file));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -92,7 +94,20 @@ async function main() {
   const report = { version: candidate.version, dataSha256: sha(candidate.bytes), ok: false,
     stages: stageNames.map(name => ({ name, status: 'pending', commands: [], files: [] })) };
   const reportPath = path.join(directory, 'report.json');
-  const save = () => writeJson(reportPath, report);
+  const summaryPath = path.join(directory, 'report.md');
+  const save = async () => {
+    const table = report.stages.map((row, i) => [stageLabels[i], statusLabels[row.status],
+      row.durationMs === undefined ? '—' : `${row.durationMs} ms`,
+      row.files.map(file => `[${file}](${file})`).join(' · ') || '—',
+    ]);
+    const firstFailure = report.stages.find(row => row.status === 'failed');
+    const content = [`# ${candidate.version} 总审计`, '',
+      firstFailure ? `停止于 ${stageLabels[stageNames.indexOf(firstFailure.name)]}。${firstFailure.failure}` : report.ok ? '所有阶段已完成。' : '审计进行中。',
+      '', '| 阶段 | 结果 | 耗时 | 原始输出 |', '| --- | --- | ---: | --- |',
+      ...table.map(cells => `| ${cells.join(' | ')} |`), '', '[机器可读报告](report.json)', '',
+    ].join('\n');
+    await Promise.all([writeJson(reportPath, report), writeFile(summaryPath, content)]);
+  };
   console.log(`总审计报告 ${reportPath}`);
   const stage = async (label, task) => {
     const started = performance.now();
