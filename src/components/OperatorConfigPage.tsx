@@ -21,6 +21,7 @@ import { APP_ROUTE_PATHS, navigateToAppPath } from '../utils/appRoute';
 import { normalizeAssetUrl } from '../utils/assetResolver';
 import { setTimelineSessionWorkingPayload } from '../agentKernel/timelineRepository/timelineSession';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../core/domain/buff';
+import { normalizeWeaponType } from '../core/domain/weaponType';
 import { DEFAULT_WEAPON_SKILL_LEVELS } from '../core/services/operatorConfigSnapshotRefreshService';
 import {
   buildOperatorEquipmentSetBuffs,
@@ -175,10 +176,6 @@ function resolveStoredImageUrl(path?: string): string {
 function resolveWeaponImageUrl(weaponName?: string): string {
   if (!weaponName) return '';
   return normalizeAssetUrl(`user-images/${weaponName}.png`);
-}
-
-function normalizeWeaponType(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 function readLocalStorageJson<T>(key: string, fallback: T): T {

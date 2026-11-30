@@ -5,9 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { auditLegacyMcp } from './lib/audit-ake-legacy-mcp.mjs';
 import { auditOperatorValues, readAkeJson } from './lib/audit-ake-operator-values.mjs';
+import { auditWeaponTypes } from './lib/audit-weapon-types.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const operatorLibrary = 'def.operator-editor.library.v1';
+const weaponLibrary = 'def.weapon-sheet.library.v1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const parseJson = bytes => JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -162,9 +164,11 @@ async function main() {
   ]);
   const timelineIssues = options.rehearsal && !legacyTimelines.executionFailed
     ? legacyTimelines.structuralIssues ?? legacyTimelines.issues : legacyTimelines.issues;
-  const passed = Boolean((comparison.identical || options.rehearsal) && !operatorValues.issues.length && !legacyMcp.issues.length
+  const weaponTypes = { checked: Object.keys(candidate.archive.storage.local[weaponLibrary] ?? {}).length,
+    issues: auditWeaponTypes(candidate.operators, candidate.archive.storage.local[weaponLibrary] ?? {}) };
+  const passed = Boolean((comparison.identical || options.rehearsal) && weaponTypes.checked && !weaponTypes.issues.length && !operatorValues.issues.length && !legacyMcp.issues.length
     && legacyTimelines.checked === 28 && !timelineIssues.length);
-  const report = { mode: options.rehearsal ? 'rehearsal' : 'release', passed, comparison, operatorValues, legacyMcp, legacyTimelines };
+  const report = { mode: options.rehearsal ? 'rehearsal' : 'release', passed, comparison, operatorValues, legacyMcp, legacyTimelines, weaponTypes };
   if (options.report) {
     const output = path.resolve(options.report);
     const existing = fs.existsSync(output) ? fs.realpathSync(output) : output;
@@ -177,6 +181,7 @@ async function main() {
       differences: comparison.differences.length,
       candidateSha256: comparison.candidate.sha256, publishedSha256: comparison.published.sha256 },
     operatorValues: { ...operatorValues.counts, issues: operatorValues.issues },
+    weaponTypes,
     legacyMcp: { checked: legacyMcp.checked, compatibilityProjections: legacyMcp.compatibilityProjections, issues: legacyMcp.issues },
     legacyTimelines: { checked: legacyTimelines.checked, issues: legacyTimelines.issues },
   }, null, 2));
