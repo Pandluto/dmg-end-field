@@ -68,6 +68,7 @@ interface TimelineSkillDetailWorkbenchProps {
   isBuffDisabled: (buffId: string) => boolean;
   onDecrementBuff: (buffId: string) => void;
   onIncrementBuff: (buff: SkillButtonBuff) => void;
+  onSetBuffStacks: (buffId: string, count: number) => void;
   onClearBuffs: () => void;
   onEnableAllBuffs: () => void;
   onDisableAllBuffs: () => void;
@@ -341,6 +342,7 @@ export function TimelineSkillDetailWorkbench({
   isBuffDisabled,
   onDecrementBuff,
   onIncrementBuff,
+  onSetBuffStacks,
   onClearBuffs,
   onEnableAllBuffs,
   onDisableAllBuffs,
@@ -411,28 +413,6 @@ export function TimelineSkillDetailWorkbench({
       setBuffSourceFilter('all');
     }
   }, [buffSourceFilter, buffs]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') {
-        return;
-      }
-      const target = event.target as HTMLElement | null;
-      const isEditable =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement ||
-        !!target?.closest('[contenteditable="true"]');
-      if (isEditable) {
-        return;
-      }
-      event.preventDefault();
-      onClose();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
 
   return createPortal(
     <div ref={detailRootRef} className="timeline-detail-layer" role="dialog" aria-modal="true" aria-label="技能排轴详情">
@@ -551,6 +531,7 @@ export function TimelineSkillDetailWorkbench({
             isDisabled={isBuffDisabled}
             onDecrement={onDecrementBuff}
             onIncrement={onIncrementBuff}
+            onSetStacks={onSetBuffStacks}
             sourceFilter={buffSourceFilter}
             sourceOptions={buffSourceOptions}
             onSourceFilterChange={setBuffSourceFilter}

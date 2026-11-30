@@ -107,6 +107,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
       <button
         className="workbench-top-trigger workbench-bottom-nav-button"
         type="button"
+        aria-label="底栏干员配置"
         disabled={!canAccessCanvas}
         onClick={() => openOperatorConfig()}
       >

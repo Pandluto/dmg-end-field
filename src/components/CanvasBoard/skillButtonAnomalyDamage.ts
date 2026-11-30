@@ -8,6 +8,7 @@ import {
   type HitBuffZoneResults,
 } from '../../core/calculators/buffZoneCalculator';
 import { getBuffTypeRegistryEntry } from '../../core/domain/buffTypeRegistry';
+import { affectsIndependentOwnerHit, extraHitPanelOwner, type ExtraHitOwnerPanels } from '../../core/calculators/extraHitOwner';
 import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, sourceAttackAtButton, type MinghePanel } from '../../core/calculators/mingheManualBuffs';
 import {
   resolveExtraHitBaseScaling,
@@ -35,6 +36,7 @@ interface HitCardRef {
 
 interface BuildAnomalyDamageSegmentsParams {
   minghePanel?: MinghePanel;
+  extraHitOwnerPanels?: ExtraHitOwnerPanels;
   panelBase: SkillDamagePanelBase | null;
   panelData: SkillDamagePanel | null;
   hitCards: HitCardRef[];
@@ -320,6 +322,7 @@ export function buildAnomalyDamageSegments({
   disabledHitKeys = [],
   getEffectiveCharacterSourceSkillBoost,
   minghePanel,
+  extraHitOwnerPanels = {},
 }: BuildAnomalyDamageSegmentsParams): AnomalyDamageSegmentView[] {
   if (!panelData) {
     return [];
@@ -542,6 +545,9 @@ export function buildAnomalyDamageSegments({
   const extraHitSegments = extraHitBuffList.flatMap<AnomalyDamageSegmentView>((buff) => {
     const extraHitConfig = buff.extraHitConfig;
     if (buff.extraHitConfig.trigger === 'forcedCombustion') return [];
+    const owner = extraHitPanelOwner(buff, buttonCharacterId);
+    const ownerPanel = owner ? extraHitOwnerPanels[owner] : undefined;
+    if (owner && !ownerPanel) return [];
     const elementKey = extraHitConfig.damageType;
     const stackCount = normalizeExtraHitStackCount(buff, buffStackCounts);
     const actorAttack = extraHitConfig.mingheThunder && buttonCharacterId === MINGHE_ID && panelBase
@@ -566,13 +572,14 @@ export function buildAnomalyDamageSegments({
         ...(manuallyDisabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(manuallyDisabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => !isMingheSmashBonus(item) && (!thunder || appliesToThunder(item, buttonCharacterId))).filter((item) => (
+      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => !isMingheSmashBonus(item)
+        && (!thunder || appliesToThunder(item, buttonCharacterId)) && (!ownerPanel || affectsIndependentOwnerHit(item))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
           : !disabledBuffIds.has(item.id)
       ));
       const appliedBuffTags = buildAppliedBuffTags(combinedAppliedBuffs, segmentStackCounts);
-      const segmentPanel = buildPanelFromBase(panelBase, panelData, combinedAppliedBuffs, segmentStackCounts);
+      const segmentPanel = ownerPanel ?? buildPanelFromBase(panelBase, panelData, combinedAppliedBuffs, segmentStackCounts);
       if (!segmentPanel) {
         return [];
       }
@@ -585,7 +592,8 @@ export function buildAnomalyDamageSegments({
         currentOperatorLevel,
       );
       if (thunder) baseScaling.scaledBaseMultiplier=thunder.multiplier;
-      const sourceBonus = thunder ? (minghePanel?.damageBonus ?? {} as DamageBonusSnapshot) : damageBonus;
+      const sourceBonus = ownerPanel ? (ownerPanel.damageBonus ?? {} as DamageBonusSnapshot)
+        : thunder ? (minghePanel?.damageBonus ?? {} as DamageBonusSnapshot) : damageBonus;
       const zoneResults = calculateSpecialHitBuffZones({
         element: elementKey,
         skillType: extraHitConfig.skillType,
@@ -609,7 +617,7 @@ export function buildAnomalyDamageSegments({
       const fragileRate = fragileZone - 1;
       const vulnerabilityRate = vulnerabilityZone - 1;
       const comboDamageBonus = buffTotals.comboDamageBonus;
-      const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (damageBonus.imbalanceDmgBonus || 0) : 0);
+      const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (sourceBonus.imbalanceDmgBonus || 0) : 0);
       const defenseZone = 0.5;
       const finalMultiplier = zoneResults.skillMultiplier.finalValue;
       const extraHitAtk = thunder?.atk ?? segmentPanel.atk;

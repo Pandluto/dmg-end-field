@@ -16,6 +16,11 @@ export interface InkHitRef {
   hitKey: string;
 }
 
+export const targetLayerMarkerLabels = {
+  fracture: '破防', fire: '灼热附着', electric: '电磁附着', ice: '寒冷附着', nature: '自然附着',
+} as const;
+export type TargetLayerMarker = keyof typeof targetLayerMarkerLabels;
+
 export interface TimelineCombatFacts {
   manualOperatorBuffs?: true;
   atSeconds?: number;
@@ -24,6 +29,7 @@ export interface TimelineCombatFacts {
   inkSelection?: InkHitRef[];
   inkExcludedActors?: string[];
   inkOverride?: number;
+  targetLayerMarkers?: Partial<Record<TargetLayerMarker, number>>;
 }
 
 function finite(value: unknown): number | undefined {
@@ -48,6 +54,14 @@ export function normalizeCombatFacts(raw: unknown): TimelineCombatFacts | undefi
   if (atSeconds !== undefined) result.atSeconds = atSeconds;
   const override = finite(src.inkOverride);
   if (override !== undefined) result.inkOverride = override;
+  if (src.targetLayerMarkers && typeof src.targetLayerMarkers === 'object') {
+    const rawMarkers = src.targetLayerMarkers as Record<string, unknown>;
+    const entries = Object.keys(targetLayerMarkerLabels).flatMap((key) => {
+      const count = finite(rawMarkers[key]);
+      return count !== undefined && Number.isInteger(count) && count <= 4 ? [[key, count]] : [];
+    });
+    if (entries.length) result.targetLayerMarkers = Object.fromEntries(entries);
+  }
   if (Array.isArray(src.inkSelection)) {
     const unique = new Map<string, InkHitRef>();
     for (const entry of src.inkSelection) {

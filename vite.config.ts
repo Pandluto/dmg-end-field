@@ -39,7 +39,7 @@ export default defineConfig(async () => {
       name: 'def-ai-timeline-reference-development-api',
       async configureServer(server) {
         const { createAiTimelineReferenceMiddleware } = await import('./server/ai-timeline-reference-server.mjs')
-        server.middlewares.use(await createAiTimelineReferenceMiddleware())
+        server.middlewares.use(await createAiTimelineReferenceMiddleware(server.config.publicDir))
       },
     })
     plugins.push({

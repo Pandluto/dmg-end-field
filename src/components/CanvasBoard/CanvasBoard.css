@@ -2758,6 +2758,14 @@
   pointer-events: none;
 }
 
+.canvas-catalog-notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: #fff5da;
+  color: #553609;
+  font-size: 13px;
+}
+
 .timeline-restore-tabs {
   display: flex;
   gap: 6px;

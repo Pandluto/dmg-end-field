@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../constants/storage-keys';
 import { adaptRuntimeTemplateToLegacyCharacter, loadLocalOperatorCharacters } from '../core/services/localOperatorAdapter';
 import { persistentLocalStorage } from '../platform/storage/persistentStorage';
 import { buildConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
+import { arcaneFormStatus } from '../core/domain/arcaneForm';
 import type { ConfigSnapshot, EquipmentPieceInput, EquipmentSetBuffInput, OperatorPanelInput } from '../core/calculators/operatorPanelCalculator';
 import type { Character, HitSkillType } from '../types';
 import type {
@@ -1379,6 +1380,7 @@ export function OperatorConfigPage() {
     const input = buildOperatorPanelInput(currentConfig, activeCharacter, equipmentLibrary);
     return input ? buildConfigSnapshot(input) : null;
   }, [activeCharacter, currentConfig, equipmentLibrary]);
+  const arcaneForm = arcaneFormStatus(activeCharacterId ?? '', configSnapshot?.panel.calc);
 
   React.useEffect(() => {
     if (!activeCharacterId || !configSnapshot) return;
@@ -1624,6 +1626,11 @@ export function OperatorConfigPage() {
             </button>
           </div>
           <div className="config-panel-content" data-character-id="operator-config-page-static">
+            {arcaneForm && (
+              <p role="status" className="operator-config-page-form-status">
+                {arcaneForm.label}{!arcaneForm.matches && ' 当前队伍选择了另一形态，无法新增该形态动作。可调整配装，或回队伍页更换形态。旧动作会保留。'}
+              </p>
+            )}
             <div className="config-main-area">
               <div className="config-top-grid">
                 <section className="config-data-section config-equip-panel config-scrollable-module operator-config-page-equip-zone">
@@ -1877,7 +1884,7 @@ export function OperatorConfigPage() {
                           <button
                             type="button"
                             className={`operator-config-page-level-badge-box${characterPotentialCount > 0 ? ' is-active' : ''}${characterPotentialCount === 6 ? ' is-max' : ''}`}
-                            aria-label={`角色五角星计数器，当前 ${characterPotentialCount}`}
+                            aria-label={`潜能 ${Math.max(0, characterPotentialCount - 1)}`}
                             aria-pressed={characterPotentialCount > 0}
                             onClick={(event) => {
                               updateCurrentConfig((prev) => ({
@@ -1960,7 +1967,7 @@ export function OperatorConfigPage() {
                       <button
                         type="button"
                         className={`operator-config-page-weapon-star-square-box${weaponPotentialCount === 0 ? ' is-zero' : ''}${weaponPotentialCount > 0 ? ' is-active' : ''}${weaponPotentialCount === 6 ? ' is-max' : ''}`}
-                        aria-label={`武器星形计数器，当前 ${weaponPotentialCount}`}
+                        aria-label={`武器潜能 ${Math.max(0, weaponPotentialCount - 1)}`}
                         aria-pressed={weaponPotentialCount > 0}
                         onClick={(event) => {
                           const nextWeaponPotentialCount = weaponPotentialCount >= 6 ? 1 : weaponPotentialCount + 1;

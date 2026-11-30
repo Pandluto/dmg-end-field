@@ -605,6 +605,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
               onMarkRead={(id) => void markRead(id)}
               onMarkAllRead={() => void markAllRead()}
               onDeleteRead={handleDeleteReadNotifications}
+              onClose={() => setNotificationOpen(false)}
               onAction={handleNotificationAction}
             />
           )}

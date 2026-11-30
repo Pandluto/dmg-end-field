@@ -95,7 +95,7 @@ function buildMockAnomalyCard(
       sourceName,
       primaryText: titleText,
       secondaryText: stateValue,
-      tertiaryText: durationSeconds ? `持续 ${durationSeconds}s` : '等待真实计算接入',
+      tertiaryText: durationSeconds ? `持续 ${durationSeconds}s` : '',
       selectedBuffIds: [],
     };
   }
@@ -130,7 +130,7 @@ function buildMockAnomalyCard(
         ? `${formatBurnDamageModeLabel(burnDamageMode)}${durationSeconds ? ` · ${durationSeconds}s` : ''}`
       : durationSeconds
         ? `持续 ${durationSeconds}s`
-        : '等待真实计算接入',
+        : '',
     selectedBuffIds: [],
   };
 }

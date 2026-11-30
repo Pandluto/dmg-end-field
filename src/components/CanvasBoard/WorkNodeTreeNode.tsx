@@ -26,6 +26,7 @@ type WorkNodeTreeNodeProps = {
   isOmissionMode: boolean;
   isOmissionSelected: boolean;
   canOmit: boolean;
+  forkPending?: boolean;
   omitDisabledReason?: string;
   x: number;
   y: number;
@@ -110,6 +111,7 @@ export function WorkNodeTreeNode({
   isOmissionMode,
   isOmissionSelected,
   canOmit,
+  forkPending,
   omitDisabledReason,
   x,
   y,
@@ -250,6 +252,7 @@ export function WorkNodeTreeNode({
                 title="以此节点新建 SQLite"
                 aria-label="以此节点新建 SQLite"
                 data-tooltip="另存为 SQLite"
+                disabled={forkPending}
                 onClick={(event) => stopAction(event, () => onForkAsSqlite(node))}
               >
                 <DatabaseForkIcon />

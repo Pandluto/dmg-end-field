@@ -22,6 +22,7 @@ interface ToolbarProps {
   onRemoveGroup: () => void;
   /** 导出本地存档按钮点击事件 */
   onSave?: () => void;
+  savePending?: boolean;
   /** 恢复按钮点击事件 */
   onRestore?: () => void;
   /** 分享按钮点击事件 */
@@ -45,6 +46,7 @@ export function Toolbar({
   onAddGroup,
   onRemoveGroup,
   onSave,
+  savePending,
   onRestore,
   onShare,
   onCalculate,
@@ -87,6 +89,7 @@ export function Toolbar({
         <button
           className="btn-save"
           onClick={onSave}
+          disabled={savePending}
           title="先保存当前工作节点，再导出本地存档"
         >
           本地存档

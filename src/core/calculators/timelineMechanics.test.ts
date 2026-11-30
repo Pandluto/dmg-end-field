@@ -65,3 +65,7 @@ assert.deepEqual(normalizeCombatFacts({
   inkSelection: [...selection, {}, null, { actionId: '   ', hitKey: 'hit1' }], inkExpiryNode: 4, transferInkTo: 'old-target',
 }), { atSeconds: 0, mingheSprintHits: 4, inkOverride: 0, inkSelection: selection.filter((_, index) => index !== 2), inkExcludedActors: ['one'] });
 assert.equal(normalizeCombatFacts({ inkSelection: [], inkOverride: -1 }), undefined);
+const marked = normalizeCombatFacts({ targetLayerMarkers: { fracture: 0, fire: 3, electric: 4, ice: -1, nature: 4.1, other: 2 } });
+assert.deepEqual(marked, { targetLayerMarkers: { fracture: 0, fire: 3, electric: 4 } });
+assert.deepEqual(replayTimelineMechanics([{ ...first, facts: marked }, selected, after]).events,
+  replayTimelineMechanics([first, selected, after]).events);
