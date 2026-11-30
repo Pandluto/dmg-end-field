@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildAiTimelineReference, fact } from '../scripts/build-ai-timeline-reference.mjs';
 
 const prefix = '/api/ai/v1';
-const catalogPath = new URL('../public/data/default-local-data.json', import.meta.url);
+const defaultPublicDirectory = fileURLToPath(new URL('../public/', import.meta.url));
 const aliasPath = new URL('../src/data/gameKnowledge.json', import.meta.url);
 const types = [
   ['operators', 'operators', 'def.operator-editor.library.v1'],
@@ -35,9 +37,11 @@ function checkResponse(value, location) {
   }
 }
 
-export async function buildAiTimelineRoutes() {
+export async function buildAiTimelineRoutes(publicDirectory = defaultPublicDirectory) {
+  const catalogPath = resolve(publicDirectory, 'data/default-local-data.json');
+  const stableChannel = resolve(publicDirectory, 'resources/stable.json');
   const [reference, raw, dictionary] = await Promise.all([
-    buildAiTimelineReference(), readFile(catalogPath, 'utf8'), readFile(aliasPath, 'utf8'),
+    buildAiTimelineReference(undefined, stableChannel), readFile(catalogPath, 'utf8'), readFile(aliasPath, 'utf8'),
   ]);
   const aliases = new Map(JSON.parse(dictionary).operatorAliases.map(({ name, terms }) =>
     [name, terms.map(term => fact(term, name))]));
@@ -76,8 +80,8 @@ export async function buildAiTimelineRoutes() {
   return routes;
 }
 
-export async function createAiTimelineReferenceMiddleware() {
-  const routes = await buildAiTimelineRoutes();
+export async function createAiTimelineReferenceMiddleware(publicDirectory = defaultPublicDirectory) {
+  const routes = await buildAiTimelineRoutes(publicDirectory);
   return (request, reply, next) => {
     const pathname = request.url?.split('?', 1)[0].replace(/\/+$/, '') ?? '';
     // Vite can also serve source files through /@fs/ and ?raw.
@@ -101,12 +105,15 @@ export async function createAiTimelineReferenceMiddleware() {
 }
 
 // For the domestic Vite build. Each href names a real UTF-8 JSON asset.
+/** @returns {import('vite').Plugin} */
 export function aiTimelineReferenceBuildPlugin() {
+  let publicDirectory = defaultPublicDirectory;
   return {
     name: 'def-ai-timeline-reference-static',
     apply: 'build',
+    configResolved(config) { publicDirectory = config.publicDir; },
     async generateBundle() {
-      for (const [href, body] of await buildAiTimelineRoutes()) {
+      for (const [href, body] of await buildAiTimelineRoutes(publicDirectory)) {
         this.emitFile({ type: 'asset', fileName: href.slice(1), source: JSON.stringify(body) });
       }
     },

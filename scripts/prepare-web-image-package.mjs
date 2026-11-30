@@ -28,31 +28,53 @@ function hash(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
 }
 
+const releasesRoot = path.join(publicRoot, 'resources', 'releases');
+const olderPartPaths = new Map();
+for (const version of fs.readdirSync(releasesRoot).sort().reverse()) {
+  if (version >= manifest.releaseVersion) continue;
+  const previousPath = path.join(releasesRoot, version, 'web-image-manifest.json');
+  if (!fs.existsSync(previousPath)) continue;
+  const previous = JSON.parse(fs.readFileSync(previousPath, 'utf8'));
+  for (const part of previous.archive?.parts ?? []) {
+    const key = `${part.sha256}:${part.size}`;
+    const aliases = olderPartPaths.get(key) ?? new Set();
+    aliases.add(part.path);
+    olderPartPaths.set(key, aliases);
+  }
+}
+
 async function ensurePart(part) {
   const outputPath = path.join(publicRoot, part.path);
-  const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath) : null;
-  if (existing && existing.byteLength === part.size && hash(existing) === part.sha256) {
-    return existing;
+  const alternates = [...(olderPartPaths.get(`${part.sha256}:${part.size}`) ?? [])];
+  const paths = [part.path, ...alternates];
+  const valid = (bytes) => bytes.byteLength === part.size && hash(bytes) === part.sha256;
+  const save = (bytes) => {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, bytes);
+    return bytes;
+  };
+  for (const relativePath of paths) {
+    const file = path.join(publicRoot, relativePath);
+    if (!fs.existsSync(file)) continue;
+    const bytes = fs.readFileSync(file);
+    if (valid(bytes)) return file === outputPath ? bytes : save(bytes);
   }
   const failures = [];
   for (const resourceOrigin of resourceOrigins) {
-    const resourceUrl = new URL(part.path, `${resourceOrigin}/`).href;
-    try {
-      const response = await fetch(resourceUrl, { cache: 'no-store', redirect: 'follow' });
-      if (!response.ok) {
-        failures.push(`${resourceOrigin} HTTP ${response.status}`);
-        continue;
+    for (const relativePath of paths) {
+      const resourceUrl = new URL(relativePath, `${resourceOrigin}/`).href;
+      try {
+        const response = await fetch(resourceUrl, { cache: 'no-store', redirect: 'follow' });
+        if (!response.ok) {
+          failures.push(`${relativePath} HTTP ${response.status}`);
+          continue;
+        }
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (valid(bytes)) return save(bytes);
+        failures.push(`${relativePath} 校验失败`);
+      } catch (error) {
+        failures.push(`${relativePath} ${error instanceof Error ? error.message : String(error)}`);
       }
-      const bytes = Buffer.from(await response.arrayBuffer());
-      if (bytes.byteLength !== part.size || hash(bytes) !== part.sha256) {
-        failures.push(`${resourceOrigin} 校验失败`);
-        continue;
-      }
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-      fs.writeFileSync(outputPath, bytes);
-      return bytes;
-    } catch (error) {
-      failures.push(`${resourceOrigin} ${error instanceof Error ? error.message : String(error)}`);
     }
   }
   throw new Error(`服务器资源分片下载失败：${part.path}（${failures.join('；')}）`);
