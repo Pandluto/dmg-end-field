@@ -338,6 +338,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Opening a public reference JSON file is a navigation too. Let the static
+  // host answer it directly instead of returning the cached application HTML.
+  if (url.pathname.startsWith('/api/ai/v1/')) return;
+
   // The portrait mobile workbench is online-only. Never answer its entry
   // navigation from the offline app-shell cache, even when this worker still
   // controls the origin from a previous desktop visit.

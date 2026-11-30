@@ -21,6 +21,7 @@ const imagePackageManifest = JSON.parse(
   fs.readFileSync(path.join(buildDirectory, 'web-image-manifest.json'), 'utf8'),
 );
 const imageProbePath = `/${imagePackageManifest.files[0].path}`;
+const referenceManifestPath = '/api/ai/v1/manifest.json';
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
   ['.gif', 'image/gif'],
@@ -148,6 +149,16 @@ try {
   assert.equal(onlineImage.status, 200, 'The installed image package must be readable online.');
   assert.ok(onlineImage.packageVersion, 'The online image must come from the installed image package.');
   assert.ok(onlineImage.bytes > 0, 'The installed image must not be empty.');
+
+  if (fs.existsSync(path.join(buildDirectory, referenceManifestPath.slice(1)))) {
+    const referencePage = await context.newPage();
+    const reference = await referencePage.goto(`${origin}${referenceManifestPath}`);
+    assert.equal(reference?.status(), 200, 'The installed worker must allow direct reference navigation.');
+    assert.match(reference?.headers()['content-type'] || '', /^application\/json\b/);
+    assert.equal(reference?.fromServiceWorker(), false, 'Reference files bypass the cached app shell.');
+    assert.ok((await reference.json()).resources.operators.available > 0);
+    await referencePage.close();
+  }
 
   await onlinePage.close();
   await context.setOffline(true);
