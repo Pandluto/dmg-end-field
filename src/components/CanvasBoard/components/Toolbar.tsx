@@ -61,6 +61,7 @@ export function Toolbar({
         {/* 减少干员组按钮 - 最少2组时禁用 */}
         <button
           className="btn-remove-group"
+          aria-label="减少排轴组"
           onClick={onRemoveGroup}
           disabled={staffCount <= 2}
         >
@@ -73,6 +74,7 @@ export function Toolbar({
         {/* 增加干员组按钮 - 最多5组时禁用 */}
         <button
           className="btn-add-group"
+          aria-label="增加排轴组"
           onClick={onAddGroup}
           disabled={staffCount >= 5}
         >

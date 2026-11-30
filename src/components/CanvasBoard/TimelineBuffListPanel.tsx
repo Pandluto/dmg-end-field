@@ -68,8 +68,10 @@ export function TimelineBuffListPanel({
         {buffs.length === 0 ? <p className="timeline-detail-empty">暂无 Buff</p> : buffs.map((buff) => {
           const maxStacks = getMaxStacks(buff);
           const stackCount = Math.min(Math.max(stackCounts[buff.id] ?? maxStacks, 0), maxStacks);
+          const label = buff.displayName || buff.name;
+          const source = buff.sourceName || buff.source || '未知来源';
           return (
-            <article className={`timeline-buff-row${isDisabled(buff.id) ? ' is-disabled' : ''}`} key={buff.id}>
+            <article className={`timeline-buff-row${isDisabled(buff.id) ? ' is-disabled' : ''}`} key={buff.id} aria-label={`${label}，${source}`}>
               <button
                 type="button"
                 className="timeline-buff-main"
@@ -78,14 +80,14 @@ export function TimelineBuffListPanel({
                   onToggleDisabled(buff.id);
                 }}
               >
-                <strong>{buff.displayName || buff.name}</strong>
-                <span>{buff.sourceName || buff.source || '未知来源'}</span>
+                <strong>{label}</strong>
+                <span>{source}</span>
               </button>
               {buff.category === 'countable' ? (
                 <div className="timeline-buff-stack">
-                  <button type="button" onClick={() => onDecrement(buff.id)} disabled={stackCount <= 1}>−</button>
+                  <button type="button" aria-label={`减少 ${label} 层数`} onClick={() => onDecrement(buff.id)} disabled={stackCount <= 1}>−</button>
                   <span>{stackCount}/{maxStacks}</span>
-                  <button type="button" onClick={() => onIncrement(buff)} disabled={stackCount >= maxStacks}>＋</button>
+                  <button type="button" aria-label={`增加 ${label} 层数`} onClick={() => onIncrement(buff)} disabled={stackCount >= maxStacks}>＋</button>
                 </div>
               ) : null}
               <button
@@ -93,7 +95,7 @@ export function TimelineBuffListPanel({
                 className="timeline-buff-delete"
                 onClick={() => onRemove(buff.id)}
                 title="删除 Buff"
-                aria-label={`删除 ${buff.displayName || buff.name}`}
+                aria-label={`删除 ${label}`}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M8 4h8l1 2h4v2H3V6h4l1-2Zm1 6h2v7H9v-7Zm4 0h2v7h-2v-7Zm4-1h2l-1 11H6L5 9h2l.8 9h8.4L17 9Z" />

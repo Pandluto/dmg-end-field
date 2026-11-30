@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import test from 'node:test';
+import { createAiTimelineReferenceMiddleware } from './ai-timeline-reference-server.mjs';
+
+test('the reference API links to factual resources for the local replay case', async t => {
+  const middleware = await createAiTimelineReferenceMiddleware();
+  const server = createServer((request, response) => middleware(request, response, () => {
+    response.writeHead(418).end();
+  }));
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const get = (path, options) => fetch(`http://127.0.0.1:${server.address().port}${path}`, options);
+  const manifestPath = '/api/ai/v1/manifest';
+  const manifest = await (await get(manifestPath)).json();
+  assert.match(manifest.version, /^[a-f0-9]{16}$/);
+  const loadouts = [];
+  const weapons = new Set();
+  const pieces = new Set();
+
+  for (const [kind, collection] of Object.entries(manifest.resources)) {
+    const list = await (await get(collection.href)).json();
+    assert.equal(list.items.length, collection.available);
+    assert.ok(collection.available <= collection.catalogCount);
+    for (const item of list.items) {
+      const result = await get(item.href);
+      assert.equal(result.status, 200);
+      assert.match(result.headers.get('content-type'), /^application\/json/);
+      const raw = await result.text();
+      assert.doesNotMatch(raw, /<!--|SkillPatchTable:|workbench\/actions|minghe-axis/);
+      const body = JSON.parse(raw);
+      assert.equal(body.id, item.id);
+      assert.equal(body.name, item.name);
+      if (kind === 'operators') loadouts.push(body.exampleLoadout);
+      if (kind === 'weapons') weapons.add(body.name);
+      if (kind === 'gear-sets') for (const piece of body.pieces) pieces.add(piece.name);
+    }
+  }
+  assert.ok(loadouts.filter(Boolean).length >= 4);
+  for (const setup of loadouts.filter(Boolean)) {
+    assert.ok(weapons.has(setup.weapon.name), setup.weapon.name);
+    for (const piece of setup.equipment) assert.ok(pieces.has(piece.name), piece.name);
+  }
+
+  const ui = await (await get(manifest.workbenchUi.href)).json();
+  for (const name of ['排轴画布', '搜索 Buff', '选择配件2', '创建快照']) {
+    assert.ok(ui.controls.some(control => control.name === name), name);
+  }
+  const head = await get(manifestPath, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  assert.equal((await get(manifestPath, { method: 'POST' })).status, 405);
+  const unknown = await get('/api/ai/v1/workbench/actions');
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(await unknown.json(), { error: 'not_found' });
+  assert.equal((await get('/api/mobile-shares/health')).status, 418);
+});

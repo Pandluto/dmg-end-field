@@ -4285,7 +4285,7 @@ export function CanvasBoard({
           />
         </div>
 
-        <aside className="canvas-right-zone is-skill-sandbox">
+        <aside className="canvas-right-zone is-skill-sandbox" aria-label="排轴技能候选">
           {rightWorkbenchContent}
         </aside>
 

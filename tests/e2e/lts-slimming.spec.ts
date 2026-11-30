@@ -1510,7 +1510,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
       await page.locator('.workbench-bottom-nav-button').filter({ hasText: '干员配置' }).click();
       await expect(page.locator('.operator-config-page-root')).toBeVisible();
 
-      await page.getByRole('button', { name: '选择配件', exact: true }).first().click();
+      await page.getByRole('button', { name: '选择配件2', exact: true }).click();
       const accessoryPicker = page.getByRole('dialog', { name: '选择配件', exact: true });
       await accessoryPicker.getByRole('button', { name: '点剑', exact: true }).click();
       const search = accessoryPicker.getByRole('searchbox', { name: '搜索装备' });

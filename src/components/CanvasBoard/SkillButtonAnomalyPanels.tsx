@@ -57,6 +57,8 @@ function AnomalyDropdownField<T extends string | number>({
         <button
           type="button"
           className="anomaly-select-trigger"
+          aria-label={`${label}：${valueLabel}`}
+          aria-expanded={!disabled && isOpen}
           onClick={() => {
             if (disabled) {
               return;

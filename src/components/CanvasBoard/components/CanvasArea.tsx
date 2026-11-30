@@ -176,7 +176,7 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
   // 渲染谱线视觉层 - 独立UI层覆盖在表格背景上方
   const renderStaffVisualGroup = (staffIndex: number) => {
     return (
-      <div key={`staff-visual-${staffIndex}`} className="canvas-staff-visual-group" aria-hidden="true">
+      <div key={`staff-visual-${staffIndex}`} className="canvas-staff-visual-group" role="group" aria-label={`第 ${staffIndex + 1} 组排轴位置`}>
         {LINE_ROW_INDICES.map((_, lineIndex) => {
           const character = selectedCharacters[lineIndex];
           const lineCenterY = getGridLineCenterY(lineIndex);
@@ -185,17 +185,19 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
             <div
               key={`staff-line-${staffIndex}-${lineIndex}`}
               className="canvas-staff-visual-line"
+              role="group"
+              aria-label={character ? `${character.name} 排轴行` : `第 ${lineIndex + 1} 行空位`}
               data-line-index={lineIndex}
               style={{ top: lineCenterY }}
             >
-              <div className="canvas-staff-line" />
+              <div className="canvas-staff-line" aria-hidden="true" />
               
               <div className="canvas-staff-line-label">
                 {character?.avatarUrl && (
                   <img
                     className="canvas-staff-avatar"
                     src={normalizeAssetUrl(character.avatarUrl)}
-                    alt={`${character?.name} avatar`}
+                    alt=""
                     onError={(event) => {
                       (event.target as HTMLImageElement).style.display = 'none';
                     }}
@@ -210,6 +212,8 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
                     <div
                       key={`node-${staffIndex}-${lineIndex}-${nodeIndex}`}
                       className="canvas-damage-node"
+                      role="group"
+                      aria-label={`第 ${staffIndex + 1} 组 ${character?.name ?? `第 ${lineIndex + 1} 行`} 节点 ${nodeIndex + 1}`}
                       style={{ left: nodeCenterX - 1, top:  GRID_ROW_HEIGHT / 2 - 3 }}
                     />
                   );
@@ -223,7 +227,7 @@ export const CanvasArea = forwardRef<HTMLDivElement, CanvasAreaProps>(({
   };
 
   return (
-    <div className="canvas-area">
+    <div className="canvas-area" role="region" aria-label="排轴画布">
       <div
         ref={setCanvasRef}
         className={`canvas-container${isDraggingActive ? ' is-dragging-active' : ''}`}

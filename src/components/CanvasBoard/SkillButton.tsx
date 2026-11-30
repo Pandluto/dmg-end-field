@@ -249,6 +249,7 @@ export function SkillButtonComponent({
    */
   const { position, skillType, isSelected, isDragging, characterName, skillIconUrl, element, isLocked, skillDisplayName } = button;
   const displayName = skillDisplayName || SKILL_LABELS[skillType];
+  const accessiblePosition = button.nodeIndex === undefined ? '' : `，第 ${button.staffIndex + 1} 组 节点 ${button.nodeIndex + 1}`;
   const browseModeDisplayName = BROWSE_MODE_SKILL_LABELS[skillType] ?? displayName;
   const isDotButton = button.skillType === 'Dot';
   const { state, dispatch, refreshSelectedCharacters } = useAppContext();
@@ -1677,6 +1678,8 @@ export function SkillButtonComponent({
         data-liquid-glass-skill="true"
         data-skill-button-id={button.id}
         data-skill-type={skillType}
+        role="group"
+        aria-label={`轴上动作 ${characterName} - ${displayName}${accessiblePosition}`}
         title={selectionNotices.length ? selectionNotices.join('\n') : undefined}
         data-ink-settlement-node={isInkAction || undefined}
         data-ink-highlight={inkPreviewActive && !isInkAction ? (inkPreviewSelected ? 'selected' : 'dim') : undefined}
@@ -1946,6 +1949,7 @@ export function SkillButtonComponent({
                             value={localBuffSearchKeyword}
                             onChange={(event) => setLocalBuffSearchKeyword(event.target.value)}
                             placeholder="搜索组 / 项 / Buff / 类型 / 条件"
+                            aria-label="搜索 Buff"
                           />
                           {['operator', 'weapon', 'equipment'].includes(buffSearchMode) ? (
                             <div className="operator-buff-search-filters">
@@ -1986,7 +1990,7 @@ export function SkillButtonComponent({
                             </div>
                           ) : null}
                         </div>
-                        <div className="skill-button-inline-buff-search-results">
+                        <div className="skill-button-inline-buff-search-results" role="group" aria-label="Buff 搜索结果">
                           {localBuffSearchKeyword.trim().length === 0 ? (
                             localBuffSearchResults.length > 0 ? (
                               localBuffSearchResults.map((entry) => (
@@ -1994,6 +1998,7 @@ export function SkillButtonComponent({
                                   key={entry.key}
                                   type="button"
                                   className="skill-button-inline-buff-search-item"
+                                  aria-label={`添加 ${entry.displayName}，${[entry.groupName, entry.itemName].filter(Boolean).join(' / ')}`}
                                   onClick={() => handleApplyLocalBuffSearchResult(entry)}
                                 >
                                   <div className="local-buff-search-item-head">
@@ -2017,6 +2022,7 @@ export function SkillButtonComponent({
                                 key={entry.key}
                                 type="button"
                                 className="skill-button-inline-buff-search-item"
+                                aria-label={`添加 ${entry.displayName}，${[entry.groupName, entry.itemName].filter(Boolean).join(' / ')}`}
                                 onClick={() => handleApplyLocalBuffSearchResult(entry)}
                               >
                                 <div className="local-buff-search-item-head">
