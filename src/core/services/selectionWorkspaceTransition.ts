@@ -1,5 +1,5 @@
 import { loadLocalOperatorCharacters } from './localOperatorAdapter';
-import { latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
+import { latestCatalogVersion, pinAvailableCatalog, timelineCatalogVersion } from '../../platform/data/officialCatalog';
 import type { Character } from '../../types';
 import type { TimelineCheckoutRef } from '../domain/timeline';
 import {
@@ -59,9 +59,9 @@ function resolveSelection(characters: Character[], version: string): Character[]
   });
 }
 
-function buildEmptySelectionPayload(characters: Character[]): TimelineSnapshotPayload {
+function buildEmptySelectionPayload(characters: Character[], version: string): TimelineSnapshotPayload {
   return {
-    ...(latestCatalogVersion() && { officialDataVersion: latestCatalogVersion() }),
+    ...(version && { officialDataVersion: version }),
     selectedCharacters: characters.map((character) => character.id),
     timelineData: createEmptyTimelineData(characters),
     skillButtonTable: {},
@@ -148,7 +148,8 @@ async function createNewTemporaryWorkspace(
   const timelineId = `timeline-${createdAt}-${nonce}`;
   const snapshotId = `${timelineId}-initial`;
   const documentLabel = `${options.labelPrefix || '排轴'} ${new Date(createdAt).toLocaleString('zh-CN', { hour12: false })}`;
-  const payload = buildEmptySelectionPayload(resolveSelection(input.nextCharacters, latestCatalogVersion()));
+  const version = await pinAvailableCatalog();
+  const payload = buildEmptySelectionPayload(resolveSelection(input.nextCharacters, version), version);
   const imported = await repository.importDocumentBundle({
     document: { id: timelineId, label: documentLabel, isTemporary: true, createdAt },
     snapshots: [{ id: snapshotId, label: '初始排轴', createdAt, payload }],

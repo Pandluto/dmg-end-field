@@ -7,7 +7,7 @@ import { persistentLocalStorage, persistentWorkspaceStorage } from '../storage/p
 import { safeSessionStorage, setRuntimeOperatorTemplateMap } from '../../utils/storage';
 import { buildRuntimeOperatorTemplateFromDraft } from '../../core/services/operatorTemplateAdapter';
 import { buildDamageReportSnapshot } from '../../core/services/damageReportService';
-import { readCatalogItem, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { AVAILABLE_CATALOG, captureLegacyLibraries, pinAvailableCatalog, readCatalogItem, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
 import { timelineCatalogWarnings } from './timelineCatalogWarnings';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
 
@@ -74,6 +74,64 @@ try {
   setLatestCatalogVersion('cosmetic');
   assert.deepEqual(timelineCatalogWarnings(payload), []);
   assert.deepEqual(report(newPayload).hits, updated.hits);
+  // An old button can retain older hit metadata than the local template it used yesterday.
+  persistentLocalStorage.setItem(key, JSON.stringify(next[key]));
+  setLatestCatalogVersion('');
+  const oldButtonReport = report(payload);
+  assert.equal(oldButtonReport.expected, 450);
+  await captureLegacyLibraries();
+  setLatestCatalogVersion('new');
+  assert.equal(report(payload).expected, oldButtonReport.expected);
+  assert.deepEqual(timelineCatalogWarnings(payload), []);
+  persistentLocalStorage.setItem(key, JSON.stringify(old[key]));
+  assert.equal(report(payload).expected, oldButtonReport.expected, 'reopening uses the effective pre-update library');
+
+  const privateId = 'privateDraft';
+  const setPrivate = (draft: OperatorDraft) => persistentLocalStorage.setItem(key, JSON.stringify({
+    ...old[key], [privateId]: { ...draft, id: privateId },
+  }));
+  setPrivate(oldDraft);
+  const pinned = await pinAvailableCatalog();
+  const privateButton = { ...payload.skillButtonTable[button.id], characterId: privateId };
+  const privateAxis = { ...payload, officialDataVersion: pinned, selectedCharacters: [privateId],
+    characterInputMap: { [privateId]: payload.characterInputMap[id] }, skillButtonTable: { b: privateButton } };
+  setPrivate(next[key][id]);
+  const readPrivateRate = (version: Parameters<typeof readCatalogItem>[1]) => {
+    const draft = JSON.parse(readCatalogItem(key, version)!)[privateId];
+    return buildRuntimeOperatorTemplateFromDraft(draft).skills.find(s => s.id === skill.id)!.hits[1].levels!.L1;
+  };
+  assert.equal(readPrivateRate(pinned), 1.8);
+  assert.equal(readPrivateRate(AVAILABLE_CATALOG), 0.45);
+  assert.ok(timelineCatalogWarnings(privateAxis).some(message => message.includes('本轴 1.8，新版 0.45')));
+  const edited = await pinAvailableCatalog();
+  assert.notEqual(edited, pinned);
+  assert.equal(await pinAvailableCatalog(), edited);
+  assert.equal(readPrivateRate(edited), 0.45);
+  assert.deepEqual(timelineCatalogWarnings({ ...privateAxis, officialDataVersion: edited }), []);
+  persistentLocalStorage.setItem(key, JSON.stringify(old[key]));
+  assert.equal(readPrivateRate(edited), 0.45);
+  assert.ok(timelineCatalogWarnings(privateAxis).some(message => message.includes('没有此干员')));
+
+  const legacyButton = { ...payload.skillButtonTable[button.id], runtimeSkillId: 'skill-1' };
+  const cosmetic = { ...next, [key]: { ...next[key], [id]: { ...next[key][id], avatarUrl: 'other.png' } } };
+  await storeOfficialCatalog('identical-skills', cosmetic);
+  setLatestCatalogVersion('identical-skills');
+  assert.deepEqual(timelineCatalogWarnings({ ...newPayload, skillButtonTable: { b: legacyButton } }), []);
+
+  const published = release('20261128.223731.acea22ef8bb2');
+  const changed = structuredClone(published);
+  const sui = 'chr_0036_jsspsi';
+  changed[key][sui].skills['skill-E-2'].hitMeta.hit1.levels.L1 = 0.88;
+  await storeOfficialCatalog('before-layer', published);
+  await storeOfficialCatalog('after-layer', changed);
+  setLatestCatalogVersion('after-layer');
+  const parent = { ...legacyButton, characterId: sui, characterName: '祀', runtimeSkillId: 'skill-E-1', skillType: 'E' };
+  const suiAxis = { ...payload, officialDataVersion: 'before-layer', selectedCharacters: [sui],
+    characterInputMap: { [sui]: { ...payload.characterInputMap[id], potential: '满潜' } }, skillButtonTable: { b: parent } };
+  assert.ok(timelineCatalogWarnings(suiAxis).some(message => message.includes('本轴 4.3355，新版 4.8415')));
+  assert.deepEqual(timelineCatalogWarnings({ ...suiAxis,
+    characterInputMap: { [sui]: { ...suiAxis.characterInputMap[sui], potential: '0潜' } } }), []);
+
 } finally {
   setLatestCatalogVersion('');
   Object.assign(safeSessionStorage, originalStorage);

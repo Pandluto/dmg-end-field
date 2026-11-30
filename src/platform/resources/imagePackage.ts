@@ -411,6 +411,7 @@ function imageCacheVersion(installed: InstalledImagePackage, entry: ImageEntry):
 export async function verifyInstalledImagePackageCache(
   installed: InstalledImagePackage,
   slot?: ReleaseSlot,
+  verifyBodies = false,
 ): Promise<boolean> {
   if (
     installed.packageId !== IMAGE_PACKAGE_ID
@@ -426,7 +427,7 @@ export async function verifyInstalledImagePackageCache(
     const cache = await caches.open(slotCache(IMAGE_CACHE, slot));
     const cachedRequests = await cache.keys();
     const cachedByUrl = new Map(cachedRequests.map((request) => [request.url, request]));
-    const verificationBatchSize = 32;
+    const verificationBatchSize = verifyBodies ? 8 : 32;
     for (
       let offset = 0;
       offset < installed.manifest.files.length;
@@ -439,11 +440,10 @@ export async function verifyInstalledImagePackageCache(
             const request = cachedByUrl.get(absoluteImageCacheUrl(entry.path));
             if (!request) return false;
             const response = await cache.match(request);
-            return Boolean(
-              response
-              && response.headers.get('X-Dmg-Image-Package') === imageCacheVersion(installed, entry)
-              && Number(response.headers.get('Content-Length')) === entry.size,
-            );
+            if (!response || response.headers.get('X-Dmg-Image-Package') !== imageCacheVersion(installed, entry)
+                || Number(response.headers.get('Content-Length')) !== entry.size) return false;
+            if (verifyBodies) await verifyImageBytes(entry, new Uint8Array(await response.arrayBuffer()));
+            return true;
           }),
       );
       if (results.includes(false)) return false;

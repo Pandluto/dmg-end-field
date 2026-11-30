@@ -100,7 +100,14 @@ class SqliteBackedStorage {
         `,
         bind: [this.scope, key, value, now],
       }))))
-      .then(() => undefined);
+      .then(() => undefined)
+      .catch(error => {
+        // Requeue only values that have not been superseded by another write.
+        for (const [key, value] of updates) {
+          if (!this.pending.has(key) && this.getItem(key) === value) this.pending.set(key, value);
+        }
+        throw error;
+      });
     await this.flushChain;
   }
 

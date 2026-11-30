@@ -1,10 +1,10 @@
 import { resolvePublicPath } from '../../utils/assetResolver';
 import { fetchCurrentResourceRelease } from '../resources/resourceChannel';
-import { fetchResourcePackageManifest, readInstalledResourcePackage, stageResourcePackage } from '../resources/resourcePackage';
-import { fetchImagePackageManifest, readInstalledImagePackage, stageImagePackage } from '../resources/imagePackage';
+import { fetchResourcePackageManifest, stageResourcePackage, verifyInstalledResourcePackageCache } from '../resources/resourcePackage';
+import { fetchImagePackageManifest, stageImagePackage, verifyInstalledImagePackageCache } from '../resources/imagePackage';
 import { activeSlot, DATA_CACHE, IMAGE_CACHE, publishRelease, readRelease, slotCache } from '../resources/releaseCache';
-import { normalizeLocalDataArchive, restoreOfficialCatalog } from './localDataPackages';
-import { hasCatalog, latestCatalogVersion, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { fetchDefaultLocalDataArchive, importNewOfficialExamples, normalizeLocalDataArchive, prepareLegacyOfficialCatalog } from './localDataPackages';
+import { captureLegacyLibraries, hasLegacyLibraries, latestCatalogVersion, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
 
 type Status = { phase: 'idle' | 'busy' | 'done' | 'failed'; message: string };
 let status: Status = { phase: 'idle', message: '' };
@@ -26,22 +26,31 @@ async function install() {
   const [dataManifest, imageManifest, current] = await Promise.all([
     fetchResourcePackageManifest({}, channel), fetchImagePackageManifest({}, channel), activeSlot(),
   ]);
-  if (!current) {
-    const installed = await readInstalledResourcePackage();
-    if (installed) await restoreOfficialCatalog(installed.version, true);
-  }
-  if (channel.source === 'bundled' && latestCatalogVersion() > dataManifest.version) {
+  const previous = current && await readRelease(current);
+  const previousVersion = current ? previous?.data.version : await prepareLegacyOfficialCatalog();
+  if (channel.source === 'bundled' && previousVersion && previousVersion > dataManifest.version) {
     throw new Error('暂时无法取得最新资料，请稍后重试。');
   }
-  if (current) {
-    const previous = await readRelease(current);
-    if (previous?.data.version === dataManifest.version && previous.images.version === imageManifest.version
-        && previous.images.manifest.archive.sha256 === imageManifest.archive.sha256
-        && previous.data.manifest.files.every((entry, index) => entry.sha256 === dataManifest.files[index]?.sha256)
-        && previous.data.manifest.files.length === dataManifest.files.length
-        && hasCatalog(dataManifest.version)) {
-      const [data, images] = await Promise.all([readInstalledResourcePackage(), readInstalledImagePackage()]);
-      if (data && images) return;
+  // Repair the official SQLite copy only when the published manifest confirms the same bytes.
+  const sameData = previous?.data.version === dataManifest.version
+    && previous.data.manifest.files.length === dataManifest.files.length
+    && previous.data.manifest.files.every((entry, index) => {
+      const next = dataManifest.files[index];
+      return entry.path === next.path && entry.size === next.size && entry.sha256 === next.sha256;
+    });
+  if (current && previous && sameData && previous.images.version === imageManifest.version
+      && previous.images.manifest.archive.sha256 === imageManifest.archive.sha256) {
+    report('busy', '正在校验已安装的资料和图片…');
+    const [dataValid, imagesValid] = await Promise.all([
+      verifyInstalledResourcePackageCache(previous.data, current, true),
+      verifyInstalledImagePackageCache(previous.images, current, true),
+    ]);
+    if (dataValid && imagesValid) {
+      const archive = await fetchDefaultLocalDataArchive();
+      await storeOfficialCatalog(dataManifest.version, archive.storage.local, true);
+      setLatestCatalogVersion(dataManifest.version);
+      await finishExamples(dataManifest.version, archive);
+      return;
     }
   }
   const next = current === 'a' ? 'b' : 'a';
@@ -58,10 +67,21 @@ async function install() {
   const images = await stageImagePackage(imageManifest, await caches.open(imageName), p => {
     report('busy', `正在更新图片 ${p.completed}/${p.total}`);
   });
-  await storeOfficialCatalog(data.version, archive.storage.local);
+  await storeOfficialCatalog(data.version, archive.storage.local, sameData);
+  if (!hasLegacyLibraries() || (!current && !latestCatalogVersion())) await captureLegacyLibraries();
   await publishRelease(next, { data, images });
   setLatestCatalogVersion(data.version);
   window.dispatchEvent(new Event('dmg-resource-status-changed'));
+  await finishExamples(data.version, archive);
+}
+
+// A tab may close after publication. A retry only fills missing examples.
+async function finishExamples(version: string, archive: ReturnType<typeof normalizeLocalDataArchive>) {
+  try {
+    await importNewOfficialExamples(version, archive);
+  } catch (error) {
+    throw new Error(`官方资料已启用，示例排轴尚未导入完成。请重试。${error instanceof Error ? error.message : ''}`);
+  }
 }
 
 export function updateOfficialData(): Promise<void> {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { persistentWorkspaceStorage } from '../../platform/storage/persistentStorage';
-import { latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
+import { persistentLocalStorage, persistentWorkspaceStorage } from '../../platform/storage/persistentStorage';
+import { timelineCatalogVersion } from '../../platform/data/officialCatalog';
+import { OFFICIAL_LIBRARY_KEYS } from '../../platform/resources/resourceReleaseCore';
 import { timelineCatalogWarnings } from '../../platform/data/timelineCatalogWarnings';
 import { getSelectedCharacterIds, getSkillButtonTable, getCharacterInputMap, getOperatorConfigPageCache, getAllBuffList } from '../../utils/storage';
 
@@ -12,7 +13,6 @@ export function CatalogCompatibilityNotice() {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         const version = timelineCatalogVersion();
-        if (!latestCatalogVersion() || version === latestCatalogVersion()) { setMessages([]); return; }
         try {
           setMessages(timelineCatalogWarnings({
             officialDataVersion: version, selectedCharacters: getSelectedCharacterIds(),
@@ -25,10 +25,14 @@ export function CatalogCompatibilityNotice() {
       }, 160);
     };
     const unsubscribe = persistentWorkspaceStorage.subscribe(refresh);
+    const unsubscribeLocal = persistentLocalStorage.subscribe(keys => {
+      if (OFFICIAL_LIBRARY_KEYS.some(key => keys.includes(key))) refresh();
+    });
     window.addEventListener('dmg-resource-status-changed', refresh);
     refresh();
     return () => {
       unsubscribe();
+      unsubscribeLocal();
       window.clearTimeout(timer);
       window.removeEventListener('dmg-resource-status-changed', refresh);
     };

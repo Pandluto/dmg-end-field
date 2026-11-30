@@ -1,9 +1,12 @@
 import type { TimelineSnapshotPayload } from '../../utils/timelineSnapshotStorage';
-import type { SandboxSkillHit } from '../../types';
+import type { SkillType } from '../../types';
 import type { OperatorDraft } from '../../core/templates/operatorTemplate';
 import { buildRuntimeOperatorTemplateFromDraft } from '../../core/services/operatorTemplateAdapter';
+import { configuredSkill, resolveCatalogSkillDamage, resolveRuntimeTemplateSkill } from '../../core/services/skillDamageTemplateResolver';
+import { isLegacyOperatorConditionalSkill, resolveOperatorActionBuffs } from '../../core/calculators/operatorConditionalMultiplier';
+import { manualHit } from '../../core/calculators/manualOperatorBuffs';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
-import { hasCatalog, latestCatalogVersion, readCatalogItem } from './officialCatalog';
+import { AVAILABLE_CATALOG, type CatalogSelection, hasCatalog, latestCatalogVersion, readCatalogItem } from './officialCatalog';
 
 type Row = Record<string, unknown>;
 const row = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
@@ -18,7 +21,7 @@ function differs(a: unknown, b: unknown) {
   return JSON.stringify(comparable(a)) !== JSON.stringify(comparable(b));
 }
 const parsedLibraries = new Map<string, { raw: string | null; parsed: Row }>();
-function library(key: string, version: string, side: 'old' | 'next'): Row {
+function library(key: string, version: CatalogSelection, side: 'old' | 'next'): Row {
   const raw = readCatalogItem(key, version);
   const cacheKey = side + key;
   const cached = parsedLibraries.get(cacheKey);
@@ -57,11 +60,13 @@ type TimelineCatalogInputs = Pick<TimelineSnapshotPayload, 'officialDataVersion'
 export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[] {
   const latest = latestCatalogVersion();
   const pinned = payload.officialDataVersion || '';
-  if (!latest || latest === pinned) return [];
+  if (!latest) return [];
+  const missingCatalog = Boolean(pinned && !hasCatalog(pinned));
+  if (!missingCatalog && OFFICIAL_LIBRARY_KEYS.every(key => readCatalogItem(key, pinned) === readCatalogItem(key, AVAILABLE_CATALOG))) return [];
   const warnings = new Set<string>();
-  if (pinned && !hasCatalog(pinned)) warnings.add('本机缺少这条排轴使用的官方资料版本，部分原值无法核对。');
+  if (missingCatalog) warnings.add('本机缺少这条排轴使用的官方资料版本，部分原值无法核对。');
   const [operators, weapons, equipment, buffs] = OFFICIAL_LIBRARY_KEYS.map(key =>
-    ({ old: library(key, pinned, 'old'), next: library(key, latest, 'next') }));
+    ({ old: library(key, pinned, 'old'), next: library(key, AVAILABLE_CATALOG, 'next') }));
   const oldGear = equipmentIndex(equipment.old);
   const newGear = equipmentIndex(equipment.next);
   const buttons = Object.values(payload.skillButtonTable);
@@ -80,30 +85,36 @@ export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[
       }
       const original = buildRuntimeOperatorTemplateFromDraft(structuredClone(old) as unknown as OperatorDraft);
       const updated = buildRuntimeOperatorTemplateFromDraft(structuredClone(next) as unknown as OperatorDraft);
-      for (const button of buttons.filter(b => (b.characterId || b.characterName) === id || b.characterName === name)) {
-        const find = (skills: typeof original.skills) => skills.find(skill => skill.id === button.runtimeSkillId)
-          ?? (!button.runtimeSkillId ? skills.find(skill => skill.buttonType === button.skillType) : undefined);
-        const before = find(original.skills);
-        const after = find(updated.skills);
-        const label = `${name} · ${button.skillDisplayName || before?.displayName || button.skillType}`;
-        if (!after) { warnings.add(`${label}：新版中找不到原技能。`); continue; }
-        const saved = button.customHits;
-        const oldHits = (!pinned || !hasCatalog(pinned)) && saved?.length && saved.every(hit => hit.levels && Object.keys(hit.levels).length)
-          ? saved : before?.hits;
-        if (!oldHits) { warnings.add(`${label}：缺少原技能数据，无法核对。`); continue; }
-        const levels = payload.characterInputMap[id]?.skillLevels;
-        const rate = (hit: SandboxSkillHit) => hit.levels?.[levels?.[hit.levelSourceType ?? hit.skillType] ?? 'M3'] ?? hit.multiplier;
-        if (!pinned && !saved?.length && differs(before?.hits, after.hits)) {
-          warnings.add(`${label}：旧档未记录技能倍率，无法核对创建时的原值。`);
-        }
-        if (oldHits.length !== after.hits.length) warnings.add(`${label}的伤害段数与新版不同。`);
-        for (const hit of oldHits) {
+      const actorButtons = buttons.filter(b => (b.characterId || b.characterName) === id || b.characterName === name);
+      const legacyLayer = actorButtons.some(b => isLegacyOperatorConditionalSkill(id, b.runtimeSkillId));
+      const input = payload.characterInputMap[id];
+      for (const stored of actorButtons) {
+        const button = { ...stored, characterId: id, skillType: stored.skillType as SkillType };
+        const cards = payload.allBuffList.filter(card => stored.selectedBuff?.includes(card.id)
+          && !stored.panelConfig?.globallyDisabledBuffIds?.includes(card.id));
+        const manual = Boolean(stored.combatFacts?.manualOperatorBuffs || cards.some(card => card.manualOperatorCard));
+        const resolve = (template: typeof original, missing: boolean) => {
+          const damage = resolveCatalogSkillDamage(button, template, input, missing, legacyLayer, manual,
+            stored.combatFacts?.mingheSprintHits);
+          if (!damage) return null;
+          const scope = configuredSkill(id, damage.runtimeSkillId, legacyLayer, template, manual, input);
+          const buffs = resolveOperatorActionBuffs(cards, scope);
+          return { buffs, hits: damage.hits.map(hit => manualHit(hit, id, damage.runtimeSkillId, buffs)) };
+        };
+        const label = `${name} · ${button.skillDisplayName || button.skillType}`;
+        if (!resolveRuntimeTemplateSkill(button, updated)) { warnings.add(`${label}：新版中找不到原技能。`); continue; }
+        const before = resolve(original, missingCatalog);
+        const after = resolve(updated, false)!;
+        if (!before) { warnings.add(`${label}：缺少原技能数据，无法核对。`); continue; }
+        if (differs(before.buffs, after.buffs)) warnings.add(`${label}的技能效果与新版不同。`);
+        if (before.hits.length !== after.hits.length) warnings.add(`${label}的伤害段数与新版不同。`);
+        for (const hit of before.hits) {
           const other = after.hits.find(h => h.key === hit.key);
           if (!other || other.skillType !== hit.skillType || other.element !== hit.element) {
             warnings.add(`${label}的伤害段与新版不同。`);
           }
-          if (other && rate(hit) !== rate(other)) {
-            warnings.add(`${label} · ${hit.displayName || hit.key}倍率：本轴 ${rate(hit)}，新版 ${rate(other)}。`);
+          if (other && hit.multiplier !== other.multiplier) {
+            warnings.add(`${label} · ${hit.displayName || hit.key}倍率：本轴 ${hit.multiplier}，新版 ${other.multiplier}。`);
           }
         }
       }

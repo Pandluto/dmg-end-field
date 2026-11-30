@@ -1,10 +1,13 @@
-import { hasCatalog, latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
+import { hasCatalog, timelineCatalogVersion } from '../../platform/data/officialCatalog';
 import type { HitSkillType, SkillButton as SkillButtonType } from '../../types';
 import type { ResolvedHitTemplate, ResolvedSkillDamageTemplate } from '../calculators/skillDamage.types';
 import type { RuntimeOperatorTemplate, RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
 import { getCharacterInput, getRuntimeOperatorTemplateById, getRuntimeOperatorTemplateMap } from '../../utils/storage';
-import type { SkillButtonBuff } from '../../types/storage';
+import type { CharacterInputConfig, SkillButtonBuff } from '../../types/storage';
 import { resolveOperatorActionBuffs, resolveOperatorActionHits, resolveOperatorPotentialBuffs } from '../calculators/operatorConditionalMultiplier';
+
+type DamageButton = Pick<SkillButtonType, 'id' | 'characterId' | 'characterName' | 'skillType'
+  | 'runtimeSkillId' | 'skillDisplayName' | 'customHits' | 'element'> & Partial<SkillButtonType>;
 
 type LeveledHit = {
   multiplier: number;
@@ -16,7 +19,7 @@ function resolveHitMultiplier(hit: LeveledHit, levelKey: string): number {
 }
 
 function normalizeHits(
-  button: SkillButtonType,
+  button: DamageButton,
   runtimeSkillId: string,
   displayName: string,
   hits: Array<{
@@ -28,9 +31,9 @@ function normalizeHits(
     skillType: HitSkillType;
     levelSourceType?: HitSkillType;
   }>,
+  levels: CharacterInputConfig['skillLevels'] | undefined,
   description?: string,
 ): ResolvedSkillDamageTemplate {
-  const levels = getCharacterInput(button.characterId)?.skillLevels;
   return {
     characterId: button.characterId,
     characterName: button.characterName,
@@ -53,7 +56,7 @@ function isTypedRuntimeSkillId(runtimeSkillId: string | undefined): boolean {
 }
 
 function resolveLegacyRuntimeSkill(
-  button: SkillButtonType,
+  button: DamageButton,
   skills: RuntimeOperatorTemplateSkill[]
 ): RuntimeOperatorTemplateSkill | null {
   const runtimeSkillId = button.runtimeSkillId;
@@ -80,7 +83,7 @@ function resolveLegacyRuntimeSkill(
 }
 
 export function resolveRuntimeTemplateSkill(
-  button: SkillButtonType, template = getRuntimeOperatorTemplateById(button.characterId)
+  button: DamageButton, template = getRuntimeOperatorTemplateById(button.characterId)
 ): RuntimeOperatorTemplateSkill | null {
   if (!template) {
     return null;
@@ -111,44 +114,40 @@ export function resolveRuntimeTemplateSkill(
 }
 
 export function resolveSkillDamageTemplate(
-  button: SkillButtonType,
+  button: DamageButton,
   mingheSprintHits?: number,
   legacyConditionalActionPresent = false,
   manualAction = false,
 ): ResolvedSkillDamageTemplate | null {
+  const version = timelineCatalogVersion();
+  return resolveCatalogSkillDamage(button, getRuntimeOperatorTemplateById(button.characterId),
+    getCharacterInput(button.characterId), Boolean(version && !hasCatalog(version)),
+    legacyConditionalActionPresent, manualAction, mingheSprintHits);
+}
+
+// Calculation and compatibility checks must resolve the same aliases, levels and potential rules.
+export function resolveCatalogSkillDamage(button: DamageButton, template: RuntimeOperatorTemplate | null,
+  input: CharacterInputConfig | null | undefined, missingCatalog: boolean,
+  legacyConditionalActionPresent: boolean, manualAction: boolean, mingheSprintHits?: number,
+): ResolvedSkillDamageTemplate | null {
   const runtimeSkillId = button.runtimeSkillId ?? `${button.characterId}-${button.skillType}`;
   const displayName = button.skillDisplayName ?? button.skillType;
-
-  const template = getRuntimeOperatorTemplateById(button.characterId);
   const runtimeSkill = resolveRuntimeTemplateSkill(button, template);
   if (runtimeSkill) {
-    const version = timelineCatalogVersion();
-    const useSavedHits = latestCatalogVersion() && (!version || !hasCatalog(version))
-      && button.customHits?.length && button.customHits.every(hit => hit.levels && Object.keys(hit.levels).length);
-    const hits = useSavedHits ? button.customHits! : runtimeSkill.hits;
-    const resolved = normalizeHits(
-      button,
-      runtimeSkill.id,
-      runtimeSkill.displayName || displayName,
-      hits.map((hit) => ({
-        key: hit.key,
-        displayName: hit.displayName,
-        multiplier: hit.multiplier,
-        levels: hit.levels,
-        levelSourceType: hit.levelSourceType,
-        element: hit.element,
-        skillType: hit.skillType,
-      })),
-      runtimeSkill.description,
-    );
+    const saved = button.customHits;
+    const hits = missingCatalog && saved?.length && saved.every(hit => hit.levels && Object.keys(hit.levels).length)
+      ? saved : runtimeSkill.hits;
+    const resolved = normalizeHits(button, runtimeSkill.id, runtimeSkill.displayName || displayName,
+      hits, input?.skillLevels, runtimeSkill.description);
     return {
       ...resolved,
-      hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id, legacyConditionalActionPresent, template, manualAction), mingheSprintHits),
+      hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id,
+        legacyConditionalActionPresent, template, manualAction, input), mingheSprintHits),
     };
   }
 
   if (button.customHits && button.customHits.length > 0) {
-    return normalizeHits(button, runtimeSkillId, displayName, button.customHits);
+    return normalizeHits(button, runtimeSkillId, displayName, button.customHits, input?.skillLevels);
   }
 
   console.warn(
@@ -161,9 +160,8 @@ export function resolveSkillDamageTemplate(
   return null;
 }
 
-function configuredSkill(operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean,
-  template: RuntimeOperatorTemplate | null, manualAction: boolean) {
-  const input = getCharacterInput(operatorId);
+export function configuredSkill(operatorId: string, runtimeSkillId: string, legacyLayerActionPresent: boolean,
+  template: RuntimeOperatorTemplate | null, manualAction: boolean, input: CharacterInputConfig | null | undefined) {
   return {
     operatorId, runtimeSkillId, potential: input?.potential, potentialModifiers: template?.potentialModifiers, legacyLayerActionPresent,
     skillLevels: input?.skillLevels, buffs: template?.buffs, manualPotentialBuffs: template?.manualPotentialBuffs, manualAction,
@@ -185,5 +183,5 @@ export function resolveDesktopOperatorActionBuffs(
     const owner = templates[id];
     return { potential: input?.potential, skillLevels: input?.skillLevels, potentialModifiers: owner?.potentialModifiers, buffs: owner?.buffs, manualPotentialBuffs:owner?.manualPotentialBuffs, manualAction };
   });
-  return resolveOperatorActionBuffs(configured, configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent, templates[operatorId] ?? null, manualAction));
+  return resolveOperatorActionBuffs(configured, configuredSkill(operatorId, runtimeSkillId, legacyLayerActionPresent, templates[operatorId] ?? null, manualAction, getCharacterInput(operatorId)));
 }

@@ -1,4 +1,4 @@
-import { latestCatalogVersion } from '../../platform/data/officialCatalog';
+import { AVAILABLE_CATALOG } from '../../platform/data/officialCatalog';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import {
@@ -43,7 +43,7 @@ export function SelectionPanel() {
   const [workspaceError, setWorkspaceError] = useState('');
 
   const refreshLocalCharacters = () => {
-    setLocalCharacters(loadLocalOperatorCharacters(latestCatalogVersion()));
+    setLocalCharacters(loadLocalOperatorCharacters(AVAILABLE_CATALOG));
   };
 
   useEffect(() => {

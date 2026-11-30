@@ -146,6 +146,7 @@ export async function readInstalledResourcePackage(): Promise<InstalledResourceP
 export async function verifyInstalledResourcePackageCache(
   installed: InstalledResourcePackage,
   slot?: ReleaseSlot,
+  verifyBodies = false,
 ): Promise<boolean> {
   if (
     installed.packageId !== DEFAULT_PACKAGE_ID
@@ -164,8 +165,16 @@ export async function verifyInstalledResourcePackageCache(
       installed.manifest.files.map((entry) => absoluteResourceCacheUrl(entry.path)),
     );
     const cachedRequests = await cache.keys();
-    return cachedRequests.length === expectedUrls.size
-      && cachedRequests.every((request) => expectedUrls.has(request.url));
+    if (cachedRequests.length !== expectedUrls.size || cachedRequests.some(request => !expectedUrls.has(request.url))) return false;
+    if (verifyBodies) {
+      for (const entry of installed.manifest.files) {
+        const response = await cache.match(absoluteResourceCacheUrl(entry.path));
+        if (!response) return false;
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength !== entry.size || await sha256Hex(bytes) !== entry.sha256) return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }
