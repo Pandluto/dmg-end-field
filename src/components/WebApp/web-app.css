@@ -528,6 +528,14 @@
   font-size: 11px;
 }
 
+.workbench-reference-link {
+  color: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
 .boot-indicator {
   gap: 16px;
   font-size: 13px;
