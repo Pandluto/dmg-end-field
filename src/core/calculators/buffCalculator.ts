@@ -47,6 +47,7 @@ export interface BuffCalculationResult {
   critDmgBonusBoost: number;  // 总暴击伤害提升
 
   // 易伤区（Fragile）
+  allFragile: number;        // 全伤害易伤
   physicalFragile: number;   // 总物伤易伤
   fireFragile: number;        // 总灼热易伤
   electricFragile: number;   // 总电磁易伤
@@ -177,6 +178,7 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
     critRateBoost: 0,
     critDmgBonusBoost: 0,
     // 易伤区
+    allFragile: 0,
     physicalFragile: 0,
     fireFragile: 0,
     electricFragile: 0,
@@ -276,6 +278,7 @@ export function calculateBuffTotals(buffs: SkillButtonBuff[], stackCounts: Recor
         case 'allSkillDmgBonus': result.allSkillDmgBonus += v; break;
         case 'critRateBoost': result.critRateBoost += v; break;
         case 'critDmgBonusBoost': result.critDmgBonusBoost += v; break;
+        case 'allFragile': result.allFragile += v; break;
         case 'physicalFragile': result.physicalFragile += v; break;
         case 'fireFragile': result.fireFragile += v; break;
         case 'electricFragile': result.electricFragile += v; break;
@@ -711,12 +714,12 @@ export function calculateFragileRate(
 ): number {
   const isPhysical = characterElement === 'physical';
   if (isPhysical) {
-    return buffTotals.physicalFragile;
+    return buffTotals.allFragile + buffTotals.physicalFragile;
   } else {
     const elementKey = `${characterElement}Fragile`;
     const elementFragile = buffTotals[elementKey as keyof BuffCalculationResult] || 0;
 
-    return elementFragile + buffTotals.magicFragile;
+    return buffTotals.allFragile + elementFragile + buffTotals.magicFragile;
   }
 }
 

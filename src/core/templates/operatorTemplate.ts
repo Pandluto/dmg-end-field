@@ -60,6 +60,7 @@ export interface RuntimeOperatorTemplateHit {
   multiplier: number;
   /** 各技能等级对应倍率 */
   levels?: Record<string, number>;
+  perHitLevels?: Record<string, number>;
   /** 元素类型 */
   element: ElementType;
   /** Hit 伤害类型（A/B/E/Q/Dot） */
@@ -150,6 +151,7 @@ export interface OperatorDraftHit {
   skillType: HitSkillType;
   levelSourceType?: HitSkillType;
   levels: Record<string, number>;
+  perHitLevels?: Record<string, number>;
 }
 
 /**

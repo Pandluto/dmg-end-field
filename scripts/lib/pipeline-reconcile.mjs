@@ -3,6 +3,8 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { findEffectBlocks } from '../effect-knowledge-format.mjs';
 import { equipmentAffixSource } from './ake-equipment-values.mjs';
+import { fixedGearEffectMappings, gearDescriptionEffects, weaponEffectMappings } from '../data/ake-workbench-effect-mappings.mjs';
+import { auditMappedEffects, mingheSprint, sourceValues, weaponRanks } from './ake-workbench-effect-audit.mjs';
 
 const prefix = '/api/ai/v1/';
 const collections = {
@@ -51,14 +53,19 @@ export async function readStaticReference(root) {
 async function sourceEffects(docs, group, name) {
   const text = (await readFile(path.join(docs, group, `${name}.md`), 'utf8')).replaceAll('\r\n', '\n');
   return findEffectBlocks(text).map(([, , id, body]) => ({ id,
-    keys: [...body.matchAll(/效果\.\d+=(?:SkillPatchTable|PotentialTalentEffectTable):[^ #·]+#([\w.]+)/g)].map(entry => entry[1]),
+    keys: [...body.matchAll(/效果\.\d+=(?:SkillPatchTable|PotentialTalentEffectTable):([\w-]+)(?:@\*|@\d+)?#([\w.]+)/g)]
+      .map(([, source, key]) => ({ source, key })),
   }));
 }
 
-export async function reconcileRelease({ version, archive, published, generated, docs, equipmentSources = new Map() }) {
+export async function reconcileRelease({ version, archive, published, generated, docs, equipmentSources = new Map(), skillPatches }) {
   const issues = [];
   const coverage = { operators: 0, operatorSkillRows: 0, weapons: 0, weaponRankValues: 0, 'gear-sets': 0, equipmentPieces: 0, equipmentRankValues: 0, setEffects: 0 };
   const sourceOnly = [];
+  const mapped = skillPatches ? auditMappedEffects(archive, skillPatches) : { checks: [], issues: [] };
+  issues.push(...mapped.issues);
+  const descriptionOnly = (item, field, publicValue, packageValue, reason, sourceKey) =>
+    sourceOnly.push({ kind: '说明项', item, field, publicValue, packageValue, reason, sourceKey });
   const diff = (code, item, field, publicValue, packageValue) => issues.push({ code, item, field, publicValue, packageValue });
   const manifest = published.get(`${prefix}manifest.json`);
   if (manifest?.officialResourceVersion !== version) diff('reference-version', 'manifest.json', 'officialResourceVersion', manifest?.officialResourceVersion ?? null, version);
@@ -105,10 +112,12 @@ export async function reconcileRelease({ version, archive, published, generated,
           coverage.operatorSkillRows++;
           const matchesPrimary = options.some(values => primary.length ? same(primary, values) : values.every(value => value === 0));
           if (!matchesPrimary) diff('skill-multiplier', row.name, `${skill.name} / M3`, primary, options);
-          // Extra conditional groups in the public display can be independent Buffs or game-only formulas.
           for (const values of additional) {
-            if (!options.some(option => same(values, option))) sourceOnly.push({ item: row.name, field: skill.name,
-              publicValue: values, packageValue: options, reason: '公开条件倍率；工作台主按钮没有同档字段' });
+            const isSprint = skillPatches && id === mingheSprint.operator && type === 'Q'
+              && same(values, [sourceValues(skillPatches, mingheSprint.source, 12)[mingheSprint.key]]);
+            if (!isSprint && !options.some(option => same(values, option))) {
+              diff('unmapped-skill-effect', row.name, skill.name, values, options);
+            }
           }
         }
       } else if (group === 'weapons') {
@@ -119,8 +128,26 @@ export async function reconcileRelease({ version, archive, published, generated,
           const ref = refs[i];
           const stat = /\.stat\.(\d+)$/.exec(ref?.id ?? '')?.[1] ?? /面板武器词条 ([12])/.exec(effect.fields['工作台'] ?? '')?.[1];
           for (const [series, values] of lists.entries()) {
-            const effectKey = ref?.keys[series];
+            const sourceRef = ref?.keys[series];
+            const effectKey = sourceRef?.key;
             const primary = row.skills?.[stat ? `skill${stat}` : 'skill3'];
+            coverage.weaponRankValues += RANKS.length;
+            const mapping = skillPatches && weaponEffectMappings[id];
+            if (!stat && mapping && mapping.source === sourceRef?.source) {
+              if (Object.values(mapping.buttons).some(terms => Object.hasOwn(terms, effectKey))) continue;
+              const note = mapping.descriptions?.[effectKey];
+              if (note) {
+                // The displayed description is checked against the original
+                // fields by stage 2. Report the original ranks alongside the text.
+                const source = weaponRanks.map(rank => sourceValues(skillPatches, mapping.source, rank)[effectKey]);
+                if (!same(source, values)) diff('weapon-description-rank', row.name, effect.name, source, values);
+                descriptionOnly(row.name, effect.name, source,
+                  RANKS.map(rank => primary?.levels?.[rank]?.description ?? null), note, `${mapping.source}#${effectKey}`);
+                continue;
+              }
+              diff('unmapped-weapon-effect', row.name, effect.name, values, effectKey ?? null);
+              continue;
+            }
             if (stat === '2' && effectKey === 'atk_up' && primary?.statType !== 'flatAtk') {
               diff('weapon-stat-type', row.name, `${effect.name} / 固定攻击力`, 'flatAtk', primary?.statType ?? null);
             }
@@ -130,15 +157,8 @@ export async function reconcileRelease({ version, archive, published, generated,
             if (!structured && !stat) {
               const alternatives = Object.values(primary?.effects ?? {}).map(candidate => RANKS.map(rank => valueAt(candidate.levels, rank)));
               const matching = alternatives.find(option => same(values, option));
-              // Legacy weapons may only retain the effect in their per-rank descriptions.
-              actual = matching ?? RANKS.map((rank, index) => {
-                const description = primary?.levels?.[rank]?.description ?? '';
-                return numbers(description).find(value => equal(value, values[index]));
-              });
-              if (!matching && same(values, actual)) sourceOnly.push({ item: row.name, field: effect.name, sourceKey: effectKey,
-                publicValue: values, packageValue: actual, reason: '旧武器逐档文本，资料包没有效果原键' });
+              if (matching) actual = matching;
             }
-            coverage.weaponRankValues += RANKS.length;
             if (!same(values, actual)) diff('weapon-rank', row.name, `${effect.name} / ${effectKey ?? ref?.id ?? i} / R1–R9`, values, actual);
           }
         }
@@ -182,7 +202,9 @@ export async function reconcileRelease({ version, archive, published, generated,
           }
         }
         for (const effect of publicItem.effects) {
-          const mounted = Object.values(row.threePieceBuffs ?? {}).filter(buff => effect.fields['工作台']?.includes(buff.name));
+          const fixed = skillPatches && fixedGearEffectMappings[id];
+          if (fixed && effect.name === fixed.field) { coverage.setEffects++; continue; }
+          const mounted = Object.values(row.threePieceBuffs ?? {}).filter(buff => effect.fields['工作台']?.includes(buff.name.trim()));
           const values = numbers(effect.fields['效果']);
           if (!values.length) continue;
           if (mounted.length) {
@@ -204,11 +226,14 @@ export async function reconcileRelease({ version, archive, published, generated,
                 diff('set-effect', row.name, `${effect.name} / ${buff.effectId}`, publicValues, packageValues);
               }
             }
-          } else sourceOnly.push({ item: row.name, field: effect.name, publicValue: values, packageValue: null,
-            reason: '套装效果没有按公开页面名称保存的同名按钮' });
+          } else {
+            const note = gearDescriptionEffects[id]?.[effect.name];
+            if (note) descriptionOnly(row.name, effect.name, values, null, note);
+            else diff('unmapped-set-effect', row.name, effect.name, values, null);
+          }
         }
       }
     }
   }
-  return { version, ok: issues.length === 0, coverage, issues, sourceOnly };
+  return { version, ok: issues.length === 0, coverage, issues, sourceOnly, mappedEffects: mapped.checks };
 }

@@ -95,6 +95,7 @@ export interface SandboxSkillHit {
   displayName: string;
   multiplier: number;
   levels?: Record<string, number>;
+  perHitLevels?: Record<string, number>;
   element: ElementType;
   skillType: HitSkillType;
   levelSourceType?: HitSkillType;

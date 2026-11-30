@@ -111,6 +111,10 @@ const sprintScope = { operatorId: minghe, runtimeSkillId: 'skill-Q-1', multiplie
 assert.deepEqual(resolveOperatorActionHits(sprint, sprintScope, 2).map(({ multiplier }) => multiplier), [0.5, 3]);
 assert.deepEqual(resolveOperatorActionHits(sprint, sprintScope, 0).map(({ multiplier }) => multiplier), [0, 3]);
 assert.equal(resolveOperatorActionHits(sprint, sprintScope, 7), sprint);
+const sourcedSprint = [{ ...sprint[0], multiplier: 0.78, perHitMultiplier: 0.11 }, sprint[1]];
+assert.equal(resolveOperatorActionHits(sourcedSprint, sprintScope), sourcedSprint);
+assert.deepEqual(resolveOperatorActionHits(sourcedSprint, sprintScope, 2).map(({ multiplier }) => multiplier), [0.22, 3]);
+assert.deepEqual(resolveOperatorActionHits(sourcedSprint, sprintScope, 7).map(({ multiplier }) => multiplier), [0.77, 3]);
 assert.equal(normalizeCombatFacts({ mingheSprintHits: 0 })?.mingheSprintHits, 0);
 assert.equal(normalizeCombatFacts({ mingheSprintHits: 8 }), undefined);
 

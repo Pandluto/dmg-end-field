@@ -51,6 +51,7 @@ const entries: BuffTypeRegistryEntry[] = [
   { type: 'dotDmgBonus', zone: 'damageBonus', match: { kind: 'skillType', skillType: 'Dot' }, allowMultiplier: true, valueStyle: 'ratio' },
   { type: 'allSkillDmgBonus', zone: 'damageBonus', match: { kind: 'skillTypes', skillTypes: ['B', 'E', 'Q'] }, allowMultiplier: true, valueStyle: 'ratio' },
 
+  { type: 'allFragile', zone: 'fragile', match: { kind: 'all' }, allowMultiplier: true, valueStyle: 'ratio' },
   { type: 'physicalFragile', zone: 'fragile', match: { kind: 'physical' }, allowMultiplier: true, valueStyle: 'ratio' },
   { type: 'magicFragile', zone: 'fragile', match: { kind: 'magic' }, allowMultiplier: true, valueStyle: 'ratio' },
   { type: 'fireFragile', zone: 'fragile', match: { kind: 'element', element: 'fire' }, allowMultiplier: true, valueStyle: 'ratio' },

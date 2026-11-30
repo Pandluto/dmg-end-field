@@ -27,6 +27,7 @@ function normalizeHits(
     displayName: string;
     multiplier: number;
     levels?: Record<string, number>;
+    perHitLevels?: Record<string, number>;
     element: SkillButtonType['element'];
     skillType: HitSkillType;
     levelSourceType?: HitSkillType;
@@ -41,13 +42,17 @@ function normalizeHits(
     displayName,
     description,
     buttonType: button.skillType,
-    hits: hits.map((hit): ResolvedHitTemplate => ({
-      key: hit.key,
-      displayName: hit.displayName,
-      multiplier: resolveHitMultiplier(hit, levels?.[hit.levelSourceType ?? hit.skillType] ?? levels?.[button.skillType] ?? 'M3'),
-      element: (hit.element ?? button.element ?? 'physical') as ResolvedHitTemplate['element'],
-      skillType: hit.skillType,
-    })),
+    hits: hits.map((hit): ResolvedHitTemplate => {
+      const level = levels?.[hit.levelSourceType ?? hit.skillType] ?? levels?.[button.skillType] ?? 'M3';
+      return {
+        key: hit.key,
+        displayName: hit.displayName,
+        multiplier: resolveHitMultiplier(hit, level),
+        perHitMultiplier: hit.perHitLevels?.[level],
+        element: (hit.element ?? button.element ?? 'physical') as ResolvedHitTemplate['element'],
+        skillType: hit.skillType,
+      };
+    }),
   };
 }
 

@@ -476,6 +476,7 @@ function buildSandboxSkillsFromRuntimeTemplate(characterId: string): SandboxSkil
       multiplier: hit.multiplier,
       levels: hit.levels,
       levelSourceType: hit.levelSourceType,
+      perHitLevels: hit.perHitLevels,
       element: hit.element,
       skillType: hit.skillType,
     })),

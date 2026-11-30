@@ -100,11 +100,13 @@ export function resolveOperatorActionBuffs(buffs: SkillButtonBuff[], scope: Conf
 export function resolveOperatorActionHits(hits: ResolvedHitTemplate[], scope: ConfiguredSkill, sprintHits?: number): ResolvedHitTemplate[] {
   const rules = ownerRules(scope.operatorId, scope)
     .filter((rule) => rule.skill === scope.runtimeSkillId && rule.field === 'multiplier');
-  const sprintScale = scope.operatorId === 'chr_0037_minghe' && scope.runtimeSkillId === 'skill-Q-1' && sprintHits !== undefined
-    ? Math.max(0, Math.min(7, sprintHits)) / 7 : 1;
-  if (!rules.length && sprintScale === 1) return hits;
+  const sprintCount = scope.operatorId === 'chr_0037_minghe' && scope.runtimeSkillId === 'skill-Q-1' && sprintHits !== undefined
+    ? Math.max(0, Math.min(7, sprintHits)) : undefined;
+  if (!rules.length && (sprintCount === undefined || (sprintCount === 7 && hits[0]?.perHitMultiplier === undefined))) return hits;
   return hits.map((hit, index) => {
-    const base = index === 0 ? hit.multiplier * sprintScale : hit.multiplier;
+    const base = index === 0 && sprintCount !== undefined
+      ? (hit.perHitMultiplier === undefined ? hit.multiplier * (sprintCount / 7) : hit.perHitMultiplier * sprintCount)
+      : hit.multiplier;
     const modifiers = rules.filter((rule) => !rule.hitKey || rule.hitKey === hit.key);
     return { ...hit, multiplier: applyRules(base, modifiers, scope) };
   });

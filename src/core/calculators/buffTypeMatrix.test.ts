@@ -87,6 +87,7 @@ const RUNTIME_TOTAL_FIELD_BY_TYPE = {
   normalAttackDmgBonus: 'normalAttackDmgBonus',
   dotDmgBonus: 'dotDmgBonus',
   allSkillDmgBonus: 'allSkillDmgBonus',
+  allFragile: 'allFragile',
   physicalFragile: 'physicalFragile',
   fireFragile: 'fireFragile',
   electricFragile: 'electricFragile',
@@ -351,7 +352,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'A' as const,
     types: [
       'physicalDmgBonus', 'allDmgBonus', 'normalAttackDmgBonus',
-      'physicalFragile', 'physicalVulnerability', 'physicalAmplify', 'multiplierBonus',
+      'allFragile', 'physicalFragile', 'physicalVulnerability', 'physicalAmplify', 'multiplierBonus',
     ],
   },
   {
@@ -359,7 +360,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'A' as const,
     types: [
       'magicDmgBonus', 'allElementDmgBonus', 'fireDmgBonus', 'allDmgBonus', 'normalAttackDmgBonus',
-      'magicFragile', 'fireFragile', 'magicVulnerability', 'fireVulnerability',
+      'allFragile', 'magicFragile', 'fireFragile', 'magicVulnerability', 'fireVulnerability',
       'magicAmplify', 'fireAmplify', 'multiplierBonus',
     ],
   },
@@ -368,7 +369,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'B' as const,
     types: [
       'magicDmgBonus', 'allElementDmgBonus', 'electricDmgBonus', 'allDmgBonus',
-      'skillDmgBonus', 'allSkillDmgBonus', 'magicFragile', 'electricFragile',
+      'skillDmgBonus', 'allSkillDmgBonus', 'allFragile', 'magicFragile', 'electricFragile',
       'magicVulnerability', 'electricVulnerability', 'magicAmplify', 'electricAmplify',
       'multiplierBonus',
     ],
@@ -378,7 +379,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'E' as const,
     types: [
       'magicDmgBonus', 'allElementDmgBonus', 'iceDmgBonus', 'allDmgBonus',
-      'chainSkillDmgBonus', 'allSkillDmgBonus', 'magicFragile', 'iceFragile',
+      'chainSkillDmgBonus', 'allSkillDmgBonus', 'allFragile', 'magicFragile', 'iceFragile',
       'magicVulnerability', 'iceVulnerability', 'magicAmplify', 'iceAmplify',
       'multiplierBonus',
     ],
@@ -388,7 +389,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'Q' as const,
     types: [
       'magicDmgBonus', 'allElementDmgBonus', 'natureDmgBonus', 'allDmgBonus',
-      'ultimateDmgBonus', 'allSkillDmgBonus', 'magicFragile', 'natureFragile',
+      'ultimateDmgBonus', 'allSkillDmgBonus', 'allFragile', 'magicFragile', 'natureFragile',
       'magicVulnerability', 'natureVulnerability', 'magicAmplify', 'natureAmplify',
       'multiplierBonus',
     ],
@@ -398,7 +399,7 @@ const ZONE_CONTEXT_EXPECTATIONS = [
     skillType: 'Dot' as const,
     types: [
       'magicDmgBonus', 'allElementDmgBonus', 'fireDmgBonus', 'allDmgBonus', 'dotDmgBonus',
-      'magicFragile', 'fireFragile', 'magicVulnerability', 'fireVulnerability',
+      'allFragile', 'magicFragile', 'fireFragile', 'magicVulnerability', 'fireVulnerability',
       'magicAmplify', 'fireAmplify', 'multiplierBonus',
     ],
   },

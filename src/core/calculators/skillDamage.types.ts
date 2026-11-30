@@ -12,6 +12,7 @@ export interface ResolvedHitTemplate {
   key: string;
   displayName: string;
   multiplier: number;
+  perHitMultiplier?: number;
   element: ElementType;
   skillType: HitSkillType;
 }

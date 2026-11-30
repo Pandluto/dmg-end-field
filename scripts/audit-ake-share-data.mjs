@@ -6,6 +6,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { auditLegacyMcp } from './lib/audit-ake-legacy-mcp.mjs';
 import { auditOperatorValues, readAkeJson } from './lib/audit-ake-operator-values.mjs';
 import { applyBasicAttackCorrections } from './lib/ake-legacy-skill-stages.mjs';
+import { mingheSprint, sourceValues, skillRanks } from './lib/ake-workbench-effect-audit.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const operatorLibrary = 'def.operator-editor.library.v1';
@@ -46,6 +47,18 @@ function auditApprovedChanges(changes, comparison, legacy, published, ake) {
     applyBasicAttackCorrections(projected, readAkeJson(path.join(ake, 'SkillPatchTable.json')));
     compareValues(projected, published.archive, [], projectedChanges);
     match('原表普攻修正', JSON.parse(JSON.stringify(projectedChanges)), comparison.differences.filter(entry => projectedChanges.some(row => isDeepStrictEqual(row.field, entry.field))));
+  }
+  const { operator, skill, hit, source, key } = mingheSprint;
+  const sprintField = ['storage', 'local', operatorLibrary, operator, 'skills', skill, 'hitMeta', hit, 'perHitLevels'];
+  const sprintChanges = comparison.differences.filter(entry => isDeepStrictEqual(entry.field.slice(0, sprintField.length), sprintField));
+  if (sprintChanges.length) {
+    const raw = readAkeJson(path.join(ake, 'SkillPatchTable.json'));
+    const expected = Object.fromEntries(skillRanks.map((rank, i) => [rank, sourceValues(raw, source, i + 1)[key]]));
+    const prior = published.archive.storage.local[operatorLibrary][operator]?.skills?.[skill]?.hitMeta?.[hit]?.perHitLevels;
+    const projected = [];
+    compareValues(expected, prior, sprintField, projected);
+    match('裂天原表单次冲刺系数', JSON.parse(JSON.stringify(projected)), sprintChanges);
+    projectedChanges.push(...projected);
   }
   for (const entry of comparison.differences) {
     if (entry.field[2] === operatorLibrary && !imported.has(entry.field[3])

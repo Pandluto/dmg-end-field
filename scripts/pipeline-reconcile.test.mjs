@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { reconcileRelease } from './lib/pipeline-reconcile.mjs';
+import { evaluateTerms, sourceValues } from './lib/ake-workbench-effect-audit.mjs';
+import { weaponEffectMappings } from './data/ake-workbench-effect-mappings.mjs';
 
 const version = '20261130.230659.f14447a1801c';
 const base = '/api/ai/v1/';
@@ -70,4 +72,18 @@ test('equipment reconciliation normalizes display units and checks full source p
   assert.deepEqual((await reconcile()).issues.map(issue => issue.code), ['equipment-rank']);
   piece.effects.effect1.levels[0] = 0.001232;
   assert.deepEqual((await reconcile()).issues.map(issue => issue.code), ['equipment-rank']);
+});
+
+test('mapped candidate ranks use original fields, including per-target and full-stack formulas', () => {
+  const original = { sk_wpn_funnel_0011: { SkillPatchDataBundle: [
+    { level: 8, blackboard: [{ key: 'spell_dmg_up', value: 0.288 }, { key: 'spell_dmg_up2', value: 0.084 }] },
+    { level: 9, blackboard: [{ key: 'spell_dmg_up', value: 0.336 }, { key: 'spell_dmg_up2', value: 0.098 }] },
+  ] } };
+  const mission = weaponEffectMappings.wpn_funnel_0011;
+  assert.ok(Math.abs(evaluateTerms(mission.buttons.effect2, sourceValues(original, mission.source, 9)) - 0.434) < 1e-12);
+  assert.ok(Math.abs(evaluateTerms(mission.buttons.effect4, sourceValues(original, mission.source, 9)) - 0.63) < 1e-12);
+  const wolf = weaponEffectMappings.wpn_sword_0022;
+  assert.ok(Math.abs(evaluateTerms(wolf.buttons.effect34, { dmg_up: 0.028, dmg_up2: 0.672, max_stack: 16 }) - 1.12) < 1e-12);
+  assert.throws(() => evaluateTerms(wolf.buttons.effect34, { dmg_up: 0.028, dmg_up2: 0.672 }), /max_stack/);
+  assert.throws(() => sourceValues(original, mission.source, 7), /7/);
 });

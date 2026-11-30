@@ -174,7 +174,8 @@ async function main() {
       const name = items[id].name;
       return [translations[name.id] || name.text, source];
     }));
-    const comparison = await reconcileRelease({ version: candidate.version, archive: candidate.archive, published, generated, docs, equipmentSources });
+    const comparison = await reconcileRelease({ version: candidate.version, archive: candidate.archive, published, generated, docs,
+      equipmentSources, skillPatches: akeTable('SkillPatchTable') });
     await writeJson(path.join(directory, '03-reconcile.json'), comparison);
     row.files.push('03-reconcile.json');
     row.issues = comparison.issues;

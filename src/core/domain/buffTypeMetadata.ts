@@ -30,6 +30,7 @@ export const BUFF_TYPE_LABELS: Readonly<Record<string, string>> = Object.freeze(
   dotDmgBonus: '持续伤害加成',
   allSkillDmgBonus: '全技能伤害加成',
   imbalanceDmgBonus: '失衡伤害加成',
+  allFragile: '全伤害易伤',
   physicalFragile: '物理易伤',
   fireFragile: '灼热易伤',
   electricFragile: '电磁易伤',
