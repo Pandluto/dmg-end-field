@@ -141,16 +141,29 @@ for (const key of officialLibraries) {
   if (!catalog?.[key]) throw new Error('正式资料缺少目录：' + key);
   collectNames(catalog[key]);
 }
+const supplementalSkillBuffs = await readJson(path.join(root, 'src/core/data/publishedOperatorSkillBuffs.json'));
+for (const [id, buffs] of Object.entries(supplementalSkillBuffs)) {
+  const operator = catalog[officialLibraries[0]][id];
+  if (!operator) continue;
+  for (const [effectId, effect] of Object.entries(buffs)) {
+    if (!operator.buffs?.skill?.effects?.[effectId]) collectNames(effect);
+  }
+}
 const operators = new Map(Object.values(catalog[officialLibraries[0]]).map(operator => [operator.name, operator]));
 const equipmentByName = new Map(Object.values(catalog[officialLibraries[2]].gearSets)
   .flatMap(set => Object.values(set.equipments).map(piece => [piece.name, piece])));
-const anomalyPanel = await read(path.join(root, 'src/components/CanvasBoard/SkillButtonAnomalyPanels.tsx'));
+const anomalyUi = await Promise.all([
+  read(path.join(root, 'src/components/CanvasBoard/SkillButtonAnomalyPanels.tsx')),
+  read(path.join(root, 'src/core/services/anomalyStateBuffs.ts')),
+]);
 
 function auditButtons(location, buttons) {
   for (const item of buttons) {
     const isUi = item.startsWith('界面:');
     const name = isUi ? item.slice(3) : item;
-    const exists = isUi ? anomalyPanel.includes('>' + name + '<') || anomalyPanel.includes("'" + name + "'") : names.has(name);
+    const exists = isUi
+      ? anomalyUi.some(source => source.includes('>' + name + '<') || source.includes("'" + name + "'"))
+      : names.has(name);
     if (exists) stats.buttons++;
     else issues.push({ ...location, code: 'missing-button', message: name });
   }

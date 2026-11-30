@@ -65,12 +65,18 @@ for (const arts of [0, 100, 145]) {
   const rate = .20 * (1 + 2 * arts / (arts + 300));
   const ordinaryBuffs = buildAnomalyStateSnapshotBuffs([ordinary]);
   assert.deepEqual(ordinaryBuffs.map(buff => buff.type), ['magicFragile']);
-  assert.deepEqual(buildAnomalyStateSnapshotBuffs([special]).map(buff => buff.type), ['magicFragile','physicalFragile']);
   const otherCaster = buildMobileAnomalyStateSnapshot({...snapshotArgs,sourceCharacter:{id:'other',name:'其他干员'}});
   assert.equal(otherCaster.special, undefined);
   assert.equal(buildMobileAnomalyStateSnapshot({...snapshotArgs,special:true,sourceCharacter:{id:'other',name:'其他干员'}}).special,true);
   const modifiers = buildAnomalyStateSnapshotBuffs([special]);
-  assert.equal(modifiers.length,2);
+  assert.deepEqual(modifiers.map(buff => [buff.displayName, buff.type]), [
+    ['特殊导电·法术易伤', 'magicFragile'],
+    ['特殊导电·物理易伤', 'physicalFragile'],
+  ]);
+  assert.deepEqual(modifiers.map(buff => buff.id), [
+    `anomaly-state-snapshot-${special.id}`,
+    `anomaly-state-snapshot-${special.id}-physical`,
+  ]);
   for(const buff of modifiers) near(buff.value!,rate);
   near(calculateFragileRate('physical',calculateBuffTotals(ordinaryBuffs)),0);
   near(calculateFragileRate('electric',calculateBuffTotals(ordinaryBuffs)),rate);

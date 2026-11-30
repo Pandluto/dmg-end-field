@@ -7,6 +7,7 @@ import { setSelectedSkillButton } from '../../hooks/useSkillButtonBuffs';
 import { SelectionPanel } from '../SelectionPanel';
 import { CanvasBoard } from '../CanvasBoard';
 import { BuffBatchEditWorkbench } from '../BuffBatchEditWorkbench';
+import { WorkbenchReferenceLink } from '../WebApp/WorkbenchReferenceLink';
 import './WorkbenchFrame.css';
 
 export type WorkbenchMode = 'selection' | 'timeline' | 'buffBatchEdit';
@@ -79,6 +80,7 @@ export function WorkbenchFrame({ activeSkillButtonId = null }: WorkbenchFramePro
 
   const workspaceActions = (
     <div className="workbench-bottom-actions">
+      <WorkbenchReferenceLink />
       <button
         className={`workbench-top-trigger workbench-bottom-nav-button ${isSelectionActive ? 'is-active' : ''}`}
         type="button"

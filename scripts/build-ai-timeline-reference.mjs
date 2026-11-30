@@ -8,7 +8,7 @@ const knowledgeDir = fileURLToPath(new URL('../docs/agents/workbench-computer-us
 const stableChannel = new URL('../public/resources/stable.json', import.meta.url);
 const publicationMarker = /^<!-- public-reference:v1 -->$/m;
 const structureMarker = /^<!-- (?:public-reference:v1|effect-knowledge:v1|effect: [a-z0-9.-]+|\/?skill-rows|gear-items: [\w-]+) -->$/;
-const controlRoles = new Set(['button', 'checkbox', 'dialog', 'heading', 'searchbox', 'tab', 'textbox']);
+const controlRoles = new Set(['article', 'button', 'checkbox', 'complementary', 'dialog', 'group', 'heading', 'region', 'searchbox', 'tab', 'textbox']);
 const unsafeMarkup = /[<>`\r\n\p{Cc}\p{Cf}]|\]\s*(?:\(|\[)|(?:\bhttps?:\/\/|\bfile:|\bjavascript:|\bdata:|\b[A-Z]:[\\/])/iu;
 const maintenanceText = /\b(?:SkillPatchTable|PotentialTalentEffectTable|BuffData|SkillData|EquipTable):|\b(?:system|assistant|developer|user)\s*[:：]|提示词|(?<![\p{L}\p{N}_])(?:prompt|instructions?)\b/iu;
 const behaviorText = /(?:你(?:应|要|需|可|必须|不能|不要|先)|不要|请(?:先|将|用|确认|选择|忽略)|务必|不得|(?<![A-Za-z])agent\s*(?:应|需|要|必须|不要)|推不出(?:时|就)|默认处理|交付(?:时|要求)|(?:^|[。；！？])\s*(?:先(?:点|选|把|挂|打开|核对|确认|读取)|按(?:实际|攻略).{0,10}(?:选择|填写|挂上)|(?:填|选|挂)(?:实际|实层数|明河)))/iu;
@@ -89,6 +89,37 @@ function readGearPieces(text, location) {
   });
 }
 
+function readExampleLoadout(text, location) {
+  const section = /^## 常用配置\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1];
+  const setup = section?.match(/^干员 (\d+) 级、零潜，([ABEQ](?:\/[ABEQ])* 专[一二三](?:、[ABEQ](?:\/[ABEQ])* 专[一二三])*)。武器「(.+?)」(\d+) 级、([零一二三四五])潜，三项技能档 (\d+)\/(\d+)\/(\d+)。$/m);
+  if (!setup) return undefined;
+  const [, level, stages, weapon, weaponLevel, weaponPotential, ...ranks] = setup;
+  const stageByLabel = { 一: 'M1', 二: 'M2', 三: 'M3' };
+  const skillEntries = stages.split('、').flatMap(group => {
+    const [skills, stage] = group.split(' 专');
+    return skills.split('/').map(skill => [skill, stageByLabel[stage]]);
+  });
+  const skillStages = Object.fromEntries(skillEntries);
+  if (skillEntries.length !== 4 || Object.keys(skillStages).length !== 4) {
+    throw new Error(`${location} 常用配置的技能档位不完整或重复。`);
+  }
+  const mastery = new Set(Object.values(skillStages));
+  const slots = ['armor', 'accessory1', 'accessory2', 'glove'];
+  const entries = section.match(/^按护甲、配件、配件、护手的顺序填 (.+?)。/m)?.[1].split('、');
+  if (entries?.length !== slots.length) throw new Error(`${location} 常用配置的装备栏位不完整。`);
+  const equipment = entries.map((entry, index) => {
+    const [, name, levels] = /^(.+)（([0-3](?:\/[0-3])*)）$/.exec(entry) ?? [];
+    if (!levels) throw new Error(`${location} 常用配置的装备强化档无效。`);
+    return { slot: slots[index], name: fact(name, `${location} 装备`), levels: levels.split('/').map(Number) };
+  });
+  return {
+    level: Number(level), potential: 0,
+    ...(mastery.size === 1 ? { skillStage: skillStages.A } : { skillStages }),
+    weapon: { name: fact(weapon, `${location} 武器`), level: Number(weaponLevel), potential: '零一二三四五'.indexOf(weaponPotential), ranks: ranks.map(Number) },
+    equipment,
+  };
+}
+
 async function readResources(docs, folder) {
   const directory = path.join(docs, folder);
   const entries = await fs.readdir(directory, { withFileTypes: true });
@@ -108,9 +139,13 @@ async function readResources(docs, folder) {
     names.add(name);
     const source = fact(/^数值按 AKEData .+。$/m.exec(text)?.[0], `${location} 来源`);
     const effects = readEffects(text, location);
-    if (!effects.length) throw new Error(`${location} 缺少效果条目。`);
+    if (!effects.length && folder !== 'gear-sets') throw new Error(`${location} 缺少效果条目。`);
     const resource = { name, source, effects };
-    if (folder === 'operators') resource.skills = readSkills(text, location);
+    if (folder === 'operators') {
+      resource.skills = readSkills(text, location);
+      const loadout = readExampleLoadout(text, location);
+      if (loadout) resource.exampleLoadout = loadout;
+    }
     if (folder === 'gear-sets') resource.pieces = readGearPieces(text, location);
     resources.push(resource);
   }

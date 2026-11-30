@@ -42,7 +42,7 @@
     "build:local": "npm run assets:web-prepare && npm run build:web",
     "build:sites:application": "node scripts/clean-sites-build.mjs && npm run version:web-manifest && npm run assets:web-prepare && npm run resource:web-check && SITES_BUILD=1 vite build && node scripts/build-atomic-service-worker.mjs dist/client && node scripts/prune-sites-image-parts.mjs dist/client",
     "build:sites": "npm run build:sites:application && node scripts/check-atomic-service-worker.mjs dist/client && node scripts/prune-sites-retirement-client.mjs dist/client && node scripts/check-sites-retirement-build.mjs dist",
-    "check:repo": "node scripts/repository-check.mjs && node --test scripts/build-ai-timeline-reference.test.mjs",
+    "check:repo": "node scripts/repository-check.mjs && node --test scripts/build-ai-timeline-reference.test.mjs server/ai-timeline-reference-server.test.mjs",
     "check:offline-shell": "node scripts/check-atomic-service-worker.mjs dist",
     "check:offline-workspace": "node scripts/check-offline-workspace-bootstrap.mjs dist",
     "audit:dependencies": "npm audit --audit-level=high",

@@ -12,7 +12,7 @@ export function TimelineHitTuningPanel({ activeHit, compact = false }: TimelineH
     }
 
     return (
-      <div className="timeline-tuning-inline-actions">
+      <div className="timeline-tuning-inline-actions" role="group" aria-label={`${activeHit.title} 微调`}>
         {activeHit.buffs.map((buff) => {
           const isCountable = buff.isCountable && typeof buff.maxStacks === 'number';
           const stackCount = buff.stackCount ?? buff.maxStacks ?? 1;
@@ -23,6 +23,7 @@ export function TimelineHitTuningPanel({ activeHit, compact = false }: TimelineH
             >
               <button
                 type="button"
+                aria-pressed={activeHit.isBuffActive(buff.id)}
                 onClick={() => activeHit.onToggleBuff(buff.id)}
               >
                 {buff.label}
@@ -31,6 +32,7 @@ export function TimelineHitTuningPanel({ activeHit, compact = false }: TimelineH
                 <span className="timeline-tuning-inline-stack">
                   <button
                     type="button"
+                    aria-label={`减少 ${buff.label} 层数`}
                     onClick={() => activeHit.onDecrementBuff?.(buff.id)}
                     disabled={stackCount <= 1}
                   >
@@ -39,6 +41,7 @@ export function TimelineHitTuningPanel({ activeHit, compact = false }: TimelineH
                   <span>{stackCount}层</span>
                   <button
                     type="button"
+                    aria-label={`增加 ${buff.label} 层数`}
                     onClick={() => activeHit.onIncrementBuff?.(buff.id)}
                     disabled={stackCount >= (buff.maxStacks ?? 1)}
                   >
@@ -81,6 +84,7 @@ export function TimelineHitTuningPanel({ activeHit, compact = false }: TimelineH
                 type="button"
                 key={buff.id}
                 className={activeHit.isBuffActive(buff.id) ? 'is-active' : ''}
+                aria-pressed={activeHit.isBuffActive(buff.id)}
                 onClick={() => activeHit.onToggleBuff(buff.id)}
               >
                 {buff.displayLabel || buff.label}

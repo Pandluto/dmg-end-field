@@ -8,6 +8,12 @@ import {
 } from './operatorConditionalMultiplier';
 import type { ResolvedHitTemplate } from './skillDamage.types';
 import { normalizeCombatFacts } from './timelineMechanics';
+import publishedSkillBuffs from '../data/publishedOperatorSkillBuffs.json';
+import { normalizeExtraHitConfig } from '../services/buffExtraHit';
+import { buildConfigSnapshot } from './operatorPanelCalculator';
+import { resolveDesktopOperatorActionBuffs } from '../services/skillDamageTemplateResolver';
+import { buildRuntimeOperatorTemplateFromDraft, createDefaultDraft } from '../services/operatorTemplateAdapter';
+import { safeSessionStorage, setCharacterInput, setOperatorConfigPageCache, setRuntimeOperatorTemplateMap } from '../../utils/storage';
 
 const sui = 'chr_0036_jsspsi';
 const sweetpie = 'chr_0040_sweetpie';
@@ -64,6 +70,41 @@ const giftScope = { operatorId: purrche, runtimeSkillId: 'skill-Q-4', potential:
 assert.equal(resolveOperatorActionBuffs([gift], giftScope)[0].extraHitConfig?.baseMultiplier, 2.48 * 1.2);
 assert.deepEqual(resolveOperatorActionBuffs([gift], { ...giftScope, runtimeSkillId: 'skill-Q-3' }), []);
 assert.deepEqual(resolveOperatorActionBuffs([gift], { ...giftScope, operatorId: sui }), []);
+
+const crystalEffect = publishedSkillBuffs.guanliyuan['endministrator-crystal-shatter'];
+const crystal: SkillButtonBuff = {
+  id: 'crystal', name: 'operator-studio:guanliyuan:skill:endministrator-crystal-shatter',
+  ownerCharacterId: 'guanliyuan', ownerBuffGroup: 'skill', refCount: 1,
+  effectKind: 'extraHit', extraHitConfig: normalizeExtraHitConfig(crystalEffect.extraHitConfig),
+};
+const admin = createDefaultDraft();
+admin.id = 'guanliyuan';
+admin.buffs.skill.effects[crystalEffect.effectId] = {
+  ...crystalEffect, schemaVersion: 2, category: 'condition', effectKind: 'extraHit',
+  valueMode: 'fixed', levelSourceSkill: 'E', extraHitConfig: crystal.extraHitConfig,
+};
+const adminTemplate = buildRuntimeOperatorTemplateFromDraft(admin);
+const session = new Map<string, string>();
+const originalGet = safeSessionStorage.getItem;
+const originalSet = safeSessionStorage.setItem;
+try {
+  safeSessionStorage.getItem = (key) => session.get(key) ?? null;
+  safeSessionStorage.setItem = (key, value) => { session.set(key, value); };
+  setRuntimeOperatorTemplateMap({ [admin.id]: adminTemplate });
+  setCharacterInput(admin.id, { potential: '0潜', skillLevels: { A: 'M3', B: 'M3', E: 'M3', Q: 'M3', Dot: 'M3' },
+    weapon: { name: '', potentialMode: 'P0' }, equipment: {} });
+  for (const [level, multiplier] of [['L1', 1.78], ['M2', 3.69], ['M3', 4]] as const) {
+    const snapshot = buildConfigSnapshot({ operator: { id: admin.id, name: admin.name, level: 90, potential: '0潜',
+      attributes: {}, buffs: adminTemplate.buffs, skillConfig: { B: 'M3', E: level } } });
+    setOperatorConfigPageCache({ [admin.id]: snapshot });
+    const [result] = resolveDesktopOperatorActionBuffs([crystal], admin.id, 'skill-B-1', false);
+    assert.equal(result.extraHitConfig?.baseMultiplier, multiplier);
+    assert.equal(result.extraHitConfig?.damageType, 'physical');
+  }
+} finally {
+  safeSessionStorage.getItem = originalGet;
+  safeSessionStorage.setItem = originalSet;
+}
 
 const sprint = [{ ...base, multiplier: 1.75 }, { ...base, key: 'hit2', multiplier: 3 }];
 const sprintScope = { operatorId: minghe, runtimeSkillId: 'skill-Q-1', multiplierOf: () => undefined };

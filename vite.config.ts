@@ -1,4 +1,4 @@
-import { createLogger, defineConfig } from 'vite'
+import { createLogger, defineConfig, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { sites } from './build/sites-vite-plugin'
@@ -29,12 +29,19 @@ export default defineConfig(async () => {
   const mobileShareEnabled = process.env.DEF_MOBILE_SHARE_ENABLED
     ? process.env.DEF_MOBILE_SHARE_ENABLED === '1'
     : true
-  const plugins = [
+  const plugins: PluginOption[] = [
     react(),
     tailwindcss(),
   ]
 
   if (!sitesBuild) {
+    plugins.push({
+      name: 'def-ai-timeline-reference-development-api',
+      async configureServer(server) {
+        const { createAiTimelineReferenceMiddleware } = await import('./server/ai-timeline-reference-server.mjs')
+        server.middlewares.use(await createAiTimelineReferenceMiddleware())
+      },
+    })
     plugins.push({
       name: 'def-mobile-share-development-api',
       async configureServer(server) {

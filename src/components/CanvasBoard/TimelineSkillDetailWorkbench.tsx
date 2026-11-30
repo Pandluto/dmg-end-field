@@ -527,6 +527,8 @@ export function TimelineSkillDetailWorkbench({
               <button
                 type="button"
                 className={`timeline-detail-hit${hit.selected ? ' is-selected' : ''}${hit.disabled ? ' is-disabled' : ''}`}
+                aria-label={`命中 ${hit.title}`}
+                aria-pressed={hit.selected}
                 onClick={hit.onSelect}
               >
                 <span><strong>{hit.title}</strong><em>{hit.meta}</em></span>

@@ -5,6 +5,7 @@ import {
   type InstalledResourcePackage,
 } from '../../platform/resources/resourcePackage';
 import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
+import { WorkbenchReferenceLink } from './WorkbenchReferenceLink';
 
 type TimelineOverview = {
   documentCount: number;
@@ -99,6 +100,7 @@ export function StartPage() {
             <button type="button" onClick={() => navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace)}>
               数据与更新
             </button>
+            <WorkbenchReferenceLink />
           </div>
         </div>
         <div className="dashboard-signal" aria-hidden="true">

@@ -283,6 +283,7 @@ export function SkillSandbox({
               type="button"
               className="sandbox-character-header"
               onClick={toggleCharacterExpanded}
+              aria-label={`${character.name} 技能`}
               aria-expanded={isExpanded}
             >
               {/* 头像 img：资源缺失时由 onError 隐藏，不显示断裂图 */}
@@ -348,6 +349,8 @@ export function SkillSandbox({
                 >
                   <div
                     className={`sandbox-skill-button skill-${sandboxSkill.buttonType.toLowerCase()}${sandboxSkill.iconUrl ? ' has-skill-icon-mask' : ''}`}
+                    role="group"
+                    aria-label={`技能候选 ${character.name} - ${sandboxSkill.displayName}`}
                     style={{
                       backgroundColor: getElementBackgroundColor(character.element),
                       '--skill-icon-mask': sandboxSkill.iconUrl

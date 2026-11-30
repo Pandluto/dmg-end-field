@@ -26,6 +26,7 @@ import {
   type ResourceReleaseContext,
 } from '../../platform/resources/resourceChannel';
 import { initializeWebImageLibrary } from '../../platform/resources/webImageLibrary';
+import { WorkbenchReferenceLink } from './WorkbenchReferenceLink';
 
 interface WelcomePageProps {
   onInstalled: (
@@ -183,6 +184,7 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
                 : '正在确认资料来源。'}
             {' '}本轮不会读取或迁移任何旧桌面 SQLite。
           </p>
+          <WorkbenchReferenceLink />
         </div>
       </section>
     </main>

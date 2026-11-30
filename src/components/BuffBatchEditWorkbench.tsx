@@ -81,6 +81,8 @@ export function BuffBatchEditWorkbench({
     modes: {
       activeAddBuffId,
       activeRemoveBuffId,
+      activateAddBuff,
+      addFeedback,
       commonBuffIds,
       editAddByBuff,
       editRemoveByBuff,
@@ -93,7 +95,6 @@ export function BuffBatchEditWorkbench({
       handleToggleRemoveMode,
       pendingAddByBuff,
       pendingRemoveByBuff,
-      setActiveAddBuffId,
       setActiveRemoveBuffId,
       toolMode,
       toggleEditAddBuff,
@@ -120,6 +121,8 @@ export function BuffBatchEditWorkbench({
     },
     catalog: { buffById },
   } = useBuffBatchEditWorkbench(selectedCharacters);
+
+  const addTargetIds = activeAddBuffId ? (pendingAddByBuff[activeAddBuffId] ?? []) : null;
 
   const renderStaffVisualGroup = (staffIndex: number) => (
     <div key={`staff-visual-${staffIndex}`} className="canvas-staff-visual-group" aria-hidden="true">
@@ -193,9 +196,9 @@ export function BuffBatchEditWorkbench({
 
   const renderSkillButton = (button: PersistedSkillButton) => {
     const character = characterById.get(button.characterId || button.characterName) ?? characterById.get(button.characterName);
-    const isSelected = selectedButtonIds.includes(button.id);
+    const isSelected = !addTargetIds && selectedButtonIds.includes(button.id);
     const isAddOwned = toolMode === 'add' && Boolean(activeAddBuffId && button.selectedBuff?.includes(activeAddBuffId));
-    const isAddTarget = toolMode === 'add' && Boolean(activeAddBuffId && pendingAddByBuff[activeAddBuffId]?.includes(button.id));
+    const isAddTarget = addTargetIds?.includes(button.id) ?? false;
     const isRemoveOwned = toolMode === 'remove' && Boolean(activeRemoveBuffId && button.selectedBuff?.includes(activeRemoveBuffId));
     const isRemoveTarget = toolMode === 'remove' && Boolean(activeRemoveBuffId && pendingRemoveByBuff[activeRemoveBuffId]?.includes(button.id));
     const isEditAddTarget = toolMode === 'edit' && (editAddCountByButton.get(button.id) ?? 0) > 0;
@@ -360,11 +363,14 @@ export function BuffBatchEditWorkbench({
             <h3>增加 Buff</h3>
             <span>{draftBuffCount} Buff 草稿</span>
           </div>
+          <div className="buff-edit-add-feedback" role="status">
+            {addFeedback || (activeAddBuffId ? '点击动作卡可调整当前 Buff 的目标。' : '选择动作卡和要添加的 Buff。')}
+          </div>
           <div className="buff-edit-tag-list">
             {visibleFilterBuffs.length > 0 ? (
               visibleFilterBuffs.map((buff) => renderBuffTag(buff.id, {
                 selected: activeAddBuffId === buff.id,
-                onClick: () => setActiveAddBuffId((current) => current === buff.id ? null : buff.id),
+                onClick: () => activateAddBuff(activeAddBuffId === buff.id ? null : buff.id),
               }))
             ) : (
               <div className="buff-edit-right-empty">暂无 Buff</div>
@@ -373,13 +379,22 @@ export function BuffBatchEditWorkbench({
           <section className="buff-edit-right-section buff-edit-candidate-section">
             <div className="buff-edit-candidate-head">
               <h4>候选 Buff</h4>
-              <span>Tab 打开面板添加候选 Buff</span>
+              <button
+                className="buff-edit-open-candidate-button"
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={isCandidateAdderOpen}
+                onClick={() => setIsCandidateAdderOpen(true)}
+                title="打开候选 Buff 面板（Tab）"
+              >
+                打开候选 Buff
+              </button>
             </div>
             {candidateAddBuffs.length > 0 ? (
               <div className="buff-edit-tag-list">
                 {candidateAddBuffs.map((buff) => renderBuffTag(buff.id, {
                   selected: activeAddBuffId === buff.id,
-                  onClick: () => setActiveAddBuffId((current) => current === buff.id ? null : buff.id),
+                  onClick: () => activateAddBuff(activeAddBuffId === buff.id ? null : buff.id),
                 }))}
               </div>
             ) : (
@@ -477,6 +492,8 @@ export function BuffBatchEditWorkbench({
       }}>
         <div
           className="skill-button-inline-buff-search is-workbench-mode buff-edit-candidate-modal"
+          role="dialog"
+          aria-label="候选 Buff"
           onClick={(event) => event.stopPropagation()}
         >
           <div className="skill-button-inline-buff-search-head">
@@ -538,6 +555,7 @@ export function BuffBatchEditWorkbench({
                         key={entry.key}
                         type="button"
                         className="skill-button-inline-buff-search-item"
+                        aria-label={entry.displayName}
                         onClick={() => handleAddCandidateSearchResult(entry)}
                       >
                         <div className="local-buff-search-item-head">
@@ -599,7 +617,7 @@ export function BuffBatchEditWorkbench({
                           key={`candidate-add-modal-${buff.id}`}
                           type="button"
                           className={`anomaly-board-card${activeAddBuffId === buff.id ? ' is-state' : ''}`}
-                          onClick={() => setActiveAddBuffId(buff.id)}
+                          onClick={() => activateAddBuff(buff.id)}
                           title="单击设为当前待添加 Buff"
                         >
                           <span className="anomaly-board-card-title">{buff.displayName || buff.name}</span>
@@ -775,7 +793,7 @@ export function BuffBatchEditWorkbench({
         <div className="canvas-bottom-zone buff-edit-bottom-bar">
           <div className="canvas-bottom-zone-left">
             {workbenchControl}
-            <div className="buff-edit-selection-counter">已选 {selectedButtonIds.length}/{skillButtons.length}</div>
+            <div className="buff-edit-selection-counter">已选 {(addTargetIds ?? selectedButtonIds).length}/{skillButtons.length}</div>
           </div>
           <div className="canvas-bottom-zone-center" />
           <div className="canvas-bottom-zone-right">

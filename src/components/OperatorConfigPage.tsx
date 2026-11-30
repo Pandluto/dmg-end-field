@@ -157,11 +157,11 @@ const WEAPON_LIBRARY_STORAGE_KEY = 'def.weapon-sheet.library.v1';
 const EQUIPMENT_DRAFT_STORAGE_KEY = 'def.equipment-sheet.draft.v1';
 const EQUIPMENT_LIBRARY_STORAGE_KEY = 'def.equipment-sheet.library.v1';
 const EQUIPMENT_SLOT_METAS = [
-  { slotKey: 'armor', groupClass: 'operator-config-page-equip-button-group--1', rowClass: 'operator-config-page-equip-button-row--1', part: '护甲', circleClass: 'operator-config-page-equip-circle--1' },
-  { slotKey: 'accessory2', groupClass: 'operator-config-page-equip-button-group--2', rowClass: 'operator-config-page-equip-button-row--2', part: '配件', circleClass: 'operator-config-page-equip-circle--2' },
-  { slotKey: 'accessory1', groupClass: 'operator-config-page-equip-button-group--3', rowClass: 'operator-config-page-equip-button-row--3', part: '配件', circleClass: 'operator-config-page-equip-circle--3' },
-  { slotKey: 'glove', groupClass: 'operator-config-page-equip-button-group--4', rowClass: 'operator-config-page-equip-button-row--4', part: '护手', circleClass: 'operator-config-page-equip-circle--4' },
-] as const satisfies ReadonlyArray<{ slotKey: EquipmentSlotKey; groupClass: string; rowClass: string; part: EquipmentPart; circleClass: string }>;
+  { slotKey: 'armor', groupClass: 'operator-config-page-equip-button-group--1', rowClass: 'operator-config-page-equip-button-row--1', part: '护甲', label: '护甲', circleClass: 'operator-config-page-equip-circle--1' },
+  { slotKey: 'accessory2', groupClass: 'operator-config-page-equip-button-group--2', rowClass: 'operator-config-page-equip-button-row--2', part: '配件', label: '配件2', circleClass: 'operator-config-page-equip-circle--2' },
+  { slotKey: 'accessory1', groupClass: 'operator-config-page-equip-button-group--3', rowClass: 'operator-config-page-equip-button-row--3', part: '配件', label: '配件1', circleClass: 'operator-config-page-equip-circle--3' },
+  { slotKey: 'glove', groupClass: 'operator-config-page-equip-button-group--4', rowClass: 'operator-config-page-equip-button-row--4', part: '护手', label: '护手', circleClass: 'operator-config-page-equip-circle--4' },
+] as const satisfies ReadonlyArray<{ slotKey: EquipmentSlotKey; groupClass: string; rowClass: string; part: EquipmentPart; label: string; circleClass: string }>;
 
 function resolveStoredImageUrl(path?: string): string {
   if (!path) return '';
@@ -1641,7 +1641,7 @@ export function OperatorConfigPage() {
                               key={slotMeta.slotKey}
                               type="button"
                               className={`operator-config-page-equip-circle ${slotMeta.circleClass}`}
-                              aria-label={`选择${slotMeta.part}`}
+                              aria-label={`选择${slotMeta.label}`}
                               onClick={() => {
                                 setEquipmentSearch('');
                                 setEquipmentPickerSlot(slotMeta.slotKey);
