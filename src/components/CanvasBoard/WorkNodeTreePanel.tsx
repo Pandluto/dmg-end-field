@@ -34,6 +34,7 @@ type WorkNodeTreePanelProps = {
   onOmissionSelectionChange?: (state: WorkNodeOmissionSelectionState) => void;
   onOmissionComplete?: (omittedCount: number) => void;
   onForkAsSqlite?: (node: WorkbenchSelectedNodeContext) => void;
+  forkPending?: boolean;
 };
 
 export type WorkNodeOmissionSelectionState = {
@@ -110,6 +111,7 @@ export const WorkNodeTreePanel = forwardRef<WorkNodeTreePanelHandle, WorkNodeTre
   onOmissionSelectionChange,
   onOmissionComplete,
   onForkAsSqlite,
+  forkPending,
 }, ref) {
   const [nodes, setNodes] = useState<AiTimelineWorkNodeListItem[]>([]);
   const [commits, setCommits] = useState<AiTimelineWorkNodeCommitListItem[]>([]);
@@ -844,6 +846,7 @@ export const WorkNodeTreePanel = forwardRef<WorkNodeTreePanelHandle, WorkNodeTre
             isOmissionMode={omissionMode}
             isOmissionSelected={omissionSelectedNodeIds.has(node.nodeId)}
             canOmit={omissionAvailability.get(node.nodeId)?.canOmit === true}
+            forkPending={forkPending}
             omitDisabledReason={omissionAvailability.get(node.nodeId)?.reason}
             x={x}
             y={y}

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { buildAiTimelineReference } from '../scripts/build-ai-timeline-reference.mjs';
 
 const prefix = '/api/ai/v1';
@@ -17,8 +18,11 @@ function response(request, reply, status, body) {
   reply.end(request.method === 'HEAD' ? undefined : JSON.stringify(body));
 }
 
-async function buildRoutes() {
-  const [reference, raw] = await Promise.all([buildAiTimelineReference(), readFile(catalogPath, 'utf8')]);
+async function buildRoutes(publicDir) {
+  const [reference, raw] = await Promise.all([
+    buildAiTimelineReference(undefined, publicDir ? path.join(publicDir, 'resources/stable.json') : undefined),
+    readFile(publicDir ? path.join(publicDir, 'data/default-local-data.json') : catalogPath, 'utf8'),
+  ]);
   const libraries = JSON.parse(raw).storage.local;
   const routes = new Map();
   const collections = {};
@@ -52,8 +56,8 @@ async function buildRoutes() {
   return routes;
 }
 
-export async function createAiTimelineReferenceMiddleware() {
-  const routes = await buildRoutes();
+export async function createAiTimelineReferenceMiddleware(publicDir) {
+  const routes = await buildRoutes(publicDir);
   return (request, reply, next) => {
     const pathname = request.url?.split('?', 1)[0].replace(/\/+$/, '') ?? '';
     if (pathname !== prefix && !pathname.startsWith(`${prefix}/`)) return next();

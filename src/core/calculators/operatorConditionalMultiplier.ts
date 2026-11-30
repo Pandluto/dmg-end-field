@@ -5,6 +5,7 @@ import { normalizePotentialModifiers, operatorBuffValueAtLevel, type OperatorBuf
 import { publishedBuffElements } from '../data/publishedBuffElements';
 import publishedRules from '../data/publishedOperatorModifiers.json';
 import type { ResolvedHitTemplate } from './skillDamage.types';
+import type { BuffExtraHitConfig } from '../domain/buff';
 
 const publishedModifiers = new Map(Object.entries(publishedRules).map(([id, rules]) => [id, normalizePotentialModifiers(rules) ?? []]));
 
@@ -46,7 +47,7 @@ interface BuffOwner {
   potential?: string;
   potentialModifiers?: OperatorPotentialModifier[];
   skillLevels?: Partial<Record<string, string>>;
-  buffs?: Partial<Record<'talent' | 'potential' | 'skill', { effects: Record<string, OperatorBuffMetadata> }>>;
+  buffs?: Partial<Record<'talent' | 'potential' | 'skill', { effects: Record<string, OperatorBuffMetadata & { extraHitConfig?: BuffExtraHitConfig }> }>>;
 }
 
 function findOwnerEffect(owner: BuffOwner | undefined, group: SkillButtonBuff['ownerBuffGroup'], effectId: string) {
@@ -127,7 +128,9 @@ export function resolveOperatorPotentialBuffs(buffs: SkillButtonBuff[], ownerOf:
     if (buff.extraHitConfig) {
       const modifiers = rules.filter((rule) => rule.field === 'extraHitMultiplier');
       const baseMultiplier = applyRules(levelValue ?? buff.extraHitConfig.baseMultiplier, modifiers);
-      return baseMultiplier === buff.extraHitConfig.baseMultiplier ? result : { ...result, extraHitConfig: { ...buff.extraHitConfig, baseMultiplier } };
+      const useOwnerPanel = effect?.extraHitConfig?.useOwnerPanel ?? buff.extraHitConfig.useOwnerPanel;
+      return baseMultiplier === buff.extraHitConfig.baseMultiplier && useOwnerPanel === buff.extraHitConfig.useOwnerPanel
+        ? result : { ...result, extraHitConfig: { ...buff.extraHitConfig, baseMultiplier, useOwnerPanel } };
     }
     if (base === undefined) return result;
     const value = applyRules(base, rules.filter((rule) => rule.field === 'value'));

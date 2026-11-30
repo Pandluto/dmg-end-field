@@ -8,6 +8,7 @@ interface NotificationPanelProps {
   onMarkRead: (id: string) => void;
   onMarkAllRead: () => void;
   onDeleteRead: () => void;
+  onClose: () => void;
   onAction: (notification: AppNotification) => void;
 }
 
@@ -18,6 +19,7 @@ export function NotificationPanel({
   onMarkRead,
   onMarkAllRead,
   onDeleteRead,
+  onClose,
   onAction,
 }: NotificationPanelProps) {
   return (
@@ -43,6 +45,7 @@ export function NotificationPanel({
           >
             删除已读
           </button>
+          <button type="button" onClick={onClose}>关闭通知中心</button>
         </div>
       </header>
       <div className="web-shell-notification-list">

@@ -331,6 +331,19 @@ export function decrementBuffStackOnButton(buttonId: string, buffId: string): vo
   recomputeSkillButtonPanel(buttonId);
 }
 
+export function setBuffStackOnButton(buttonId: string, buffId: string, count: number): void {
+  const button = getSkillButtonById(buttonId);
+  const buff = getBuffById(buffId);
+  if (!button?.selectedBuff?.includes(buffId) || !buff || buff.category !== 'countable') return;
+  if (!Number.isInteger(count) || count < 1 || count > normalizeMaxStacks(buff.maxStacks)) return;
+  upsertSkillButton({
+    ...button,
+    buffStackCounts: withBuffStackCount(button, buffId, buff, count),
+    updatedAt: Date.now(),
+  });
+  recomputeSkillButtonPanel(buttonId);
+}
+
 /**
  * 清空技能按钮的所有 Buff
  * 规则：对旧 selectedBuff 逐个 refCount - 1 → 0 时删除实体

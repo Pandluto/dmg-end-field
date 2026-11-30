@@ -419,6 +419,10 @@ function calculateMobileSlot(
   });
   const specialSegments = isInkAction ? [] : buildAnomalyDamageSegments({
     minghePanel,
+    extraHitOwnerPanels: Object.fromEntries(Object.entries(operatorSnapshots).map(([id, owner]) => [id, {
+      atk: owner.panel.display.atk, critRate: owner.panel.display.critRate, critDmg: owner.panel.display.critDmg,
+      damageBonus: resolveMobileRuntimeDamageBonus(owner, sourceFilter?.imbalanceEnabled !== false),
+    }])),
     panelBase: buildPanelBase(snapshot),
     panelData: {
       atk: snapshot.panel.display.atk,

@@ -1879,3 +1879,9 @@
   border: 1px solid #26323d;
   box-sizing: border-box;
 }
+.operator-config-page-form-status {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  background: #fff5da;
+  color: #553609;
+}

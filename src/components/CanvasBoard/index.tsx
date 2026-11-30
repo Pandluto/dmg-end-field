@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAppContext } from '../../context/AppContext';
 import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
+import { arcaneFormStatus } from '../../core/domain/arcaneForm';
 import { loadLocalOperatorCharacters, loadLocalOperatorDraftMap } from '../../core/services/localOperatorAdapter';
 import { SkillSandbox } from './SkillSandbox';
 import {
@@ -73,6 +74,7 @@ import {
 import { APP_ROUTE_PATHS, navigateToAppPath } from '../../utils/appRoute';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
 import {
+  getCharacterConfig,
   getOperatorConfigPageCache,
   getRuntimeOperatorTemplateById,
   safeSessionStorage,
@@ -549,6 +551,8 @@ export function CanvasBoard({
   const [workNodeRefreshKey, setWorkNodeRefreshKey] = useState(0);
   const [workNodeCameraResetKey, setWorkNodeCameraResetKey] = useState(0);
   const [workNodeSaveNotice, setWorkNodeSaveNotice] = useState('');
+  const [workspaceWritePending, setWorkspaceWritePending] = useState(false);
+  const workspaceWriteLock = useRef(false);
   const [, refreshRotationNotices] = useState(0);
   const [pendingWorkNodeCheckoutId, setPendingWorkNodeCheckoutId] = useState('');
   const [isWorkNodeOmissionMode, setIsWorkNodeOmissionMode] = useState(false);
@@ -1560,6 +1564,8 @@ export function CanvasBoard({
       ?? skills[0];
 
     if (matched) {
+      const form = arcaneFormStatus(character.id, getCharacterConfig(character.id)?.panelSnapshot);
+      if (form && !form.matches && matched.buttonType !== 'A') throw new Error(form.label);
       return matched;
     }
 
@@ -3362,6 +3368,12 @@ export function CanvasBoard({
   const handleChangeSkillType = (payload: SkillButtonSkillChangePayload) => {
     const button = skillButtons.find(item => item.id === payload.buttonId);
     if (!button) return;
+    const form = arcaneFormStatus(button.characterId, getCharacterConfig(button.characterId)?.panelSnapshot);
+    if (form && !form.matches && payload.nextSkillType !== 'A') {
+      setWorkNodeSaveNotice(`${form.label}请先调整队伍或配装。`);
+      window.setTimeout(() => setWorkNodeSaveNotice(''), 3200);
+      return;
+    }
 
     const resolvedTarget = getSkillChangeOptions(button).find((option) => {
       if (payload.nextRuntimeSkillId && option.nextRuntimeSkillId) {
@@ -3589,6 +3601,18 @@ export function CanvasBoard({
     }
   };
 
+  const runWorkspaceWrite = async (write: () => Promise<unknown>) => {
+    if (workspaceWriteLock.current) return;
+    workspaceWriteLock.current = true;
+    setWorkspaceWritePending(true);
+    try {
+      await write();
+    } finally {
+      workspaceWriteLock.current = false;
+      setWorkspaceWritePending(false);
+    }
+  };
+
   const saveLegacySnapshotsToRepository = async () => {
     const repository = createTimelineRepositoryClient();
     await repository.ensureDocument({ id: DEFAULT_TIMELINE_ID, label: '主排轴' });
@@ -3759,6 +3783,7 @@ export function CanvasBoard({
         throw new Error(checkout.checkoutMarkError || '工作节点已创建，但 checkout 持久化失败');
       }
       setWorkNodeRefreshKey((current) => current + 1);
+      await refreshTimelineArchiveLibrary().catch(() => undefined);
       setWorkNodeSaveNotice(parent ? '已保存为当前工作树的子节点' : '已保存为当前工作树的首个节点');
       window.setTimeout(() => setWorkNodeSaveNotice(''), 2200);
       return true;
@@ -4220,7 +4245,8 @@ export function CanvasBoard({
       selectedCharacters={selectedCharacters}
       onDragStart={handleSandboxDragStart}
       onAvatarDoubleClick={handleAvatarDoubleClick}
-      onSave={handleSaveWorkNodeCheckpoint}
+      onSave={() => void runWorkspaceWrite(handleSaveWorkNodeCheckpoint)}
+      savePending={workspaceWritePending}
       onOpenResistance={handleOpenBatchResistanceModal}
       onRefreshAvailableCandidates={handleRefreshAvailableCandidates}
       isRefreshingAvailableCandidates={isRefreshingAvailableCandidates}
@@ -4237,6 +4263,12 @@ export function CanvasBoard({
     <div className={canvasBoardClassName}>
       <CatalogCompatibilityNotice />
       {workNodeSaveNotice && <div className="canvas-work-node-save-notice" role="status">{workNodeSaveNotice}</div>}
+      {selectedCharacters.map(({ id }) => {
+        const form = arcaneFormStatus(id, getOperatorConfigPageCache()[id]?.panel.calc);
+        return form && !form.matches ? <p key={id} role="status" className="canvas-catalog-notice">
+          {form.label} 当前队伍选了另一形态。旧动作仍按原卡计算。调整配装或队伍后可添加符合形态的动作。
+        </p> : null;
+      })}
       {legacyRotationNotices(skillButtons, (id) => {
         const button = getSkillButtonById(id);
         return {
@@ -4308,7 +4340,8 @@ export function CanvasBoard({
               onBack={handleBack}
               onAddGroup={handleAddStaffGroup}
               onRemoveGroup={handleRemoveStaffGroup}
-              onSave={handleOpenSaveSnapshotModal}
+              onSave={() => void runWorkspaceWrite(handleOpenSaveSnapshotModal)}
+              savePending={workspaceWritePending}
               onRestore={handleOpenSnapshotModal}
               onShare={handleOpenShareModal}
               onCalculate={handleOpenDamageReport}
@@ -4379,7 +4412,8 @@ export function CanvasBoard({
               onSelectedNodeChange={handleWorkNodeSelection}
               onOmissionSelectionChange={setWorkNodeOmissionState}
               onOmissionComplete={handleWorkNodeOmissionComplete}
-              onForkAsSqlite={(node) => void handleForkWorkNodeAsSqlite(node)}
+              onForkAsSqlite={(node) => void runWorkspaceWrite(() => handleForkWorkNodeAsSqlite(node))}
+              forkPending={workspaceWritePending}
             />
           </div>
         </div>
@@ -4510,13 +4544,13 @@ export function CanvasBoard({
                       <button
                         type="button"
                         className="btn-save"
-                        disabled={Boolean(archive.invalid)}
-                        onClick={() => void handleConvertTimelineArchive(archive)}
+                        disabled={Boolean(archive.invalid) || workspaceWritePending}
+                        onClick={() => void runWorkspaceWrite(() => handleConvertTimelineArchive(archive))}
                       >
                         转换为 SQLite
                       </button>
                       {archive.worktreeDiagnostic && (
-                        <button type="button" className="btn-calculate" onClick={() => void handleConvertTimelineArchive(archive, true)}>
+                        <button type="button" className="btn-calculate" disabled={workspaceWritePending} onClick={() => void runWorkspaceWrite(() => handleConvertTimelineArchive(archive, true))}>
                           仅导入内容
                         </button>
                       )}
@@ -4565,7 +4599,7 @@ export function CanvasBoard({
                       <button
                         type="button"
                         className="btn-save"
-                        disabled={Boolean(workspace.invalid)}
+                        disabled={Boolean(workspace.invalid) || workspaceWritePending}
                         onClick={() => void handleApplySqliteWorkspace(workspace)}
                       >
                         应用
@@ -4573,16 +4607,16 @@ export function CanvasBoard({
                       <button
                         type="button"
                         className="btn-calculate"
-                        disabled={Boolean(workspace.invalid)}
-                        onClick={() => void handleExportSqliteWorkspace(workspace, 'local')}
+                        disabled={Boolean(workspace.invalid) || workspaceWritePending}
+                        onClick={() => void runWorkspaceWrite(() => handleExportSqliteWorkspace(workspace, 'local'))}
                       >
                         导出本地存档
                       </button>
                       <button
                         type="button"
                         className="btn-calculate"
-                        disabled={Boolean(workspace.invalid)}
-                        onClick={() => void handleExportSqliteWorkspace(workspace, 'shared')}
+                        disabled={Boolean(workspace.invalid) || workspaceWritePending}
+                        onClick={() => void runWorkspaceWrite(() => handleExportSqliteWorkspace(workspace, 'shared'))}
                       >
                         预存到共享存档
                       </button>
@@ -4684,7 +4718,7 @@ export function CanvasBoard({
               <button type="button" className="btn-calculate" onClick={handleCloseSaveSnapshotModal}>
                 取消
               </button>
-              <button type="button" className="btn-save" onClick={handleSaveTimelineSnapshot}>
+              <button type="button" className="btn-save" disabled={workspaceWritePending} onClick={() => void runWorkspaceWrite(handleSaveTimelineSnapshot)}>
                 导出本地存档
               </button>
             </div>

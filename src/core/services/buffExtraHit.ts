@@ -160,6 +160,7 @@ export function normalizeExtraHitConfig(value: unknown, fallbackKey = 'extra-hit
       ? Math.max(0, raw.cooldownSeconds)
       : 0,
     trigger,
+    ...(raw.useOwnerPanel === true ? { useOwnerPanel: true } : {}),
     ...(trigger === 'forcedCombustion' && typeof raw.durationSeconds === 'number' && Number.isSafeInteger(raw.durationSeconds)
       && raw.durationSeconds > 0 && raw.durationSeconds <= MAX_BURN_TICKS ? { durationSeconds: raw.durationSeconds } : {}),
     ...(trigger === 'physicalAbnormal' && damageType === 'electric' && typeof artsPerPoint === 'number' && Number.isFinite(artsPerPoint) && artsPerPoint >= 0 && {
@@ -215,5 +216,8 @@ export function validateExtraHitConfig(value: unknown, path: string, errors: str
   }
   if (value.levelCurve !== undefined && !EXTRA_HIT_LEVEL_CURVES.includes(value.levelCurve as BuffExtraHitLevelCurve)) {
     errors.push(`${path}.levelCurve must be ${EXTRA_HIT_LEVEL_CURVES.join('/')}`);
+  }
+  if (value.useOwnerPanel !== undefined && value.useOwnerPanel !== true) {
+    errors.push(`${path}.useOwnerPanel must be true when present`);
   }
 }

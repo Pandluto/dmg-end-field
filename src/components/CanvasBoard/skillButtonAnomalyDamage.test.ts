@@ -140,6 +140,32 @@ assertEqual(extraHit.multiplierFormulaText, '(200.0% + 40.0%) × 1.200', 'extra-
 assertEqual(extraHit.nonCritText, '1440', 'extra-hit non-crit text should use the final multiplier');
 assertClose(extraHit.nonCritValue, 1440, 'extra-hit damage should apply (base + additive) times multiplier');
 
+function crystalDamage(actorAttack: number, adminAttack: number) {
+  const segments = buildAnomalyDamageSegments({
+    panelBase: null,
+    panelData: { atk: actorAttack, critRate: 0, critDmg: 0 },
+    hitCards: [],
+    selectedAnomalyDamages: [],
+    buttonCharacterId: 'triggering-ally',
+    damageBonus: zeroDamageBonus,
+    extraHitOwnerPanels: { guanliyuan: { atk: adminAttack, critRate: 0, critDmg: 0, damageBonus: zeroDamageBonus } },
+    fullCombinedModifierBuffList: [
+      { ...modifierBuff('ally-own-damage', 0.5), type: 'physicalDmgBonus' },
+      { ...modifierBuff('enemy-fragility', 0.2), type: 'physicalFragile' },
+    ],
+    extraHitBuffList: [{ ...extraHitBuff, ownerCharacterId: 'guanliyuan', extraHitConfig: {
+      key: 'endministrator-crystal-shatter', damageType: 'physical', skillType: '', baseMultiplier: 4,
+      trigger: 'physicalAbnormal', imbalanceValue: 0, cooldownSeconds: 0, useOwnerPanel: true,
+    } }],
+    manuallyDisabledBuffIdsBySegmentKey: {},
+    getEffectiveCharacterSourceSkillBoost: () => 0,
+  });
+  return segments[0]?.nonCritValue;
+}
+assertEqual(crystalDamage(1000, 1200), 2880, 'crystal should use the owner panel and target fragility');
+assertEqual(crystalDamage(3000, 1200), 2880, 'triggering ally attack should not change crystal damage');
+assertEqual(crystalDamage(3000, 1600), 3840, 'changing the owner panel should change crystal damage');
+
 function buildSourceSkillExtraHit(levelCurve: 'physicalAnomaly' | 'artsBurst') {
   return buildAnomalyDamageSegments({
     panelBase: null,
