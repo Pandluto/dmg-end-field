@@ -1,6 +1,11 @@
 # Spec 总索引
 
-本页只索引仍会约束 1.8 LTS 产品行为的规格。DEF OpenCode、旧 AI CLI、Harness、MCP/Legacy Fill 及其阶段研究、任务和验收记录已经移出当前文档树。
+本页索引仍会约束 1.8 LTS 产品行为的规格，以及 LTS - 2.0 已定的开发和验收约定。DEF OpenCode、旧 AI CLI、Harness、MCP/Legacy Fill 及其阶段研究、任务和验收记录已经移出当前文档树。
+
+## LTS - 2.0
+
+- [项目决定](./lts-2.0/decisions.md)
+- [AI 拉表 E2E 验收](./lts-2.0/e2e.md)
 
 ## 数据、排轴与工作台
 
