@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { setTimelineSessionWorkingPayload } from '../agentKernel/timelineRepository/timelineSession';
 import { getAllBuffList, getSkillButtonTable } from '../core/repositories';
 import { getCharacterInputMap } from '../core/repositories/operatorConfigRepository';
 import { addBuffToButton, decrementBuffStackOnButton, getBuffsByButtonId, loadBuffsToCache, removeBuffFromButton } from '../core/services/buffService';
@@ -25,6 +26,7 @@ import {
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { resolveSkillIconUrl } from '../utils/assetResolver';
 import { safeSessionStorage } from '../utils/storage';
+import { getCurrentTimelineSnapshotPayload } from '../utils/timelineSnapshotStorage';
 import type { Character, TimelineData } from '../types';
 import type { AnomalyStateSnapshot, PersistedSkillButton, SkillButtonBuff } from '../types/storage';
 import {
@@ -46,6 +48,7 @@ import {
   isCandidateSourceMode,
   normalizeRect,
   projectVisualSkillButtons,
+  seedAddTargetsForBuff,
   sortButtons,
   type RuntimeSkillResolverInput,
   type BoxSelectRect,
@@ -108,6 +111,40 @@ function addDraftBuffToButton(buttonId: string, buff: SkillButtonBuff) {
   return addBuffToButton(buttonId, buffWithoutId);
 }
 
+export function confirmPendingBuffAdds(
+  pendingAddByBuff: Record<string, string[]>,
+  skillButtons: readonly PersistedSkillButton[],
+  buffById: ReadonlyMap<string, SkillButtonBuff>,
+) {
+  const assignments = Object.entries(pendingAddByBuff).filter(([, buttonIds]) => buttonIds.length > 0);
+  if (assignments.length === 0) return { status: 'empty' } as const;
+
+  loadBuffsToCache();
+  const visibleButtonIds = new Set(skillButtons.map((button) => button.id));
+  const failedAdds: Record<string, string[]> = {};
+  let changed = false;
+
+  for (const [buffId, buttonIds] of assignments) {
+    const buff = buffById.get(buffId);
+    const failedButtonIds = buttonIds.filter((buttonId) => {
+      if (!buff || !visibleButtonIds.has(buttonId)) return true;
+      const result = addDraftBuffToButton(buttonId, buff);
+      if (result.success && !result.isDuplicate) changed = true;
+      return !result.success;
+    });
+    if (failedButtonIds.length > 0) failedAdds[buffId] = failedButtonIds;
+  }
+
+  if (changed) {
+    // The timeline canvas is unmounted here. Publish the edited runtime
+    // payload so returning to it cannot restore an older formal checkout.
+    const payload = getCurrentTimelineSnapshotPayload();
+    if (payload) setTimelineSessionWorkingPayload(payload, 'runtime');
+  }
+  if (Object.keys(failedAdds).length > 0) return { status: 'failed', changed, failedAdds } as const;
+  return { status: changed ? 'saved' : 'unchanged' } as const;
+}
+
 export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   const { state, refreshSelectedCharacters } = useAppContext();
   const [selectedButtonIds, setSelectedButtonIds] = useState<string[]>([]);
@@ -117,6 +154,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   const [activeSourceFilter, setActiveSourceFilter] = useState<SourceFilter | null>(null);
   const [activeAddBuffId, setActiveAddBuffId] = useState<string | null>(null);
   const [pendingAddByBuff, setPendingAddByBuff] = useState<Record<string, string[]>>({});
+  const [addFeedback, setAddFeedback] = useState('');
   const [candidateAddBuffs, setCandidateAddBuffs] = useState<SkillButtonBuff[]>([]);
   const [batchAnomalyStateSnapshots, setBatchAnomalyStateSnapshots] = useState<AnomalyStateSnapshot[]>([]);
   const nextBatchAnomalyStateSnapshotIdRef = useRef(1);
@@ -328,10 +366,8 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
       return;
     }
 
-    if (toolMode === 'add') {
-      if (!activeAddBuffId) {
-        return;
-      }
+    if (toolMode === 'add') setAddFeedback('');
+    if (toolMode === 'add' && activeAddBuffId) {
       const button = skillButtons.find((item) => item.id === buttonId);
       if (!button || button.selectedBuff?.includes(activeAddBuffId)) {
         return;
@@ -349,7 +385,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
       return;
     }
 
-    if (toolMode !== 'normal') {
+    if (toolMode !== 'normal' && toolMode !== 'add') {
       return;
     }
     setSelectedButtonIds((current) => (
@@ -412,10 +448,13 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   };
 
   const handleAddCandidateSearchResult = (entry: LocalBuffSearchResult) => {
-    const nextBuff = buffFromSearchResult(entry);
-    addCandidateBuff(nextBuff);
-    setIsCandidateAdderOpen(false);
-    setCandidateSearchKeyword('');
+    addCandidateBuff(buffFromSearchResult(entry));
+  };
+
+  const activateAddBuff = (buffId: string | null) => {
+    setAddFeedback('');
+    setActiveAddBuffId(buffId);
+    if (buffId) setPendingAddByBuff((current) => seedAddTargetsForBuff(current, buffId, selectedButtons));
   };
 
   const addCandidateBuff = (nextBuff: SkillButtonBuff) => {
@@ -425,7 +464,9 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
       }
       return [...current, nextBuff];
     });
-    setActiveAddBuffId(nextBuff.id);
+    activateAddBuff(nextBuff.id);
+    setIsCandidateAdderOpen(false);
+    setCandidateSearchKeyword('');
   };
 
   const handleAddAnomalyStateSnapshotCandidate = (snapshot: AnomalyStateSnapshot) => {
@@ -434,8 +475,6 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
       return;
     }
     addCandidateBuff(nextBuff);
-    setIsCandidateAdderOpen(false);
-    setCandidateSearchKeyword('');
   };
 
   const handleCreateAnomalyStateCandidate = () => {
@@ -482,6 +521,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   };
 
   const handleDeleteBatchAnomalyStateSnapshot = (snapshotId: number) => {
+    setAddFeedback('');
     setBatchAnomalyStateSnapshots((current) => current.filter((snapshot) => snapshot.id !== snapshotId));
     const candidateBuffId = `candidate-add-anomaly-state-snapshot-${snapshotId}`;
     setCandidateAddBuffs((current) => current.filter((buff) => buff.id !== candidateBuffId));
@@ -495,6 +535,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   const resetAddMode = () => {
     setActiveAddBuffId(null);
     setPendingAddByBuff({});
+    setAddFeedback('');
     setIsCandidateAdderOpen(false);
     setCandidateSearchKeyword('');
     setCandidateAdderMode('buff-group');
@@ -510,13 +551,17 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
     setEditRemoveByBuff({});
   };
 
+  const refreshBuffs = () => {
+    setVisualButtons(readVisualSkillButtons(selectedCharacters, gridContentOffsetX));
+    setBuffListVersion((version) => version + 1);
+  };
+
   const finishConfirmedMutation = (resetMode: () => void) => {
     resetMode();
     setIsBoxSelectArmed(false);
     setBoxSelectRect(null);
     setSelectedButtonIds([]);
-    setVisualButtons(readVisualSkillButtons(selectedCharacters, gridContentOffsetX));
-    setBuffListVersion((version) => version + 1);
+    refreshBuffs();
     setToolMode('normal');
   };
 
@@ -535,19 +580,27 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   };
 
   const handleConfirmAddMode = () => {
-    loadBuffsToCache();
-    Object.entries(pendingAddByBuff).forEach(([buffId, buttonIds]) => {
-      const buff = buffById.get(buffId);
-      if (!buff) return;
-      buttonIds.forEach((buttonId) => {
-        const button = skillButtons.find((item) => item.id === buttonId);
-        if (!button) {
-          return;
-        }
-        addDraftBuffToButton(buttonId, buff);
-      });
-    });
+    const result = confirmPendingBuffAdds(pendingAddByBuff, skillButtons, buffById);
+    if (result.status === 'empty') {
+      setAddFeedback(!activeAddBuffId && selectedButtons.length > 0
+        ? '请选择要添加的 Buff。'
+        : '请点击要添加 Buff 的动作卡。');
+      return;
+    }
+    if (result.status === 'failed') {
+      setPendingAddByBuff(result.failedAdds);
+      if (result.changed) refreshBuffs();
+      setAddFeedback(result.changed
+        ? '部分 Buff 未能添加，请检查目标动作后重试。'
+        : '无法添加 Buff，请检查目标动作后重试。');
+      return;
+    }
+    if (result.status === 'unchanged') {
+      setAddFeedback('目标动作已含有该 Buff。');
+      return;
+    }
 
+    setPressedCharacterIds([]);
     finishConfirmedMutation(resetAddMode);
   };
 
@@ -560,11 +613,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
     setIsBoxSelectArmed(false);
     setActiveSourceFilter(null);
     setSelectedFilterBuffIds([]);
-    setSelectedButtonIds([]);
     setCandidateAddBuffs([]);
-    setIsCandidateAdderOpen(false);
-    setCandidateSearchKeyword('');
-    setCandidateAdderMode('buff-group');
     resetAddMode();
     resetRemoveMode();
     resetEditMode();
@@ -792,6 +841,7 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
 
   const toggleAddTargetsInRect = (rect: BoxSelectRect) => {
     const normalizedRect = normalizeRect(rect);
+    if (toolMode === 'add') setAddFeedback('');
     if (toolMode === 'add' && activeAddBuffId) {
       const hitIds = skillButtons
         .filter((button) => {
@@ -942,6 +992,8 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
     modes: {
       activeAddBuffId,
       activeRemoveBuffId,
+      activateAddBuff,
+      addFeedback,
       commonBuffIds,
       editAddByBuff,
       editRemoveByBuff,
@@ -954,7 +1006,6 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
       handleToggleRemoveMode,
       pendingAddByBuff,
       pendingRemoveByBuff,
-      setActiveAddBuffId,
       setActiveRemoveBuffId,
       toolMode,
       toggleEditAddBuff,

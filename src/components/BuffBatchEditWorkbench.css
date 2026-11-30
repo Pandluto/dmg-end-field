@@ -642,11 +642,23 @@
   margin: 0;
 }
 
-.buff-edit-candidate-head span,
+.buff-edit-add-feedback,
 .buff-edit-candidate-empty {
   color: var(--ide-text-muted);
   font-size: 11px;
   font-weight: 600;
+}
+
+.buff-edit-open-candidate-button {
+  padding: 4px 8px;
+  border: 1px solid var(--office-border);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--excel-green-deep);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .buff-edit-candidate-adder {

@@ -130,6 +130,19 @@ export function countTargetsByButton(targetsByBuff: Record<string, string[]>): M
   return counts;
 }
 
+export function seedAddTargetsForBuff(
+  targetsByBuff: Record<string, string[]>,
+  buffId: string,
+  selectedButtons: readonly PersistedSkillButton[],
+): Record<string, string[]> {
+  if (targetsByBuff[buffId]) return targetsByBuff;
+
+  const targetIds = selectedButtons
+    .filter((button) => !button.selectedBuff?.includes(buffId))
+    .map((button) => button.id);
+  return targetIds.length > 0 ? { ...targetsByBuff, [buffId]: targetIds } : targetsByBuff;
+}
+
 export interface RuntimeSkillResolverInput {
   id: string;
   characterId: string;
