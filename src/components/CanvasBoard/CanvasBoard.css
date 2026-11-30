@@ -34,6 +34,9 @@
   color: #463b20;
   background: #fff5d8;
 }
+.catalog-compatibility { display: block; max-height: 24vh; overflow: auto; flex-shrink: 0; }
+.catalog-compatibility summary { cursor: pointer; }
+.catalog-compatibility p { margin: 4px 0; }
 .rotation-migration-note button { flex: none; padding: 2px 8px; cursor: pointer; }
 
 .canvas-background-layer {

@@ -1,8 +1,11 @@
+import { CatalogCompatibilityNotice } from './CatalogCompatibilityNotice';
+import { buildRuntimeOperatorTemplateFromDraft } from '../../core/services/operatorTemplateAdapter';
+import type { RuntimeOperatorTemplateMap } from '../../core/templates/operatorTemplate';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useAppContext } from '../../context/AppContext';
 import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
-import { loadLocalOperatorCharacters } from '../../core/services/localOperatorAdapter';
+import { loadLocalOperatorCharacters, loadLocalOperatorDraftMap } from '../../core/services/localOperatorAdapter';
 import { SkillSandbox } from './SkillSandbox';
 import {
   WorkNodeTreePanel,
@@ -74,6 +77,7 @@ import {
   getRuntimeOperatorTemplateById,
   safeSessionStorage,
   setOperatorConfigPageCache,
+  setRuntimeOperatorTemplateMap,
   setSelectedCharacterIds,
 } from '../../utils/storage';
 import {
@@ -472,6 +476,8 @@ function buildSandboxSkillsFromRuntimeTemplate(characterId: string): SandboxSkil
       key: hit.key,
       displayName: hit.displayName,
       multiplier: hit.multiplier,
+      levels: hit.levels,
+      levelSourceType: hit.levelSourceType,
       element: hit.element,
       skillType: hit.skillType,
     })),
@@ -670,7 +676,7 @@ export function CanvasBoard({
   const restoredSignatureRef = useRef<string | null>(null);
   const previousViewRef = useRef(currentView);
 
-  const buildRuntimeSkillButtonsFromTimelineData = useCallback((dataToRestore: TimelineData, characters = selectedCharacters) => {
+  const buildRuntimeSkillButtonsFromTimelineData = useCallback((dataToRestore: TimelineData, characters = selectedCharacters, templates?: RuntimeOperatorTemplateMap) => {
     const restoredButtons: SkillButton[] = [];
     const gridStackElement = canvasRef.current?.querySelector('.canvas-grid-stack');
     const gridContentOffsetX = canvasRef.current && gridStackElement
@@ -714,7 +720,7 @@ export function CanvasBoard({
           skillIconUrl: btn.skillIconUrl,
           customHits: btn.customHits,
           element: character?.element,
-        });
+        }, templates ? templates[restoredButtonCharacterId] ?? null : undefined);
         if (!resolvedRuntimeSkill || resolvedRuntimeSkill.buttonType !== btn.skillType) {
           throw new Error(`CHECKOUT_TIMELINE_SKILL_UNTRUSTED: ${btn.id} 的 ${btn.skillType} 无法在 ${character.name} 的可信技能目录中解析。`);
         }
@@ -748,7 +754,7 @@ export function CanvasBoard({
       throw new Error(`CHECKOUT_RUNTIME_HYDRATION_FAILED: ${validation.issues.map((issue) => issue.message).join('；')}`);
     }
     const restorableCharacterMap = new Map<string, Character>();
-    [...loadedCharacters, ...loadLocalOperatorCharacters()].forEach((character) => {
+    [...loadedCharacters, ...loadLocalOperatorCharacters(payload.officialDataVersion || '')].forEach((character) => {
       restorableCharacterMap.set(character.id, character);
       restorableCharacterMap.set(character.name, character);
     });
@@ -810,9 +816,13 @@ export function CanvasBoard({
     // Build and validate every visible runtime button before mutating any
     // sessionStorage or React state. A trusted-skill/identity failure must
     // leave the previous checkout projection byte-for-byte intact.
-    const restoredButtons = buildRuntimeSkillButtonsFromTimelineData(normalizedTimelineData, resolvedCharacters);
+    const drafts = loadLocalOperatorDraftMap(payload.officialDataVersion || '');
+    const templates = Object.fromEntries(resolvedCharacters.flatMap(character => drafts[character.id]
+      ? [[character.id, buildRuntimeOperatorTemplateFromDraft(drafts[character.id])]] : []));
+    const restoredButtons = buildRuntimeSkillButtonsFromTimelineData(normalizedTimelineData, resolvedCharacters, templates);
     setSessionWorkingPayload(payload, 'checkout');
     applyTimelineSnapshotPayload(payload);
+    setRuntimeOperatorTemplateMap(templates);
     setSkillButtonTable(normalizedSkillButtonTable);
     saveTimelineRepo(normalizedTimelineData);
     const commitReactRuntime = () => {
@@ -4225,6 +4235,7 @@ export function CanvasBoard({
 
   return (
     <div className={canvasBoardClassName}>
+      <CatalogCompatibilityNotice />
       {workNodeSaveNotice && <div className="canvas-work-node-save-notice" role="status">{workNodeSaveNotice}</div>}
       {legacyRotationNotices(skillButtons, (id) => {
         const button = getSkillButtonById(id);

@@ -1,13 +1,15 @@
 import { unzip } from 'fflate';
 import { resolvePublicPath } from '../../utils/assetResolver';
 import { webDatabase } from '../database/webDatabase';
-import { fetchCurrentResourceRelease } from './resourceChannel';
+import { fetchCurrentResourceRelease, type ResourceReleaseContext } from './resourceChannel';
 import { sha256Hex } from './resourceIntegrity';
 import { resolveOfficialResourcePath } from './resourceTransport';
 
+import { activeSlot, IMAGE_CACHE, readRelease, slotCache, type ReleaseSlot } from './releaseCache';
+
 const IMAGE_PACKAGE_ID = 'dmg-end-field-image-pack';
 const INCREMENTAL_IMAGE_PACKAGE_ID = 'dmg-end-field-image-pack:incremental';
-const IMAGE_CACHE_NAME = 'dmg-image-pack-v1';
+
 
 export type ImagePackageManifest = {
   schemaVersion: 1;
@@ -275,8 +277,9 @@ function unzipArchive(archive: Uint8Array, entries?: ImageEntry[]): Promise<Reco
 
 export async function fetchImagePackageManifest(
   options: { fresh?: boolean } = {},
+  release?: ResourceReleaseContext,
 ): Promise<ImagePackageManifest> {
-  const context = await fetchCurrentResourceRelease(options);
+  const context = release ?? await fetchCurrentResourceRelease(options);
   const manifest = context.imageManifest as ImagePackageManifest;
   if (
     manifest.schemaVersion !== 1
@@ -384,6 +387,13 @@ async function readImagePackageRow(
 }
 
 export async function readInstalledImagePackage(): Promise<InstalledImagePackage | null> {
+  const slot = await activeSlot();
+  if (slot) {
+    const release = await readRelease(slot);
+    if (!release?.images) return null;
+    const { images } = release;
+    return await verifyInstalledImagePackageCache(images, slot) ? images : null;
+  }
   return (await readImagePackageState()).installed;
 }
 
@@ -400,6 +410,7 @@ function imageCacheVersion(installed: InstalledImagePackage, entry: ImageEntry):
 
 export async function verifyInstalledImagePackageCache(
   installed: InstalledImagePackage,
+  slot?: ReleaseSlot,
 ): Promise<boolean> {
   if (
     installed.packageId !== IMAGE_PACKAGE_ID
@@ -412,7 +423,7 @@ export async function verifyInstalledImagePackageCache(
   }
 
   try {
-    const cache = await caches.open(IMAGE_CACHE_NAME);
+    const cache = await caches.open(slotCache(IMAGE_CACHE, slot));
     const cachedRequests = await cache.keys();
     const cachedByUrl = new Map(cachedRequests.map((request) => [request.url, request]));
     const verificationBatchSize = 32;
@@ -631,7 +642,7 @@ export async function installDefaultImagePackage(
     throw new Error('浏览器图片缓存不可用。请关闭无痕模式或受限存储后重试。');
   }
   const manifest = verifiedManifest ?? await fetchImagePackageManifest();
-  const cache = await caches.open(IMAGE_CACHE_NAME);
+  const cache = await caches.open(IMAGE_CACHE);
   const { base, installed } = await readImagePackageState();
   if (base && installed) {
     const incremental = await planIncrementalInstall(installed, manifest, cache);
@@ -652,6 +663,31 @@ export async function installDefaultImagePackage(
 }
 
 export async function removeDefaultImagePackage(): Promise<void> {
-  await caches.delete(IMAGE_CACHE_NAME);
+  await caches.delete(IMAGE_CACHE);
   await webDatabase.execute('DELETE FROM data_packages WHERE package_id IN (?, ?)', [IMAGE_PACKAGE_ID, INCREMENTAL_IMAGE_PACKAGE_ID]);
+}
+
+export async function stageImagePackage(
+  manifest: ImagePackageManifest, target: Cache, onProgress?: (progress: ImageInstallProgress) => void,
+): Promise<InstalledImagePackage> {
+  const installed = await readInstalledImagePackage();
+  const previous = await caches.open(slotCache(IMAGE_CACHE, await activeSlot()));
+  const plan = installed && await planIncrementalInstall(installed, manifest, previous);
+  if (plan && installed) {
+    for (const entry of installed.manifest.files) {
+      const path = absoluteImageCacheUrl(entry.path);
+      const response = await previous.match(path);
+      if (!response) throw new Error('缓存的图片已被移除，请重试。');
+      await target.put(path, response);
+    }
+    await cacheIncrementalImages(plan.added, manifest, target, onProgress);
+  } else {
+    await cacheFullImagePackage(manifest, target, onProgress);
+  }
+  const now = Date.now();
+  return {
+    packageId: IMAGE_PACKAGE_ID, version: manifest.version, manifest,
+    byteSize: manifest.totalBytes, installedAt: now, verifiedAt: now,
+    ...(plan && { reusedCacheVersions: plan.reusedCacheVersions }),
+  };
 }

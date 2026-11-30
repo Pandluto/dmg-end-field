@@ -4,7 +4,7 @@ import './OperatorConfigPage.css';
 import { useAppContext } from '../context/AppContext';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { adaptRuntimeTemplateToLegacyCharacter, loadLocalOperatorCharacters } from '../core/services/localOperatorAdapter';
-import { persistentLocalStorage } from '../platform/storage/persistentStorage';
+import { readCatalogItem } from '../platform/data/officialCatalog';
 import { buildConfigSnapshot } from '../core/calculators/operatorPanelCalculator';
 import type { ConfigSnapshot, EquipmentPieceInput, EquipmentSetBuffInput, OperatorPanelInput } from '../core/calculators/operatorPanelCalculator';
 import type { Character, HitSkillType } from '../types';
@@ -186,7 +186,7 @@ function readLocalStorageJson<T>(key: string, fallback: T): T {
     return fallback;
   }
   try {
-    const raw = persistentLocalStorage.getItem(key);
+    const raw = readCatalogItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;

@@ -15,7 +15,6 @@ import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdat
 import { getAppHostExtension } from '../../platform/host/appHost';
 import { useNotificationCenter } from '../../platform/notifications/NotificationCenterProvider';
 import { useResourceStatusNotifications } from '../../platform/notifications/useResourceStatusNotifications';
-import { formatNotificationVersionLabel } from '../../platform/notifications/notificationFormat';
 import type { AppNotification } from '../../platform/notifications/notificationTypes';
 import { NotificationBell } from './NotificationBell';
 import { NotificationPanel } from './NotificationPanel';
@@ -436,16 +435,11 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
     };
   }, [menuOpen, notificationOpen, overlay]);
 
-  const currentLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.currentVersion);
-  const latestLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.latestVersion);
   const updateBanner = officialDataUpdate && (
     <section className="official-data-update" aria-label="官方资料有更新" data-official-data-update>
       <div className="official-data-update-copy">
         <div role="status">
           <strong>官方资料有更新</strong>
-          <span title={officialDataUpdate.currentVersion}>当前 {currentLabel === latestLabel ? officialDataUpdate.currentVersion : currentLabel}</span>
-          <span aria-hidden="true">→</span>
-          <span title={officialDataUpdate.latestVersion}>最新 {currentLabel === latestLabel ? officialDataUpdate.latestVersion : latestLabel}</span>
         </div>
         {officialDataUpdate.notes && <p>{officialDataUpdate.notes}</p>}
       </div>

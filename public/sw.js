@@ -204,7 +204,11 @@ self.addEventListener('message', (event) => {
 
 async function readInstalledPackage(request, cacheName) {
   try {
-    const cache = await caches.open(cacheName);
+    const index = await caches.open('dmg-official-release-v1');
+    const pointer = await index.match('/__dmg_official_active');
+    const slot = await pointer?.text();
+    const activeName = slot === 'a' || slot === 'b' ? cacheName + '-' + slot : cacheName;
+    const cache = await caches.open(activeName);
     const cached = await cache.match(request);
     if (cached) return cached;
   } catch {

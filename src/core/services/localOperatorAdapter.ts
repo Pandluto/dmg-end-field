@@ -6,7 +6,7 @@ import {
   normalizeOperatorDraft,
 } from './operatorTemplateAdapter';
 import { normalizeAssetUrl } from '../../utils/assetResolver';
-import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { readCatalogItem } from '../../platform/data/officialCatalog';
 
 export const LOCAL_OPERATOR_LIBRARY_STORAGE_KEY = 'def.operator-editor.library.v1';
 
@@ -22,12 +22,12 @@ export function isLocalOperatorLibraryStorageKey(key: string | null): boolean {
  * 从浏览器 SQLite 加载本地角色草稿 Map
  * @returns Record<characterId, OperatorDraft>
  */
-export function loadLocalOperatorDraftMap(): Record<string, OperatorDraft> {
+export function loadLocalOperatorDraftMap(version?: string): Record<string, OperatorDraft> {
   if (typeof window === 'undefined') {
     return {};
   }
 
-  const raw = persistentLocalStorage.getItem(LOCAL_OPERATOR_LIBRARY_STORAGE_KEY);
+  const raw = readCatalogItem(LOCAL_OPERATOR_LIBRARY_STORAGE_KEY, version);
   if (!raw) {
     return {};
   }
@@ -51,8 +51,8 @@ export function loadLocalOperatorDraftMap(): Record<string, OperatorDraft> {
  * 加载本地角色运行时模板列表
  * @returns RuntimeOperatorTemplate[]
  */
-export function loadLocalOperatorTemplates(): RuntimeOperatorTemplate[] {
-  const draftMap = loadLocalOperatorDraftMap();
+export function loadLocalOperatorTemplates(version?: string): RuntimeOperatorTemplate[] {
+  const draftMap = loadLocalOperatorDraftMap(version);
   return buildRuntimeTemplatesFromDraftMap(draftMap);
 }
 
@@ -276,8 +276,8 @@ export function adaptRuntimeTemplateToLegacyCharacter(
  * 从本地角色库加载旧版 Character 列表（兼容过渡）
  * @deprecated 建议逐步迁移到 loadLocalOperatorTemplates()
  */
-export function loadLocalOperatorCharacters(): Character[] {
-  const templates = loadLocalOperatorTemplates();
+export function loadLocalOperatorCharacters(version?: string): Character[] {
+  const templates = loadLocalOperatorTemplates(version);
   return templates.map(adaptRuntimeTemplateToLegacyCharacter);
 }
 

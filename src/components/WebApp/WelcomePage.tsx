@@ -1,6 +1,9 @@
+import { activeSlot } from '../../platform/resources/releaseCache';
+import { updateOfficialData } from '../../platform/data/updateOfficialData';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchResourcePackageManifest,
+  readInstalledResourcePackage,
   installDefaultResourcePackage,
   type InstalledResourcePackage,
   type ResourceInstallProgress,
@@ -15,7 +18,7 @@ import {
 } from '../../platform/resources/imagePackage';
 import {
   applyDefaultLocalDataPackage,
-  ensureDefaultLocalDataPackage,
+  restoreOfficialCatalog,
   hasAnyAppliedIndependentLibraries,
 } from '../../platform/data/localDataPackages';
 import {
@@ -71,6 +74,14 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
     setIsInstalling(true);
     setError('');
     try {
+      if (await activeSlot() || hasAnyAppliedIndependentLibraries()) {
+        await updateOfficialData();
+        const [data, images] = await Promise.all([readInstalledResourcePackage(), readInstalledImagePackage()]);
+        if (!data || !images) throw new Error('资料校验未完成，请重试。');
+        await initializeWebImageLibrary();
+        onInstalled(data, images);
+        return;
+      }
       const installed = await installDefaultResourcePackage((next) => {
         setProgress({ ...next, packageLabel: '基础数据' });
       });
@@ -87,11 +98,8 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
           setProgress({ ...next, packageLabel: '图片资源' });
         });
       await initializeWebImageLibrary();
-      if (hasAnyAppliedIndependentLibraries()) {
-        await ensureDefaultLocalDataPackage({ replace: true });
-      } else {
-        await applyDefaultLocalDataPackage({ backup: false, replacePackage: true });
-      }
+      await applyDefaultLocalDataPackage({ backup: false, replacePackage: true });
+      await restoreOfficialCatalog(installed.version, true);
       onInstalled(installed, images);
     } catch (installError) {
       setError(installError instanceof Error ? installError.message : String(installError));
@@ -110,8 +118,7 @@ export function WelcomePage({ onInstalled }: WelcomePageProps) {
           <p className="eyebrow">第一次使用</p>
           <h1>先把基础资料装进浏览器</h1>
           <p>
-            程序本体已经准备好。完整 Local Data、图片资料会在你确认后下载，
-            资料应用到浏览器 SQLite 后即可离线使用。
+            下载官方资料和图片，即可开始排轴并离线使用。
           </p>
           <div className="onboarding-points">
             <div>

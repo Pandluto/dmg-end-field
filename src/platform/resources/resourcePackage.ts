@@ -1,11 +1,13 @@
 import { resolvePublicPath } from '../../utils/assetResolver';
 import { webDatabase } from '../database/webDatabase';
-import { fetchCurrentResourceRelease } from './resourceChannel';
+import { fetchCurrentResourceRelease, type ResourceReleaseContext } from './resourceChannel';
 import { sha256Hex } from './resourceIntegrity';
 import { resolveOfficialResourcePath } from './resourceTransport';
 
+import { activeSlot, DATA_CACHE, readRelease, slotCache, type ReleaseSlot } from './releaseCache';
+
 const DEFAULT_PACKAGE_ID = 'dmg-end-field-core-data';
-const RESOURCE_CACHE_NAME = 'dmg-resource-pack-v1';
+
 
 export type ResourceManifestEntry = {
   path: string;
@@ -63,8 +65,9 @@ function absoluteResourceCacheUrl(path: string): string {
 
 export async function fetchResourcePackageManifest(
   options: { fresh?: boolean } = {},
+  release?: ResourceReleaseContext,
 ): Promise<ResourcePackageManifest> {
-  const context = await fetchCurrentResourceRelease(options);
+  const context = release ?? await fetchCurrentResourceRelease(options);
   const manifest = context.dataManifest as ResourcePackageManifest;
   if (
     manifest.schemaVersion !== 1
@@ -105,6 +108,13 @@ export async function fetchResourcePackageManifest(
 }
 
 export async function readInstalledResourcePackage(): Promise<InstalledResourcePackage | null> {
+  const slot = await activeSlot();
+  if (slot) {
+    const release = await readRelease(slot);
+    if (!release?.data) return null;
+    const { data } = release;
+    return await verifyInstalledResourcePackageCache(data, slot) ? data : null;
+  }
   const rows = await webDatabase.query<{
     package_id: string;
     version: string;
@@ -135,6 +145,7 @@ export async function readInstalledResourcePackage(): Promise<InstalledResourceP
 
 export async function verifyInstalledResourcePackageCache(
   installed: InstalledResourcePackage,
+  slot?: ReleaseSlot,
 ): Promise<boolean> {
   if (
     installed.packageId !== DEFAULT_PACKAGE_ID
@@ -148,7 +159,7 @@ export async function verifyInstalledResourcePackageCache(
   }
 
   try {
-    const cache = await caches.open(RESOURCE_CACHE_NAME);
+    const cache = await caches.open(slotCache(DATA_CACHE, slot));
     const expectedUrls = new Set(
       installed.manifest.files.map((entry) => absoluteResourceCacheUrl(entry.path)),
     );
@@ -165,7 +176,35 @@ export async function installDefaultResourcePackage(
   verifiedManifest?: ResourcePackageManifest,
 ): Promise<InstalledResourcePackage> {
   const manifest = verifiedManifest ?? await fetchResourcePackageManifest();
-  const cache = await caches.open(RESOURCE_CACHE_NAME);
+  const cache = await caches.open(DATA_CACHE);
+  const installed = await stageResourcePackage(manifest, cache, onProgress);
+  const { installedAt, byteSize: downloadedBytes } = installed;
+  await webDatabase.execute(
+    `
+      INSERT INTO data_packages(package_id, version, manifest_json, installed_at, verified_at, byte_size)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(package_id) DO UPDATE SET
+        version = excluded.version,
+        manifest_json = excluded.manifest_json,
+        installed_at = excluded.installed_at,
+        verified_at = excluded.verified_at,
+        byte_size = excluded.byte_size
+    `,
+    [
+      manifest.packageId,
+      manifest.version,
+      JSON.stringify(manifest),
+      installedAt,
+      installedAt,
+      downloadedBytes,
+    ],
+  );
+  return installed;
+}
+
+export async function stageResourcePackage(
+  manifest: ResourcePackageManifest, cache: Cache, onProgress?: (progress: ResourceInstallProgress) => void,
+): Promise<InstalledResourcePackage> {
   let downloadedBytes = 0;
 
   for (let index = 0; index < manifest.files.length; index += 1) {
@@ -189,7 +228,7 @@ export async function installDefaultResourcePackage(
     }
     const bytes = new Uint8Array(await response.clone().arrayBuffer());
     const digest = await sha256Hex(bytes);
-    if (digest !== entry.sha256) {
+    if (bytes.byteLength !== entry.size || digest !== entry.sha256) {
       throw new Error(`资源校验失败：${entry.path}`);
     }
     await cache.put(url, response);
@@ -214,26 +253,6 @@ export async function installDefaultResourcePackage(
   );
 
   const installedAt = Date.now();
-  await webDatabase.execute(
-    `
-      INSERT INTO data_packages(package_id, version, manifest_json, installed_at, verified_at, byte_size)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(package_id) DO UPDATE SET
-        version = excluded.version,
-        manifest_json = excluded.manifest_json,
-        installed_at = excluded.installed_at,
-        verified_at = excluded.verified_at,
-        byte_size = excluded.byte_size
-    `,
-    [
-      manifest.packageId,
-      manifest.version,
-      JSON.stringify(manifest),
-      installedAt,
-      installedAt,
-      downloadedBytes,
-    ],
-  );
   return {
     packageId: manifest.packageId,
     version: manifest.version,
@@ -251,7 +270,7 @@ export async function readInstalledResourcePackageFile(
   if (!installed) throw new Error('官方基础资料尚未下载。');
   const entry = installed.manifest.files.find((candidate) => candidate.path === path);
   if (!entry) throw new Error(`已安装资料包中找不到 ${path}。`);
-  const cache = await caches.open(RESOURCE_CACHE_NAME);
+  const cache = await caches.open(slotCache(DATA_CACHE, await activeSlot()));
   const response = await cache.match(resolvePublicPath(entry.path));
   if (!response) throw new Error(`官方基础资料缓存缺少 ${entry.path}。`);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -262,6 +281,6 @@ export async function readInstalledResourcePackageFile(
 }
 
 export async function removeDefaultResourcePackage(): Promise<void> {
-  await caches.delete(RESOURCE_CACHE_NAME);
+  await caches.delete(DATA_CACHE);
   await webDatabase.execute('DELETE FROM data_packages WHERE package_id = ?', [DEFAULT_PACKAGE_ID]);
 }

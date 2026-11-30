@@ -1,3 +1,4 @@
+import { clearReleaseCaches } from '../../platform/resources/releaseCache';
 import { useEffect, useState } from 'react';
 import {
   readBrowserStorageEstimate,
@@ -120,6 +121,7 @@ export function SettingsPage() {
   const handleRemovePackage = async () => {
     if (!window.confirm('移除基础资料包？私人排轴不会删除，重新进入时需要再次下载资料。')) return;
     await Promise.all([
+      clearReleaseCaches(),
       removeDefaultResourcePackage(),
       removeDefaultImagePackage(),
     ]);

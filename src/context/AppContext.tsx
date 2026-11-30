@@ -1,3 +1,4 @@
+import { latestCatalogVersion } from '../platform/data/officialCatalog';
 /**
  * 应用全局状态管理
  *
@@ -589,7 +590,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           throw new Error('selectCharacters requires characterIds or characterNames');
         }
 
-        const restorableCharacterMap = buildRestorableCharacterMap(state.loadedCharacters);
+        const restorableCharacterMap = buildRestorableCharacterMap([...state.loadedCharacters, ...loadLocalOperatorCharacters(latestCatalogVersion())]);
         const charactersByName = new Map<string, Character>();
         restorableCharacterMap.forEach((character) => {
           charactersByName.set(character.name, character);
@@ -618,7 +619,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           nodeDescription: command.nodeDescription,
           approval: command.approval,
         });
-        dispatch({ type: 'SET_SELECTED_CHARACTERS', characters: selected });
+        const applied = new Map(loadLocalOperatorCharacters().map(character => [character.id, character]));
+        dispatch({ type: 'SET_SELECTED_CHARACTERS', characters: selected.map(character => applied.get(character.id) ?? character) });
         dispatch({ type: 'SET_VIEW', view: command.openCanvas === false ? 'selection' : 'canvas' });
 
         const doneEntry = patchMainWorkbenchCommand(commandEntry.id, {

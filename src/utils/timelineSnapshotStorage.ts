@@ -1,3 +1,4 @@
+import { TIMELINE_CATALOG, timelineCatalogVersion } from '../platform/data/officialCatalog';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import type { TimelineData } from '../types';
 import type {
@@ -29,9 +30,10 @@ import {
   normalizeStoredOperatorConfigPageCache,
 } from '../core/services/buffStorageNormalization';
 import { synchronizeTimelineButtonBuffMirrors } from '../core/domain/timelineButtonBuffMirror';
-import { persistentLocalStorage } from '../platform/storage/persistentStorage';
+import { persistentLocalStorage, persistentWorkspaceStorage } from '../platform/storage/persistentStorage';
 
 export interface TimelineSnapshotPayload {
+  officialDataVersion?: string;
   selectedCharacters: string[];
   timelineData: TimelineData;
   skillButtonTable: SkillButtonTable;
@@ -199,6 +201,7 @@ function isValidTimelineSnapshotPayload(value: unknown): value is TimelineSnapsh
 
 export function normalizeSnapshotPayload(payload: TimelineSnapshotPayload): TimelineSnapshotPayload {
   return {
+    ...(typeof payload.officialDataVersion === 'string' && payload.officialDataVersion && { officialDataVersion: payload.officialDataVersion }),
     selectedCharacters: payload.selectedCharacters,
     timelineData: payload.timelineData,
     skillButtonTable: payload.skillButtonTable,
@@ -328,6 +331,7 @@ function readCurrentPayload(): TimelineSnapshotPayload | null {
   }
 
   return {
+    ...(timelineCatalogVersion() && { officialDataVersion: timelineCatalogVersion() }),
     selectedCharacters,
     timelineData: synchronized.timelineData,
     skillButtonTable,
@@ -347,6 +351,7 @@ export function getCurrentTimelineSnapshotPayload(): TimelineSnapshotPayload | n
 
 export function applyTimelineSnapshotPayload(payload: TimelineSnapshotPayload): void {
   const normalizedPayload = normalizeSnapshotPayload(payload);
+  persistentWorkspaceStorage.setItem(TIMELINE_CATALOG, normalizedPayload.officialDataVersion || '');
   safeSessionStorage.setItem(
     STORAGE_KEYS.SELECTED_CHARACTERS,
     JSON.stringify(normalizedPayload.selectedCharacters)

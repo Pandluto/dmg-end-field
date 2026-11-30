@@ -42,7 +42,7 @@ import { resolveFollowUpBuffs } from './followUpAttacks';
 import { isInkSettlement, replayTimelineMechanics, type MechanicAction, type MechanicReplay } from '../calculators/timelineMechanics';
 import { summarizeDamageReportElements, type DamageReportElementRow } from './damageReportElements';
 import { isLegacyOperatorConditionalSkill } from '../calculators/operatorConditionalMultiplier';
-import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { readCatalogItem } from '../../platform/data/officialCatalog';
 import { resolveExtraHitBaseScaling, resolveSpecialDamageLevelCoefficient } from './buffExtraHit';
 import {
   isSingleHitMultiplierBonusBuff,
@@ -263,7 +263,7 @@ function resolveLocalLibraryTraceId(buff: SkillButtonBuff): string | null {
   }
 
   try {
-    const raw = persistentLocalStorage.getItem(LOCAL_BUFF_LIBRARY_KEY);
+    const raw = readCatalogItem(LOCAL_BUFF_LIBRARY_KEY);
     if (!raw) {
       return null;
     }

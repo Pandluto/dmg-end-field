@@ -1,3 +1,4 @@
+import { hasCatalog, latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
 import type { HitSkillType, SkillButton as SkillButtonType } from '../../types';
 import type { ResolvedHitTemplate, ResolvedSkillDamageTemplate } from '../calculators/skillDamage.types';
 import type { RuntimeOperatorTemplate, RuntimeOperatorTemplateSkill } from '../templates/operatorTemplate';
@@ -121,11 +122,15 @@ export function resolveSkillDamageTemplate(
   const template = getRuntimeOperatorTemplateById(button.characterId);
   const runtimeSkill = resolveRuntimeTemplateSkill(button, template);
   if (runtimeSkill) {
+    const version = timelineCatalogVersion();
+    const useSavedHits = latestCatalogVersion() && (!version || !hasCatalog(version))
+      && button.customHits?.length && button.customHits.every(hit => hit.levels && Object.keys(hit.levels).length);
+    const hits = useSavedHits ? button.customHits! : runtimeSkill.hits;
     const resolved = normalizeHits(
       button,
       runtimeSkill.id,
       runtimeSkill.displayName || displayName,
-      runtimeSkill.hits.map((hit) => ({
+      hits.map((hit) => ({
         key: hit.key,
         displayName: hit.displayName,
         multiplier: hit.multiplier,

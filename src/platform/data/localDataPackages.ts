@@ -1,3 +1,5 @@
+import { hasCatalog, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { activeSlot } from '../resources/releaseCache';
 import { LOCAL_LIBRARY_CHANGED_EVENT } from '../../constants/events';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
 import {
@@ -682,8 +684,7 @@ export function hasAppliedIndependentLibraries(): boolean {
 }
 
 export function hasAnyAppliedIndependentLibraries(): boolean {
-  const counts = readAppliedLocalDataCounts();
-  return Object.values(counts).some((count) => count > 0);
+  return persistentLocalStorage.entries().some(([key]) => shouldIncludeLocalKey(key, ['all']));
 }
 
 export async function createCurrentLocalDataArchive(input: {
@@ -836,4 +837,21 @@ export async function applyDefaultLocalDataPackage(input: {
     packageId: installed.packageId,
     backup: input.backup,
   });
+}
+
+export async function restoreOfficialCatalog(version: string, prepareLegacy = false) {
+  const legacy = !await activeSlot();
+  if (legacy) {
+    const officialKey = activePackageKey('share', DEFAULT_DATA_ARCHIVE_ID_PREFIX + version);
+    if (await readActivePackageKey() !== officialKey || (!prepareLegacy && !hasCatalog(version))) {
+      setLatestCatalogVersion('');
+      return;
+    }
+  }
+  if (!hasCatalog(version)) {
+    const archive = await fetchDefaultLocalDataArchive();
+    await storeOfficialCatalog(version, archive.storage.local);
+  }
+  if (legacy) await rememberOriginalCatalog(version);
+  setLatestCatalogVersion(version);
 }
