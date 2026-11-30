@@ -1,3 +1,4 @@
+import { activeSlot, clearLegacyReleaseCaches } from '../../platform/resources/releaseCache';
 import { useCallback, useEffect, useState } from 'react';
 import App from '../../App';
 import { AppProvider } from '../../context/AppContext';
@@ -22,6 +23,7 @@ import { bootstrapUserWorkspaceBridge, flushUserWorkspaceState } from '../../uti
 import { initializeWebImageLibrary } from '../../platform/resources/webImageLibrary';
 import {
   applyDefaultLocalDataPackage,
+  restoreOfficialCatalog,
   hasAnyAppliedIndependentLibraries,
   normalizeAppliedLocalDataImagePaths,
 } from '../../platform/data/localDataPackages';
@@ -80,9 +82,12 @@ export function WebBootstrap() {
       setInstalledPackage(installed);
       setInstalledImagePackage(imagePackage);
       const complete = Boolean(installed && imagePackage);
-      if (complete && !hasAnyAppliedIndependentLibraries()) {
+      const slot = await activeSlot();
+      if (complete && slot) await clearLegacyReleaseCaches(slot);
+      if (complete && !slot && !hasAnyAppliedIndependentLibraries()) {
         await applyDefaultLocalDataPackage({ backup: false });
       }
+      if (installed) await restoreOfficialCatalog(installed.version);
       await hostWorkspace?.afterResourcesReady?.({
         resourcePackage: installed,
         imagePackage,

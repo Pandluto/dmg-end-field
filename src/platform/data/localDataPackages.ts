@@ -1,3 +1,5 @@
+import { activateOfficialCatalog, hasCatalog, hasReleaseView, rememberOriginalCatalog, setLatestCatalogVersion, storeOfficialCatalog } from './officialCatalog';
+import { activeSlot } from '../resources/releaseCache';
 import { LOCAL_LIBRARY_CHANGED_EVENT } from '../../constants/events';
 import { STORAGE_KEYS } from '../../constants/storage-keys';
 import {
@@ -667,6 +669,35 @@ async function importArchiveTimelineContent(
   return { imported, reused };
 }
 
+export async function importNewOfficialExamples(version: string, archive: LocalDataArchive) {
+  const marker = `official/examples-imported/${version}`;
+  if (persistentLocalStorage.getItem(marker)) {
+    await persistentLocalStorage.flush();
+    return;
+  }
+  const examples = archive.timelineArchives || [];
+  const rows = await webDatabase.query<{ archive_id: string; library: string }>(
+    'SELECT archive_id, library FROM timeline_archives',
+  );
+  const existing = new Map(rows.map(row => [row.archive_id, row.library]));
+  const pin = (payload: LegacyTimelineArchive['payload']) =>
+    payload.officialDataVersion ? payload : { ...payload, officialDataVersion: version };
+  for (const example of examples) {
+    let archiveId = example.archiveId;
+    while (existing.get(archiveId) === 'local') archiveId = `official-${archiveId}`;
+    if (existing.has(archiveId)) continue;
+    await importLegacyTimelineArchive({
+      ...example, archiveId, source: 'shared', payload: pin(example.payload),
+      ...(example.worktree && { worktree: { ...example.worktree, nodes: example.worktree.nodes.map(node => ({
+        ...node, basePayload: pin(node.basePayload), workingPayload: pin(node.workingPayload),
+      })) } }),
+    }, 'shared');
+    existing.set(archiveId, 'shared');
+  }
+  persistentLocalStorage.setItem(marker, '1');
+  await persistentLocalStorage.flush();
+}
+
 export function readAppliedLocalDataCounts(): LocalDataLibraryCounts {
   const local = Object.fromEntries(
     persistentLocalStorage.entries().map(([key, value]) => [key, parseStoredValue(value)]),
@@ -682,8 +713,7 @@ export function hasAppliedIndependentLibraries(): boolean {
 }
 
 export function hasAnyAppliedIndependentLibraries(): boolean {
-  const counts = readAppliedLocalDataCounts();
-  return Object.values(counts).some((count) => count > 0);
+  return persistentLocalStorage.entries().some(([key]) => shouldIncludeLocalKey(key, ['all']));
 }
 
 export async function createCurrentLocalDataArchive(input: {
@@ -836,4 +866,39 @@ export async function applyDefaultLocalDataPackage(input: {
     packageId: installed.packageId,
     backup: input.backup,
   });
+}
+
+// The legacy UI allowed a release to be downloaded without applying it.
+// Recover the original publisher data from the applied SQLite package.
+export async function prepareLegacyOfficialCatalog() {
+  const prefix = activePackageKey('share', DEFAULT_DATA_ARCHIVE_ID_PREFIX);
+  const active = await readActivePackageKey();
+  if (!active.startsWith(prefix)) return '';
+  const version = active.slice(prefix.length);
+  if (!hasCatalog(version)) {
+    const archive = await readLocalDataPackage('share', DEFAULT_DATA_ARCHIVE_ID_PREFIX + version);
+    await storeOfficialCatalog(version, archive.storage.local);
+  }
+  await rememberOriginalCatalog(version);
+  return version;
+}
+
+export async function restoreOfficialCatalog(version: string, freshInstall = false) {
+  if (!await activeSlot()) {
+    const activeKey = 'catalog-view/active-legacy-release';
+    // The previous app only wrote a bare catalog when it had enabled the release.
+    const previouslyEnabled = hasCatalog(version) && !hasReleaseView(version);
+    if (freshInstall) await prepareLegacyOfficialCatalog();
+    if ((!freshInstall && !previouslyEnabled && persistentLocalStorage.getItem(activeKey) !== version)
+        || !hasCatalog(version) || await readActivePackageKey() !== activePackageKey('share', DEFAULT_DATA_ARCHIVE_ID_PREFIX + version)) {
+      setLatestCatalogVersion('');
+      return;
+    }
+    persistentLocalStorage.setItem(activeKey, version);
+    await persistentLocalStorage.flush();
+  } else if (!hasCatalog(version)) {
+    const archive = await fetchDefaultLocalDataArchive();
+    await storeOfficialCatalog(version, archive.storage.local);
+  }
+  await activateOfficialCatalog(version);
 }

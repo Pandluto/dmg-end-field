@@ -15,6 +15,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Character, SandboxSkill, SkillType, SKILL_LABELS } from '../../types';
 import { getElementBackgroundColor, normalizeAssetUrl } from '../../utils/assetResolver';
 import { isLegacyOperatorConditionalSkill } from '../../core/calculators/operatorConditionalMultiplier';
+import { arcaneFormStatus } from '../../core/domain/arcaneForm';
+import { getCharacterConfig } from '../../utils/storage';
 import { WorkNodeTreeIcon } from './WorkNodeTreeIcon';
 import './SkillSandbox.css';
 
@@ -33,6 +35,7 @@ interface SkillSandboxProps {
   onAvatarDoubleClick: (characterId: string) => void;
   /** 将当前排轴保存为 Work Node checkpoint */
   onSave?: () => void;
+  savePending?: boolean;
   /** 打开全局敌方抗性设置 */
   onOpenResistance?: () => void;
   /** 刷新当前干员/武器/装备可用候选内容 */
@@ -97,6 +100,7 @@ export function SkillSandbox({
   onDragStart,
   onAvatarDoubleClick,
   onSave,
+  savePending,
   onOpenResistance,
   onRefreshAvailableCandidates,
   isRefreshingAvailableCandidates = false,
@@ -169,6 +173,7 @@ export function SkillSandbox({
             type="button"
             className="sandbox-reserved-action"
             onClick={onSave}
+            disabled={savePending}
             aria-label="保存工作节点"
             title="保存到工作树"
           >
@@ -246,12 +251,17 @@ export function SkillSandbox({
             aria-label="Work node 节点树"
             title="Work node 节点树"
             onClick={onOpenWorkNodePanel}
+            disabled={savePending}
           >
             <WorkNodeTreeIcon className="sandbox-reserved-action-icon" />
           </button>
         </div>
         {selectedCharacters.map((character, index) => {
-          const sandboxSkills = getCharacterSandboxSkills(character);
+          const form = arcaneFormStatus(character.id, getCharacterConfig(character.id)?.panelSnapshot);
+          const formMismatch = form && !form.matches;
+          const sandboxSkills = formMismatch
+            ? getCharacterSandboxSkills(character).filter((skill) => skill.buttonType === 'A')
+            : getCharacterSandboxSkills(character);
           const isLocalCharacter = character.librarySource === 'local';
           const pageSize = 8;
           const isExpanded = Boolean(expandedByCharacterId[character.id]);
@@ -317,6 +327,7 @@ export function SkillSandbox({
 
             {isExpanded ? (
               <div className="sandbox-character-body">
+                {formMismatch && <p role="status">{form.label}调整配装或更换队伍中的形态后，可新增对应战技、连携和终结技。</p>}
                 {totalPages > 1 ? (
                 <div className="sandbox-skill-pager">
                   <button

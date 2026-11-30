@@ -9,7 +9,7 @@ import type {
 } from '../../core/calculators/skillDamage.types';
 import { getCandidateBuffList } from '../../core/repositories';
 import type { PersistedAnomalyCard, SkillButtonBuff } from '../../types/storage';
-import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+export { readLocalBuffSearchEntries } from '../../platform/data/catalogBuffs';
 
 export type AnomalyCardKind = 'state' | 'damage';
 export type AnomalyCategory = 'magic' | 'physical';
@@ -102,6 +102,7 @@ export interface AnomalyDamageSegmentView {
 }
 
 export interface LocalBuffSearchResult extends StoredOperatorBuffMetadata {
+  libraryRef?: string;
   key: string;
   sourceKind: 'local' | 'candidate';
   ownerBuffDomain?: CandidateBuff['ownerBuffDomain'];
@@ -194,7 +195,6 @@ export function filterBuffSearchEntriesBySourceMode(
   ));
 }
 
-const LOCAL_BUFF_LIBRARY_KEY = 'def.buff-editor.library.v1';
 
 export const ANOMALY_GROUPS: Array<{ key: AnomalyCategory; label: string; items: AnomalyOption[] }> = [
   {
@@ -345,75 +345,6 @@ export function getAnomalyDurationOptions(option: AnomalyOption): number[] {
 
 export function createAnomalyCardId(baseKey: string): string {
   return `${baseKey}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-export function readLocalBuffSearchEntries(): LocalBuffSearchResult[] {
-  if (typeof window === 'undefined') {
-    return [];
-  }
-  try {
-    const raw = persistentLocalStorage.getItem(LOCAL_BUFF_LIBRARY_KEY);
-    if (!raw) {
-      return [];
-    }
-    const parsed = JSON.parse(raw) as Record<string, {
-      id?: string;
-      name?: string;
-      sourceName?: string;
-      items?: Record<string, {
-        id?: string;
-        name?: string;
-        sourceName?: string;
-        effects?: Record<string, {
-          id?: string;
-          displayName?: string;
-          name?: string;
-          type?: string;
-          value?: number;
-          category?: 'condition' | 'countable' | 'passive';
-          maxStacks?: number;
-          description?: string;
-          condition?: string;
-          sourceName?: string;
-          source?: string;
-          level?: string;
-          effectKind?: 'modifier' | 'extraHit';
-          extraHitConfig?: BuffExtraHitConfig;
-          multiplier?: BuffMultiplier;
-        }>;
-      }>;
-    }>;
-
-    return Object.entries(parsed).flatMap(([groupId, group]) =>
-      Object.entries(group.items || {}).flatMap(([itemId, item]) =>
-        Object.entries(item.effects || {}).map(([effectId, effect]) => ({
-          key: `${groupId}/${itemId}/${effectId}`,
-          sourceKind: 'local',
-          groupId,
-          groupName: group.name || groupId,
-          itemId,
-          itemName: item.name || itemId,
-          effectId,
-          displayName: effect.displayName || effectId,
-          name: effect.name || effectId,
-          type: effect.type,
-          value: effect.value,
-          category: effect.category,
-          maxStacks: effect.maxStacks,
-          description: effect.description,
-          condition: effect.condition,
-          sourceName: effect.sourceName || item.sourceName || group.sourceName || group.name || groupId,
-          source: effect.source || 'local_custom',
-          level: effect.level || '',
-          effectKind: effect.effectKind,
-          extraHitConfig: effect.extraHitConfig,
-          multiplier: effect.multiplier,
-        }))
-      )
-    );
-  } catch {
-    return [];
-  }
 }
 
 const BUFF_SOURCE_DOMAIN_LABELS: Record<NonNullable<CandidateBuff['ownerBuffDomain']>, string> = {

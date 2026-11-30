@@ -11,7 +11,7 @@ import type { Character } from '../../types';
 import type { CharacterConfigJson, OperatorConfigPageCache } from '../../types/storage';
 import type { EquipmentConfig } from '../../utils/equipmentParser';
 import { isPercentField } from '../../utils/equipmentParser';
-import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { readCatalogItem } from '../../platform/data/officialCatalog';
 import { getCharacterConfigMap } from '../../utils/storage';
 import { normalizeGameKnowledgeText, resolveGameGearSetAlias } from '../../utils/gameKnowledge';
 import { getOperatorConfigPageCache, setOperatorConfigPageCache } from '../repositories';
@@ -114,7 +114,7 @@ export interface OperatorConfigSnapshotRefreshResult {
 function readLocalStorageJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
   try {
-    const raw = persistentLocalStorage.getItem(key);
+    const raw = readCatalogItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;

@@ -34,6 +34,9 @@
   color: #463b20;
   background: #fff5d8;
 }
+.catalog-compatibility { display: block; max-height: 24vh; overflow: auto; flex-shrink: 0; }
+.catalog-compatibility summary { cursor: pointer; }
+.catalog-compatibility p { margin: 4px 0; }
 .rotation-migration-note button { flex: none; padding: 2px 8px; cursor: pointer; }
 
 .canvas-background-layer {
@@ -2756,6 +2759,14 @@
   box-shadow: 0 4px 16px rgb(17 24 39 / 18%);
   font-size: 13px;
   pointer-events: none;
+}
+
+.canvas-catalog-notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: #fff5da;
+  color: #553609;
+  font-size: 13px;
 }
 
 .timeline-restore-tabs {

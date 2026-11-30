@@ -159,7 +159,7 @@ function App() {
     if (typeof window === 'undefined') return APP_ROUTE_PATHS.root;
     return getCurrentAppPath(window.location);
   });
-  const [confirmOfficialUpdateOnOpen, setConfirmOfficialUpdateOnOpen] = useState(false);
+  const [startOfficialUpdateOnOpen, setStartOfficialUpdateOnOpen] = useState(false);
   const [workspaceActivated, setWorkspaceActivated] = useState(
     () => isWorkbenchPath(currentPath),
   );
@@ -168,7 +168,7 @@ function App() {
     if (typeof window === 'undefined') return undefined;
     const syncCurrentPath = () => {
       const next = getCurrentAppPath(window.location);
-      if (next !== APP_ROUTE_PATHS.dataWorkspace) setConfirmOfficialUpdateOnOpen(false);
+      if (next !== APP_ROUTE_PATHS.dataWorkspace) setStartOfficialUpdateOnOpen(false);
       setCurrentPath(next);
     };
 
@@ -226,7 +226,7 @@ function App() {
   }, []);
 
   const openOfficialUpdate = () => {
-    setConfirmOfficialUpdateOnOpen(true);
+    setStartOfficialUpdateOnOpen(true);
     navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace);
   };
 
@@ -245,7 +245,7 @@ function App() {
   let overlay: ReactNode = null;
   if (isOverlayPath(currentPath)) {
     page = workspaceActivated ? <WorkbenchFrame /> : <IdleWorkbenchBackdrop />;
-    if (currentPath === APP_ROUTE_PATHS.dataWorkspace) overlay = <DataWorkspacePage confirmOfficialUpdateOnOpen={confirmOfficialUpdateOnOpen} />;
+    if (currentPath === APP_ROUTE_PATHS.dataWorkspace) overlay = <DataWorkspacePage startUpdate={startOfficialUpdateOnOpen} />;
     else if (currentPath === APP_ROUTE_PATHS.settings) overlay = <SettingsPage />;
     else if (currentPath === APP_ROUTE_PATHS.resourcePackager) overlay = <ResourcePackagerPage />;
     else overlay = <StartPage />;

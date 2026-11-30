@@ -1,3 +1,5 @@
+import { loadLocalOperatorCharacters } from './localOperatorAdapter';
+import { latestCatalogVersion, timelineCatalogVersion } from '../../platform/data/officialCatalog';
 import type { Character } from '../../types';
 import type { TimelineCheckoutRef } from '../domain/timeline';
 import {
@@ -47,8 +49,19 @@ export type ApplySelectionWorkspaceTransitionResult = {
   nodeId?: string;
 };
 
-function buildEmptySelectionPayload(characters: Character[]): TimelineSnapshotPayload {
+function resolveSelection(characters: Character[], version: string): Character[] {
+  if (!latestCatalogVersion()) return characters;
+  const library = new Map(loadLocalOperatorCharacters(version).map(character => [character.id, character]));
+  return characters.map(character => {
+    const saved = library.get(character.id);
+    if (!saved) throw new Error(`当前排轴的资料版本中没有「${character.name}」，可以新建存档使用新版资料。`);
+    return saved;
+  });
+}
+
+function buildEmptySelectionPayload(characters: Character[], version: string): TimelineSnapshotPayload {
   return {
+    ...(version && { officialDataVersion: version }),
     selectedCharacters: characters.map((character) => character.id),
     timelineData: createEmptyTimelineData(characters),
     skillButtonTable: {},
@@ -135,7 +148,8 @@ async function createNewTemporaryWorkspace(
   const timelineId = `timeline-${createdAt}-${nonce}`;
   const snapshotId = `${timelineId}-initial`;
   const documentLabel = `${options.labelPrefix || '排轴'} ${new Date(createdAt).toLocaleString('zh-CN', { hour12: false })}`;
-  const payload = buildEmptySelectionPayload(input.nextCharacters);
+  const version = latestCatalogVersion();
+  const payload = buildEmptySelectionPayload(resolveSelection(input.nextCharacters, version), version);
   const imported = await repository.importDocumentBundle({
     document: { id: timelineId, label: documentLabel, isTemporary: true, createdAt },
     snapshots: [{ id: snapshotId, label: '初始排轴', createdAt, payload }],
@@ -207,7 +221,7 @@ async function createHorizontalSelectionBranch(
   let checkoutMoved = false;
   try {
     applyTimelineSnapshotPayload(basePayload);
-    reconcileSelectionChange(input.previousCharacters, input.nextCharacters);
+    reconcileSelectionChange(input.previousCharacters, resolveSelection(input.nextCharacters, timelineCatalogVersion()));
     setSelectedCharacterIds(nextCharacterIds);
     const workingPayload = getCurrentTimelineSnapshotPayload();
     if (!workingPayload) throw new Error('换人后的工作副本没有生成有效 payload。');

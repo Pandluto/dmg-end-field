@@ -31,6 +31,7 @@ export interface BuffExtraHitConfig {
   damageType: BuffExtraHitDamageType;
   skillType: BuffExtraHitSkillType;
   baseMultiplier: number;
+  useOwnerPanel?: true;
   /** User-selected 殷雷 card. A stack is one thunder layer, not a separate impact. */
   mingheThunder?: { artsPerPoint: number; nearbyFactor?: number };
   imbalanceValue: number;

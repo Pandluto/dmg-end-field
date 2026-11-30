@@ -20,6 +20,7 @@
         "damageType": "physical",
         "skillType": "",
         "baseMultiplier": 4,
+        "useOwnerPanel": true,
         "imbalanceValue": 0,
         "cooldownSeconds": 0,
         "trigger": "physicalAbnormal",

@@ -1,8 +1,10 @@
+import { TIMELINE_CATALOG } from '../platform/data/officialCatalog';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import { webDatabase } from '../platform/database/webDatabase';
 import { persistentWorkspaceStorage } from '../platform/storage/persistentStorage';
 
 const MANAGED_KEYS = new Set<string>([
+  TIMELINE_CATALOG,
   STORAGE_KEYS.SELECTED_CHARACTERS,
   STORAGE_KEYS.TIMELINE_DATA,
   STORAGE_KEYS.SKILL_BUTTON_TABLE,
@@ -65,6 +67,7 @@ export function valuesFromTimelinePayload(payload: Record<string, unknown>): Rec
     JSON.stringify(payload[key] === undefined ? fallback : payload[key]);
   const anomalies = Array.isArray(payload.anomalyStateSnapshots) ? payload.anomalyStateSnapshots : [];
   return {
+    [TIMELINE_CATALOG]: typeof payload.officialDataVersion === 'string' ? payload.officialDataVersion : '',
     [STORAGE_KEYS.SELECTED_CHARACTERS]: json('selectedCharacters', []),
     [STORAGE_KEYS.TIMELINE_DATA]: json('timelineData', { staffLines: [] }),
     [STORAGE_KEYS.SKILL_BUTTON_TABLE]: json('skillButtonTable', {}),

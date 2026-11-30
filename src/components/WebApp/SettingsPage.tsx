@@ -1,3 +1,4 @@
+import { clearReleaseCaches } from '../../platform/resources/releaseCache';
 import { useEffect, useState } from 'react';
 import {
   readBrowserStorageEstimate,
@@ -7,12 +8,10 @@ import {
 } from '../../platform/database/webDatabase';
 import {
   readInstalledResourcePackage,
-  removeDefaultResourcePackage,
   type InstalledResourcePackage,
 } from '../../platform/resources/resourcePackage';
 import {
   readInstalledImagePackage,
-  removeDefaultImagePackage,
   type InstalledImagePackage,
 } from '../../platform/resources/imagePackage';
 import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdate';
@@ -119,10 +118,7 @@ export function SettingsPage() {
 
   const handleRemovePackage = async () => {
     if (!window.confirm('移除基础资料包？私人排轴不会删除，重新进入时需要再次下载资料。')) return;
-    await Promise.all([
-      removeDefaultResourcePackage(),
-      removeDefaultImagePackage(),
-    ]);
+    await clearReleaseCaches();
     window.location.reload();
   };
 

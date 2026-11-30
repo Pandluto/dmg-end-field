@@ -1,3 +1,4 @@
+import { AVAILABLE_CATALOG } from '../../platform/data/officialCatalog';
 import { useEffect, useMemo, useState } from 'react';
 import { useAppContext } from '../../context/AppContext';
 import {
@@ -42,7 +43,7 @@ export function SelectionPanel() {
   const [workspaceError, setWorkspaceError] = useState('');
 
   const refreshLocalCharacters = () => {
-    setLocalCharacters(loadLocalOperatorCharacters());
+    setLocalCharacters(loadLocalOperatorCharacters(AVAILABLE_CATALOG));
   };
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function SelectionPanel() {
     // web-cli 保存到本地主库后派发的同页事件
     const handleLocalChanged = () => refreshLocalCharacters();
     window.addEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLocalChanged);
+    window.addEventListener('dmg-resource-status-changed', handleLocalChanged);
     // 跨页签：其他标签页写 localStorage 时触发的原生 storage 事件
     const handleStorage = (event: StorageEvent) => {
       if (isLocalOperatorLibraryStorageKey(event.key)) {
@@ -59,6 +61,7 @@ export function SelectionPanel() {
     window.addEventListener('storage', handleStorage);
     return () => {
       window.removeEventListener(LOCAL_LIBRARY_CHANGED_EVENT, handleLocalChanged);
+      window.removeEventListener('dmg-resource-status-changed', handleLocalChanged);
       window.removeEventListener('storage', handleStorage);
     };
   }, []);
@@ -70,8 +73,8 @@ export function SelectionPanel() {
   }, [selectedCharacters]);
 
   const availableCharacterMap = useMemo(
-    () => new Map(localCharacters.map((character) => [character.id, character])),
-    [localCharacters],
+    () => new Map([...selectedCharacters, ...localCharacters].map((character) => [character.id, character])),
+    [localCharacters, selectedCharacters],
   );
 
   const draftCharacters = useMemo(
@@ -141,7 +144,8 @@ export function SelectionPanel() {
       } else {
         await applySelectionWorkspaceTransition(input);
       }
-      dispatch({ type: 'SET_SELECTED_CHARACTERS', characters: draftCharacters });
+      const applied = new Map(loadLocalOperatorCharacters().map(character => [character.id, character]));
+      dispatch({ type: 'SET_SELECTED_CHARACTERS', characters: draftCharacters.map(character => applied.get(character.id) ?? character) });
       dispatch({ type: 'SET_VIEW', view: 'canvas' });
     } catch (error) {
       const operation = action === 'detached' ? '新建存档' : '应用选人结果';

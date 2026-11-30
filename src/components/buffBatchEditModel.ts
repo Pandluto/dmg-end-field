@@ -337,6 +337,7 @@ export function buffMatchesSourceFilter(buff: SkillButtonBuff, filter: SourceFil
 export function buffFromSearchResult(entry: LocalBuffSearchResult): SkillButtonBuff {
   return {
     id: `candidate-add-${entry.key}`,
+    ...(entry.libraryRef && { libraryRef: entry.libraryRef }),
     name: entry.name,
     displayName: entry.displayName,
     sourceName: entry.sourceName,

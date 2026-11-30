@@ -15,7 +15,6 @@ import { usePageVersionUpdate } from '../../platform/runtime/usePageVersionUpdat
 import { getAppHostExtension } from '../../platform/host/appHost';
 import { useNotificationCenter } from '../../platform/notifications/NotificationCenterProvider';
 import { useResourceStatusNotifications } from '../../platform/notifications/useResourceStatusNotifications';
-import { formatNotificationVersionLabel } from '../../platform/notifications/notificationFormat';
 import type { AppNotification } from '../../platform/notifications/notificationTypes';
 import { NotificationBell } from './NotificationBell';
 import { NotificationPanel } from './NotificationPanel';
@@ -436,26 +435,23 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
     };
   }, [menuOpen, notificationOpen, overlay]);
 
-  const currentLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.currentVersion);
-  const latestLabel = officialDataUpdate && formatNotificationVersionLabel(officialDataUpdate.latestVersion);
+  const isTimelineRoute = currentPath === APP_ROUTE_PATHS.timelineWorkspace;
   const updateBanner = officialDataUpdate && (
     <section className="official-data-update" aria-label="官方资料有更新" data-official-data-update>
       <div className="official-data-update-copy">
         <div role="status">
           <strong>官方资料有更新</strong>
-          <span title={officialDataUpdate.currentVersion}>当前 {currentLabel === latestLabel ? officialDataUpdate.currentVersion : currentLabel}</span>
-          <span aria-hidden="true">→</span>
-          <span title={officialDataUpdate.latestVersion}>最新 {currentLabel === latestLabel ? officialDataUpdate.latestVersion : latestLabel}</span>
         </div>
         {officialDataUpdate.notes && <p>{officialDataUpdate.notes}</p>}
       </div>
       <div className="official-data-update-actions">
         <button type="button" className="official-data-update-apply" onClick={onRequestOfficialUpdate}>一键更新</button>
         <button type="button" onClick={dismissOfficialDataUpdate}>稍后</button>
+        {isTimelineRoute && <CobrandMark />}
       </div>
     </section>
   );
-  const timelineBanner = currentPath === APP_ROUTE_PATHS.timelineWorkspace && updateBanner;
+  const timelineBanner = isTimelineRoute && updateBanner;
   const startBanner = meta.key === 'start' && updateBanner;
 
   return (
@@ -466,7 +462,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
         {children}
       </main>
 
-      <CobrandMark />
+      {!timelineBanner && <CobrandMark />}
 
       {showLauncher && (
         <div
@@ -605,6 +601,7 @@ export function AppShell({ currentPath, children, overlay, onRequestOfficialUpda
               onMarkRead={(id) => void markRead(id)}
               onMarkAllRead={() => void markAllRead()}
               onDeleteRead={handleDeleteReadNotifications}
+              onClose={() => setNotificationOpen(false)}
               onAction={handleNotificationAction}
             />
           )}

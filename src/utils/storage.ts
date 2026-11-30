@@ -1,3 +1,4 @@
+import { resolveLibraryBuff } from '../platform/data/catalogBuffs';
 import { STORAGE_KEYS } from '../constants/storage-keys';
 import {
   CharacterInputConfig,
@@ -845,7 +846,7 @@ export function getAllBuffList(): BuffList {
   const raw = safeSessionStorage.getItem(STORAGE_KEYS.ALL_BUFF_LIST);
   if (!raw) return [];
   try {
-    return JSON.parse(raw) as BuffList;
+    return (JSON.parse(raw) as BuffList).map(resolveLibraryBuff);
   } catch {
     return [];
   }

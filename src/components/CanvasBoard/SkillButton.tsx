@@ -1,9 +1,12 @@
+import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { BUFF_LIBRARY_STORAGE_KEY } from '../buffDraftPersistence';
 import { manualBuffSelectionNotices } from '../../core/calculators/manualOperatorBuffs';
 import { storedOperatorBuffMetadata } from '../../core/domain/operatorModifier';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { resolveFollowUpBuffs } from '../../core/services/followUpAttacks';
+import { setBuffStackOnButton } from '../../core/services/buffService';
 import { OPEN_MIGRATION_BUFFS } from '../../core/services/legacyRotationNotice';
 import {
   SkillButton as SkillButtonType,
@@ -82,9 +85,9 @@ import { useSkillButtonAnomaly } from './useSkillButtonAnomaly';
 import { buildAnomalyDamageSegments } from './skillButtonAnomalyDamage';
 import { TimelineSkillDetailWorkbench } from './TimelineSkillDetailWorkbench';
 import { InkSettlementDetail } from '../InkWindowView';
-import { isInkSettlement, normalizeCombatFacts, type TimelineCombatFacts } from '../../core/calculators/timelineMechanics';
+import { isInkSettlement, normalizeCombatFacts, targetLayerMarkerLabels, type TargetLayerMarker, type TimelineCombatFacts } from '../../core/calculators/timelineMechanics';
 import { readTimelineMechanicDetail } from '../../core/services/damageReportService';
-import { readMingheConfiguredPanel } from '../../core/services/mingheConfiguredPanel';
+import { readConfiguredExtraHitOwners, readMingheConfiguredPanel } from '../../core/services/mingheConfiguredPanel';
 import { MingheBuffSummary } from '../MingheBuffSummary';
 import './SkillButton.css';
 
@@ -562,6 +565,7 @@ export function SkillButtonComponent({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       const isEditable =
         target instanceof HTMLInputElement ||
@@ -784,6 +788,7 @@ export function SkillButtonComponent({
 
   const handleApplyLocalBuffSearchResult = useCallback((entry: LocalBuffSearchResult) => {
     const result = addSkillButtonBuff(button.id, {
+      ...(entry.libraryRef && { libraryRef: entry.libraryRef }),
       name: entry.name,
       displayName: entry.displayName,
       sourceName: entry.sourceName,
@@ -945,6 +950,13 @@ export function SkillButtonComponent({
     loadBuffList();
     loadPanelData();
   }, [button.id, clearManualBuffStackCountForBuff, loadBuffList, loadPanelData]);
+
+  const setBuffStacks = (buffId: string, count: number) => {
+    clearManualBuffStackCountForBuff(buffId);
+    setBuffStackOnButton(button.id, buffId, count);
+    loadBuffList();
+    loadPanelData();
+  };
 
   const enabledActionCards = useMemo(() => buffList.filter((card) => !globallyDisabledBuffIds.includes(card.id)),
     [buffList, globallyDisabledBuffIds]);
@@ -1352,6 +1364,7 @@ export function SkillButtonComponent({
     }
     return buildAnomalyDamageSegments({
       minghePanel: extraHitBuffList.some((card)=>card.extraHitConfig.mingheThunder) ? readMingheConfiguredPanel() : undefined,
+      extraHitOwnerPanels: readConfiguredExtraHitOwners(extraHitBuffList, button.characterId),
       panelBase,
       panelData,
       hitCards: damageViewModel.hitCards,
@@ -1548,6 +1561,15 @@ export function SkillButtonComponent({
     }
     setSelectedAnomalySegmentKey(null);
   }, [anomalyDamageSegments, selectedAnomalySegmentKey]);
+
+  useEffect(() => {
+    if (!isModalOpen && !isInspectMode) return;
+    return persistentLocalStorage.subscribe(keys => {
+      if (!keys.includes(BUFF_LIBRARY_STORAGE_KEY)) return;
+      setCandidateBuffRefreshToken(token => token + 1);
+      loadRuntimeDamageData();
+    });
+  }, [isModalOpen, isInspectMode, loadRuntimeDamageData]);
 
   // 弹窗打开时加载数据，并设置当前选中的技能按钮
   useEffect(() => {
@@ -1851,6 +1873,24 @@ export function SkillButtonComponent({
                 loadResolvedTemplate();
               }}
             />
+            <details className="timeline-target-layer-markers">
+              <summary>目标层数标记</summary>
+              <p>记录动作后的层数，仅随存档保存。</p>
+              {Object.entries(targetLayerMarkerLabels).map(([id, label]) => {
+                const marker = id as TargetLayerMarker;
+                return <label key={id}>{label}
+                  <select value={combatFacts?.targetLayerMarkers?.[marker] ?? ''} onChange={(event) => {
+                    const raw = event.target.value;
+                    saveCombatFacts({ ...combatFacts, targetLayerMarkers: {
+                      ...combatFacts?.targetLayerMarkers, [marker]: raw === '' ? undefined : Number(raw),
+                    } });
+                  }}>
+                    <option value="">未标记</option>
+                    {[0, 1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} 层</option>)}
+                  </select>
+                </label>;
+              })}
+            </details>
             {mechanicDetail?.settlement && (
               <InkSettlementDetail
                 key={button.id}
@@ -2180,6 +2220,7 @@ export function SkillButtonComponent({
           isBuffDisabled={(buffId) => globallyDisabledBuffIds.includes(buffId)}
           onDecrementBuff={decrementBuffStack}
           onIncrementBuff={incrementBuffStack}
+          onSetBuffStacks={setBuffStacks}
           onClearBuffs={clearAllBuffs}
           onEnableAllBuffs={enableAllBuffs}
           onDisableAllBuffs={disableAllBuffs}
@@ -2202,7 +2243,10 @@ export function SkillButtonComponent({
             ...selectedAnomalyDamages.map((card) => ({
               key: card.id,
               title: card.primaryText,
-              detail: [card.secondaryText, card.tertiaryText].filter(Boolean).join(' · '),
+              detail: [card.secondaryText, card.tertiaryText, anomalyDamageSegments.some((segment) =>
+                segment.sourceKind === 'anomaly' && !segment.isDisabled
+                && (segment.key === card.id || segment.key.startsWith(`${card.id}-`))) ? '已计入伤害' : '未计入伤害'
+              ].filter(Boolean).join(' · '),
               kind: '异常伤害',
               onRemove: () => removeAnomalyCard('damage', card.id),
             })),

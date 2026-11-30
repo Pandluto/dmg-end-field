@@ -4,6 +4,7 @@
  * 不依赖 React，不访问 DOM，不手写 dispatchEvent
  */
 
+import { resolveLibraryBuff } from '../../platform/data/catalogBuffs';
 import { SkillButtonBuff } from '../../types/storage';
 import {
   getSkillButtonById,
@@ -80,7 +81,7 @@ function withBuffStackCount(
  * 用于全局去重：相同签名的 Buff 复用同一 buffId
  * 包含 target 字段，确保不同作用域的 Buff 不会错误合并
  */
-export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'displayName' | 'sourceName' | 'level' | 'type' | 'value' | 'condition' | 'source' | 'target' | 'effectKind' | 'extraHitConfig' | 'category' | 'maxStacks' | 'multiplier' | 'ownerBuffDomain' | 'ownerCharacterId' | 'ownerBuffGroup' | 'valueMode' | 'derivedValue' | 'manualEffects' | 'manualOperatorCard' | 'alternativeGroup' | 'alternativePriority' | 'additionalDamageBonusElement'>): string {
+export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'displayName' | 'sourceName' | 'level' | 'type' | 'value' | 'condition' | 'source' | 'target' | 'effectKind' | 'extraHitConfig' | 'category' | 'maxStacks' | 'multiplier' | 'ownerBuffDomain' | 'ownerCharacterId' | 'ownerBuffGroup' | 'valueMode' | 'derivedValue' | 'manualEffects' | 'manualOperatorCard' | 'alternativeGroup' | 'alternativePriority' | 'additionalDamageBonusElement' | 'libraryRef'>): string {
   const targetStr = buff.target ? JSON.stringify(buff.target) : 'all';
   const extraHitStr = buff.effectKind === 'extraHit'
     ? JSON.stringify(normalizeExtraHitConfig(buff.extraHitConfig))
@@ -90,7 +91,7 @@ export function getBuffIdentityKey(buff: Pick<SkillButtonBuff, 'name' | 'display
   const derivedValueStr = buff.derivedValue ? JSON.stringify(buff.derivedValue) : '';
   const category = normalizeBuffCategory(buff.category, buff.effectKind);
   const selectedRules = buff.manualOperatorCard ? JSON.stringify([buff.manualEffects ?? [], buff.alternativeGroup, buff.alternativePriority, buff.additionalDamageBonusElement]) : '';
-  return `${buff.name}||${buff.displayName}||${buff.sourceName}||${buff.level}||${buff.type}||${buff.value}||${buff.condition}||${buff.source}||${targetStr}||${buff.effectKind || 'modifier'}||${extraHitStr}||${category}||${category === 'countable' ? normalizeMaxStacks(buff.maxStacks) : ''}||${multiplierStr}||${buff.ownerBuffDomain ?? ''}||${buff.ownerCharacterId ?? ''}||${buff.ownerBuffGroup ?? ''}||${buff.valueMode ?? 'fixed'}||${derivedValueStr}${selectedRules}`;
+  return `${buff.name}||${buff.displayName}||${buff.sourceName}||${buff.level}||${buff.type}||${buff.value}||${buff.condition}||${buff.source}||${targetStr}||${buff.effectKind || 'modifier'}||${extraHitStr}||${category}||${category === 'countable' ? normalizeMaxStacks(buff.maxStacks) : ''}||${multiplierStr}||${buff.ownerBuffDomain ?? ''}||${buff.ownerCharacterId ?? ''}||${buff.ownerBuffGroup ?? ''}||${buff.valueMode ?? 'fixed'}||${derivedValueStr}${selectedRules}${buff.libraryRef ? JSON.stringify(buff.libraryRef) : ''}`;
 }
 
 /**
@@ -155,7 +156,7 @@ export function loadBuffsToCache(): void {
  * 获取缓存中的 Buff
  */
 export function getBuffFromCache(buffId: string): SkillButtonBuff | undefined {
-  return buffCache[buffId];
+  return buffCache[buffId] && resolveLibraryBuff(buffCache[buffId]);
 }
 
 /**
@@ -187,16 +188,16 @@ export function addBuffToButton(
   };
   const targetKey = getBuffIdentityKey(normalizedBuff);
   const existsInButton = currentSelectedBuff.some(id => {
-    const existingBuff = buffCache[id] || getBuffById(id);
+    const existingBuff = getBuffFromCache(id) || getBuffById(id);
     return existingBuff ? getBuffIdentityKey(existingBuff) === targetKey : false;
   });
 
   if (existsInButton) {
     const existingBuffId = currentSelectedBuff.find(id => {
-      const existingBuff = buffCache[id] || getBuffById(id);
+      const existingBuff = getBuffFromCache(id) || getBuffById(id);
       return existingBuff ? getBuffIdentityKey(existingBuff) === targetKey : false;
     });
-    const existingBuff = existingBuffId ? buffCache[existingBuffId] || getBuffById(existingBuffId) : null;
+    const existingBuff = existingBuffId ? getBuffFromCache(existingBuffId) || getBuffById(existingBuffId) : null;
     if (existingBuffId && existingBuff && normalizeBuffCategory(existingBuff.category, existingBuff.effectKind) === 'countable') {
       const currentCount = readButtonBuffStackCount(button, existingBuffId, existingBuff);
       const nextStackCounts = withBuffStackCount(button, existingBuffId, existingBuff, currentCount + 1);
@@ -241,7 +242,7 @@ export function addBuffToButton(
   }
 
   const nextSelectedBuff = [...currentSelectedBuff, buffId];
-  const savedBuff = buffCache[buffId] || getBuffById(buffId);
+  const savedBuff = getBuffFromCache(buffId) || getBuffById(buffId);
   const nextStackCounts = savedBuff && normalizeBuffCategory(savedBuff.category, savedBuff.effectKind) === 'countable'
     ? withBuffStackCount(button, buffId, savedBuff, normalizeMaxStacks(savedBuff.maxStacks))
     : { ...(button.buffStackCounts ?? {}) };
@@ -273,7 +274,7 @@ export function getBuffsByButtonId(buttonId: string): SkillButtonBuff[] {
   }
 
   return button.selectedBuff
-    .map(buffId => buffCache[buffId] || getBuffById(buffId))
+    .map(buffId => getBuffFromCache(buffId) || getBuffById(buffId))
     .filter((buff): buff is SkillButtonBuff => buff !== null);
 }
 
@@ -326,6 +327,19 @@ export function decrementBuffStackOnButton(buttonId: string, buffId: string): vo
   upsertSkillButton({
     ...button,
     buffStackCounts: withBuffStackCount(button, buffId, buff, currentCount - 1),
+    updatedAt: Date.now(),
+  });
+  recomputeSkillButtonPanel(buttonId);
+}
+
+export function setBuffStackOnButton(buttonId: string, buffId: string, count: number): void {
+  const button = getSkillButtonById(buttonId);
+  const buff = getBuffById(buffId);
+  if (!button?.selectedBuff?.includes(buffId) || !buff || buff.category !== 'countable') return;
+  if (!Number.isInteger(count) || count < 1 || count > normalizeMaxStacks(buff.maxStacks)) return;
+  upsertSkillButton({
+    ...button,
+    buffStackCounts: withBuffStackCount(button, buffId, buff, count),
     updatedAt: Date.now(),
   });
   recomputeSkillButtonPanel(buttonId);

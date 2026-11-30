@@ -98,7 +98,7 @@ export function StartPage() {
               打开排轴工作区
             </button>
             <button type="button" onClick={() => navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace)}>
-              管理数据
+              数据与更新
             </button>
             <WorkbenchReferenceLink />
           </div>
@@ -160,8 +160,8 @@ export function StartPage() {
           <button type="button" onClick={() => navigateToAppPath(APP_ROUTE_PATHS.dataWorkspace)}>
             <span className="workflow-icon"><StartActionGlyph name="data" /></span>
             <span className="workflow-copy">
-              <strong>维护资料库</strong>
-              <small>数据包、编辑器与图片资源</small>
+              <strong>官方资料</strong>
+              <small>查看干员、武器、装备与图片更新</small>
             </span>
             <span className="workflow-chevron" aria-hidden="true">›</span>
           </button>

@@ -3,6 +3,10 @@ const OPERATOR_LIBRARY = 'def.operator-editor.library.v1';
 
 // AKEData exports the skill page's ordered display rows alongside the blackboard.
 const DISPLAY_ROW = {
+  chr_0002_endminm_attack1: { atk_scale: 0 },
+  chr_0002_endminm_attack3: { display_atk_scale: 0 },
+  chr_0023_antal_attack1: { atk_scale: 0 },
+  chr_0023_antal_plunging_attack_end: { atk_scale: 0 },
   chr_0006_wolfgd_ultimate_skill: { atk_scale: 0 },
   chr_0007_ikut_combo_skill: { display_atk_scale: 0 },
   chr_0009_azrila_combo_skill: { atk_scale: 0 },
@@ -81,6 +85,33 @@ function makeLevels(patches, rawId, specification) {
     result[label] = Number((multiplier * specification.factor * (1 + rate)).toFixed(8));
   }
   return result;
+}
+
+export function applyBasicAttackCorrections(archive, skillPatchTable) {
+  const operators = new Map(Object.values(archive.storage.local[OPERATOR_LIBRARY]).map(operator => [operator.name, operator]));
+  const antal = operators.get('安塔尔').skills;
+  const attack = antal['skill-A-1'];
+  attack.hitMeta.hit1.levels = makeLevels(skillPatchTable, 'chr_0023_antal', hit('attack1', 'atk_scale'));
+  delete attack.hitMeta.hit5;
+  attack.hitCount = Object.keys(attack.hitMeta).length;
+  const drop = antal['skill-A-3'];
+  const dropHit = Object.values(drop.hitMeta)[0];
+  dropHit.displayName = '下落命中';
+  dropHit.levels = makeLevels(skillPatchTable, 'chr_0023_antal', hit('plunging_attack_end', 'atk_scale'));
+  const admin = operators.get('管理员').skills['skill-A-1'];
+  admin.hitMeta.hit1.levels = makeLevels(skillPatchTable, 'chr_0002_endminm', hit('attack1', 'atk_scale'));
+  admin.hitMeta.hit3.levels = makeLevels(skillPatchTable, 'chr_0002_endminm', hit('attack3', 'display_atk_scale'));
+
+  const typhoea = operators.get('提弗洛斯').skills;
+  const early = makeLevels(skillPatchTable, 'chr_0034_typhoea', hit('floating_attack1', 'atk_scale_base'));
+  const heavy = makeLevels(skillPatchTable, 'chr_0034_typhoea', hit('floating_attack5', 'atk_scale_base'));
+  for (const [key, levels] of [['skill-A-2', [early, early, early, early, heavy]],
+    ['skill-A-5', [early]], ['skill-A-6', [heavy]]]) {
+    Object.values(typhoea[key].hitMeta).forEach((entry, index) => {
+      entry.levelSourceType = 'B';
+      entry.levels = levels[index];
+    });
+  }
 }
 
 /**
@@ -180,7 +211,7 @@ export function applyLegacySkillStages(archive, skillPatchTable) {
       addedBuffs.push({ key, name });
     }
 
-    apply({ add, annotate, replace, addExtraHit, describeCorrection });
+    apply({ add, annotate, replace, addExtraHit, describeCorrection, skills });
     if (added.length || annotated.length || corrected.length || addedBuffs.length) {
       changes.push({ name, added, annotated, corrected, addedBuffs });
     }
@@ -421,16 +452,16 @@ export function applyLegacySkillStages(archive, skillPatchTable) {
   });
 
 
-  edit('提弗洛斯', 'chr_0034_typhoea', ({ add, annotate, replace, addExtraHit }) => {
+  edit('提弗洛斯', 'chr_0034_typhoea', ({ add, annotate, replace, addExtraHit, skills }) => {
     annotate('skill-A-2', '历史聚合一次录入全部五次空中射击。分别排轴时可选择实际单次空中射击。');
     replace('skill-Q-1', '冰山呼告', 'M3 强力箭 300% 和后续四轮 75%、末轮 200% 箭雨合在 Q',
       '200 点终结技能量。发出强力箭并进入浮空。后续五次普攻需要命中才触发箭雨，通过额外 hit Buff 读取。',
       [hit('ultimate_skillfloating', 'atk_scale_main', '强力箭爆炸')]);
     const early = hit('floating_attack1', 'atk_scale_base', '空中普攻');
     const fifth = hit('floating_attack5', 'atk_scale_base', '空中重击');
-    add('skill-A-5', '浮空普攻·第1～4次（单次）', '浮空中的前四次实际 A，单次使用本条。持有猎矢时的自然爆发按状态触发。',
+    if (!skills['skill-A-5']) add('skill-A-5', '浮空普攻·第1～4次（单次）', '浮空中的前四次实际 A，单次使用本条。持有猎矢时的自然爆发按状态触发。',
       [early], 'skill-A-2');
-    add('skill-A-6', '浮空普攻·第5次', '浮空中第五次实际 A。主控的第五次同时为重击和强化射击，无需消耗猎矢。',
+    if (!skills['skill-A-6']) add('skill-A-6', '浮空普攻·第5次', '浮空中第五次实际 A。主控的第五次同时为重击和强化射击，无需消耗猎矢。',
       [fifth], 'skill-A-2');
     addExtraHit('iceberg-arrow-rain', '冰山呼告·箭雨',
       '冰山呼告后，前四次空中普攻命中时各触发一轮。以终结技等级读取每轮自然伤害。',
@@ -476,5 +507,6 @@ export function applyLegacySkillStages(archive, skillPatchTable) {
     annotate('skill-B-2', '天理合真时的旧末击条目。状态内首次战技免技力且不消耗导电，存在目标时生成三柄青霆剑。');
   });
 
+  applyBasicAttackCorrections(archive, skillPatchTable);
   return changes;
 }

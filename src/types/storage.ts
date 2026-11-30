@@ -247,6 +247,7 @@ export type SkillButtonBuffTarget =
  * 所有字段必须包含，确保 Buff 内容完整
  */
 export interface SkillButtonBuff extends StoredOperatorBuffMetadata {
+  libraryRef?: string; // Stable group/item/effect IDs in the Buff library.
   schemaVersion?: 2;     // Buff 计算定义 schema
   id: string;              // 稳定独立 ID
   name: string;            // 内部名称

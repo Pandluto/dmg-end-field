@@ -9,6 +9,7 @@ interface TimelineBuffListPanelProps {
   isDisabled: (buffId: string) => boolean;
   onDecrement: (buffId: string) => void;
   onIncrement: (buff: SkillButtonBuff) => void;
+  onSetStacks: (buffId: string, count: number) => void;
   sourceFilter: string;
   sourceOptions: Array<{ key: string; label: string }>;
   onSourceFilterChange: (source: string) => void;
@@ -33,6 +34,7 @@ export function TimelineBuffListPanel({
   isDisabled,
   onDecrement,
   onIncrement,
+  onSetStacks,
   sourceFilter,
   sourceOptions,
   onSourceFilterChange,
@@ -86,7 +88,15 @@ export function TimelineBuffListPanel({
               {buff.category === 'countable' ? (
                 <div className="timeline-buff-stack">
                   <button type="button" aria-label={`减少 ${label} 层数`} onClick={() => onDecrement(buff.id)} disabled={stackCount <= 1}>−</button>
-                  <span>{stackCount}/{maxStacks}</span>
+                  {buff.extraHitConfig?.mingheThunder ? (
+                    <select aria-label={`设置 ${label} 层数`} value={stackCount}
+                      onChange={(event) => onSetStacks(buff.id, Number(event.target.value))}>
+                      {stackCount === 0 && <option value={0} disabled>0/{maxStacks}</option>}
+                      {Array.from({ length: maxStacks }, (_, index) => index + 1).map((count) => (
+                        <option key={count} value={count}>{count}/{maxStacks}</option>
+                      ))}
+                    </select>
+                  ) : <span>{stackCount}/{maxStacks}</span>}
                   <button type="button" aria-label={`增加 ${label} 层数`} onClick={() => onIncrement(buff)} disabled={stackCount >= maxStacks}>＋</button>
                 </div>
               ) : null}

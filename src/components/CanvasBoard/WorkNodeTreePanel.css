@@ -94,6 +94,7 @@
   top: -14px;
   bottom: -14px;
   width: 34px;
+  z-index: 1;
 }
 
 .work-node-tree-node-shell:hover,
@@ -136,7 +137,7 @@
   height: 82px;
   border: 1px solid rgba(0, 0, 0, 0.22);
   background: rgba(255, 255, 255, 0.92);
-  padding: 6px 7px 6px 9px;
+  padding: 6px 30px 6px 9px;
   box-sizing: border-box;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04);
   cursor: pointer;
@@ -260,7 +261,7 @@
 
 .work-node-tree-actions {
   position: absolute;
-  left: calc(100% + 5px);
+  right: 5px;
   top: 50%;
   z-index: 3;
   display: flex;
@@ -274,6 +275,7 @@
 }
 
 .work-node-tree-node-shell:hover .work-node-tree-actions,
+.work-node-tree-node-shell:focus-within .work-node-tree-actions,
 .work-node-tree-actions:hover,
 .work-node-tree-actions:focus-within {
   opacity: 1;
@@ -291,6 +293,7 @@
   color: var(--office-title);
   padding: 0;
   cursor: pointer;
+  pointer-events: auto;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 

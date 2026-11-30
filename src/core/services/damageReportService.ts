@@ -21,7 +21,8 @@ import { getBuffById, getSkillButtonTable, loadTimelineData } from '../repositor
 import { resolveDesktopOperatorActionBuffs, resolveSkillDamageTemplate } from './skillDamageTemplateResolver';
 import { calculateSkillButtonDamageV2 } from '../calculators/skillButtonDamageCalculatorV2';
 import { MINGHE_ID, appliesToThunder, isMingheSmashBonus, mingheThunderBase, sourceArtsAtButton, sourceAttackAtButton, type MinghePanel } from '../calculators/mingheManualBuffs';
-import { readMingheConfiguredPanel } from './mingheConfiguredPanel';
+import { readConfiguredExtraHitOwners, readMingheConfiguredPanel } from './mingheConfiguredPanel';
+import { affectsIndependentOwnerHit, extraHitPanelOwner, type ExtraHitOwnerPanels } from '../calculators/extraHitOwner';
 import { loadLocalOperatorDraftMap } from './localOperatorAdapter';
 import { buildAnomalyStateDerivedBuffs, buildAnomalyStateSnapshotBuffs } from './anomalyStateBuffs';
 import { getAnomalyStateSnapshotsByIds } from './anomalyStateSnapshotStorage';
@@ -42,7 +43,7 @@ import { resolveFollowUpBuffs } from './followUpAttacks';
 import { isInkSettlement, replayTimelineMechanics, type MechanicAction, type MechanicReplay } from '../calculators/timelineMechanics';
 import { summarizeDamageReportElements, type DamageReportElementRow } from './damageReportElements';
 import { isLegacyOperatorConditionalSkill } from '../calculators/operatorConditionalMultiplier';
-import { persistentLocalStorage } from '../../platform/storage/persistentStorage';
+import { readCatalogItem } from '../../platform/data/officialCatalog';
 import { resolveExtraHitBaseScaling, resolveSpecialDamageLevelCoefficient } from './buffExtraHit';
 import {
   isSingleHitMultiplierBonusBuff,
@@ -263,7 +264,7 @@ function resolveLocalLibraryTraceId(buff: SkillButtonBuff): string | null {
   }
 
   try {
-    const raw = persistentLocalStorage.getItem(LOCAL_BUFF_LIBRARY_KEY);
+    const raw = readCatalogItem(LOCAL_BUFF_LIBRARY_KEY);
     if (!raw) {
       return null;
     }
@@ -776,6 +777,7 @@ function resolveAnomalyElementKey(card: PersistedAnomalyCard, fallbackElement: s
 function buildAnomalyReportHits(
   button: PersistedSkillButton,
   minghePanel: MinghePanel | undefined,
+  extraHitOwnerPanels: ExtraHitOwnerPanels,
   characterDamageBonus: DamageBonusSnapshot,
   panel: { atk: number; critRate: number; critDmg: number },
   panelBase: ReturnType<typeof buildDamageReportPanelBase>,
@@ -900,6 +902,9 @@ function buildAnomalyReportHits(
     const elementKey = config.damageType;
     const stackCount = readExtraHitStackCount(buff, stackCounts);
     const actor = button.characterId ?? '';
+    const owner = extraHitPanelOwner(buff, actor);
+    const ownerPanel = owner ? extraHitOwnerPanels[owner] : undefined;
+    if (owner && !ownerPanel) return [];
     const actorAttack = config.mingheThunder && actor === MINGHE_ID && panelBase
       ? buildDamageReportPanel(panelBase, panel, modifierBuffList, stackCounts).atk : undefined;
     const panelForThunder = minghePanel && { ...minghePanel, atk: sourceAttackAtButton(minghePanel,actor,modifierBuffList,stackCounts,actorAttack),
@@ -914,16 +919,18 @@ function buildAnomalyReportHits(
         ...(disabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(disabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const appliedBuffs = modifierBuffList.filter((item)=>!isMingheSmashBonus(item) && (!thunder || appliesToThunder(item, actor))).filter((item) => (
+      const appliedBuffs = modifierBuffList.filter((item) => !isMingheSmashBonus(item)
+        && (!thunder || appliesToThunder(item, actor)) && (!ownerPanel || affectsIndependentOwnerHit(item))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
           : !disabledBuffIds.has(item.id)
       ));
-      const segmentPanel = buildDamageReportPanel(panelBase, panel, appliedBuffs, stackCounts);
+      const segmentPanel = ownerPanel ?? buildDamageReportPanel(panelBase, panel, appliedBuffs, stackCounts);
       const buffTotals = calculateBuffTotals(appliedBuffs, stackCounts);
       const sourceSkill = baseSourceSkill + buffTotals.sourceSkillBoost;
       const baseScaling = resolveExtraHitBaseScaling(config, sourceSkill);
-      const sourceBonus = thunder ? minghePanel?.damageBonus??EMPTY_DAMAGE_BONUS : characterDamageBonus;
+      const sourceBonus = ownerPanel ? ownerPanel.damageBonus ?? EMPTY_DAMAGE_BONUS
+        : thunder ? minghePanel?.damageBonus ?? EMPTY_DAMAGE_BONUS : characterDamageBonus;
       const damageBonusRate = 1
         + calculateElementDmgBonus(elementKey, {...sourceBonus}, buffTotals)
         + calculateSkillDmgBonus(config.skillType, {...sourceBonus}, buffTotals)
@@ -934,7 +941,7 @@ function buildAnomalyReportHits(
       const fragileRate = calculateFragileRate(elementKey, buffTotals);
       const vulnerabilityRate = calculateVulnerabilityRate(elementKey, buffTotals);
       const comboDamageBonus = buffTotals.comboDamageBonus;
-      const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (characterDamageBonus.imbalanceDmgBonus || 0) : 0);
+      const imbalanceDamageBonus = buffTotals.imbalanceDamageBonus + (elementKey === 'physical' ? (sourceBonus.imbalanceDmgBonus || 0) : 0);
       const defenseZone = 0.5;
       const finalMultiplier = thunder?.multiplier ?? (baseScaling.scaledBaseMultiplier + buffTotals.multiplierBonus) * buffTotals.multiplierMultiplier;
       const attack = thunder?.atk ?? segmentPanel.atk;
@@ -968,6 +975,7 @@ function buildAnomalyReportHits(
 /** 一次 resolve 得到的按钮级不可变计算输入（反事实循环中不再读取存储）。 */
 export interface ResolvedButtonInputs {
   minghePanel?: MinghePanel;
+  extraHitOwnerPanels?: ExtraHitOwnerPanels;
   mechanicConfig?: { potential: number; skillLevel?: string; inkRateBonus?: number };
   button: PersistedSkillButton;
   orderIndex: number;
@@ -1042,6 +1050,7 @@ function resolveButtonInputs(
   const traceIds = new Map(allBuffs.map((buff) => [buff.id, buildBuffTraceId(buff)]));
   return {
     minghePanel: allBuffs.some((buff) => buff.extraHitConfig?.mingheThunder) ? readMingheConfiguredPanel() : undefined,
+    extraHitOwnerPanels: readConfiguredExtraHitOwners(allBuffs, runtimeButton.characterId),
     mechanicConfig: isInkSettlement(runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId) ? {
       inkRateBonus: manualAction && getRuntimeOperatorTemplateById(runtimeButton.characterId)?.manualPotentialBuffs ? inkRateBonus(activeCards, runtimeButton.characterId, resolvedTemplate?.runtimeSkillId ?? button.runtimeSkillId) : undefined,
       potential: sourceConfig ? Math.max(0, sourceConfig.potentialCount - 1) : characterConfig?.characterPotential === '满潜' ? 5 : Number.parseInt(characterConfig?.characterPotential ?? '', 10) || 0,
@@ -1201,6 +1210,7 @@ function evaluateButtonReportRow(
   const anomalyHits = buildAnomalyReportHits(
     button,
     inputs.minghePanel,
+    inputs.extraHitOwnerPanels ?? {},
     effectiveDamageBonus,
     panel,
     panelBase,
@@ -1407,7 +1417,7 @@ function buildContextFingerprint(inputs: readonly ResolvedButtonInputs[]): strin
     }).join(',');
     const anomalyFingerprints = input.anomalyStatuses.map((card) => `${card.id}:${card.key}:${String(card.sourceCharacterId ?? '')}`).join(',');
     const snapshotFingerprints = input.anomalyStateSnapshots.map((snapshot) => `${snapshot.id}:${snapshot.key}:${snapshot.sourceCharacterId}:${snapshot.special === true}:${snapshot.effectValue}`).join(',');
-    return `${input.button.id}[${buffFingerprints}][${anomalyFingerprints}][${snapshotFingerprints}][${JSON.stringify(input.button.buffStackCounts ?? {})}][${JSON.stringify(input.button.panelConfig ?? {})}][${JSON.stringify(input.button.combatFacts ?? {})}][${JSON.stringify(input.mechanicConfig ?? {})}][${JSON.stringify(input.minghePanel)}]`;
+    return `${input.button.id}[${buffFingerprints}][${anomalyFingerprints}][${snapshotFingerprints}][${JSON.stringify(input.button.buffStackCounts ?? {})}][${JSON.stringify(input.button.panelConfig ?? {})}][${JSON.stringify(input.button.combatFacts ?? {})}][${JSON.stringify(input.mechanicConfig ?? {})}][${JSON.stringify(input.minghePanel)}][${JSON.stringify(input.extraHitOwnerPanels)}]`;
   });
   return parts.join('|');
 }

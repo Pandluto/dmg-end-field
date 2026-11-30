@@ -1,3 +1,5 @@
+import { persistentLocalStorage } from '../platform/storage/persistentStorage';
+import { BUFF_LIBRARY_STORAGE_KEY } from './buffDraftPersistence';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { setTimelineSessionWorkingPayload } from '../agentKernel/timelineRepository/timelineSession';
 import { getAllBuffList, getSkillButtonTable } from '../core/repositories';
@@ -184,6 +186,12 @@ export function useBuffBatchEditWorkbench(selectedCharacters: Character[]) {
   const skillButtons = useMemo(() => {
     return visualButtons ?? getFallbackSkillButtons();
   }, [visualButtons]);
+  useEffect(() => persistentLocalStorage.subscribe(keys => {
+    if (keys.includes(BUFF_LIBRARY_STORAGE_KEY)) {
+      setBuffListVersion(version => version + 1);
+      setCandidateBuffRefreshToken(token => token + 1);
+    }
+  }), []);
   const allBuffs = useMemo(() => getAllBuffList(), [buffListVersion]);
   const addModeBuffs = useMemo(() => [...allBuffs, ...candidateAddBuffs], [allBuffs, candidateAddBuffs]);
   const sortedBuffs = useMemo(() => [...allBuffs].sort(compareBuffBySource), [allBuffs]);
