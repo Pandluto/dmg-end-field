@@ -8,6 +8,8 @@
 - [Timeline 数据生命周期](./timeline-data-lifecycle-phase5/spec.md)
 - [Timeline Worktree · Web 合同](./ai-timeline-worktree/spec.md)
 - [数据层持久化与分享边界](./data-persistence-share-boundary/spec.md)
+- [AI 拉表 · 对外合同](./ai-timeline-build/spec.md)（草案）
+- [AI 拉表包制作规格 · 内部合同](./ai-timeline-build-pack/spec.md)（草案）
 - [主界面](./main-workbench/spec.md)
 - [主界面下一阶段](./main-workbench-next-phase/spec.md)
 - [主界面 Buff 计层](./main-workbench-buff-countable-phase/spec.md)
