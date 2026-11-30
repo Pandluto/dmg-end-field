@@ -126,7 +126,7 @@ function tidy(value) {
   return Number(value.toFixed(8));
 }
 
-const weaponTypes = { 1: '单手剑', 2: '手铳', 3: '双手剑', 4: '施术单元', 5: '长柄武器' };
+const weaponTypes = { 1: '单手剑', 2: '法术单元', 3: '双手剑', 5: '长柄武器', 6: '手铳' };
 const statNames = { str: '力量提升', agi: '敏捷提升', wisd: '智识提升', will: '意志提升', mainattr: '主能力提升',
   subattr: '副能力提升', atk: '攻击提升', crystdam: '寒冷伤害提升', naturaldam: '自然伤害提升',
   electrondam: '电磁伤害提升', physpell: '源石技艺提升', heal: '治疗效率提升', usgs: '终结技充能效率提升' };

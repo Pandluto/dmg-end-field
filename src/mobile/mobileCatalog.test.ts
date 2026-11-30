@@ -162,6 +162,21 @@ try {
   assert.ok(burnCalculation?.specialSegments?.some((segment) => segment.compactTitle.includes('燃烧')));
   assert.ok(runtimeWithBurn.report.totalExpected > runtime.report.totalExpected);
 
+  const stackedArtsBuff = { id: 'stacked-arts', name: 'stacked-arts', displayName: '每层技艺 +16',
+    type: 'sourceSkillBoost', value: 16, category: 'countable' as const, maxStacks: 3, refCount: 1 };
+  const artsDraft = structuredClone(draft);
+  const artsAction = artsDraft.slots[0].action!;
+  artsAction.buffs = [stackedArtsBuff];
+  artsAction.anomalyDamages[0].selectedBuffIds = [stackedArtsBuff.id];
+  const artsAtStack = (count: number) => {
+    artsAction.buffStackCounts = { [stackedArtsBuff.id]: count };
+    return buildMobileRuntimeState(artsDraft, catalog).slotCalculations[artsDraft.slots[0].id].specialSegments[0];
+  };
+  const firstArtsStack = artsAtStack(1);
+  const fullArtsStacks = artsAtStack(3);
+  assert.equal(Number(fullArtsStacks.sourceSkillBoostText) - Number(firstArtsStack.sourceSkillBoostText), 32);
+  assert.ok(fullArtsStacks.expectedValue > firstArtsStack.expectedValue);
+
   const sharedBuff = runtime.availableBuffs[0];
   assert.ok(sharedBuff && draft.slots[0].action);
   draft.slots[0].action.buffs = [sharedBuff];

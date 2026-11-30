@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { manualHit, projectManualOperatorBuffs } from './manualOperatorBuffs';
 import { resolveOperatorActionBuffs, resolveOperatorActionHits } from './operatorConditionalMultiplier';
 import { calculateBuffTotals } from './buffCalculator';
@@ -34,6 +35,28 @@ assert.equal(calculateBuffTotals([potential]).multiplierBonus,0);
 const onLegacyLayer = resolveOperatorActionBuffs([potential,perLayer],{...manualScope,legacyLayerActionPresent:true});
 assert.equal(manualHit(hit,sui,'skill-E-1',onLegacyLayer).multiplier,3*1.15);
 assert.equal(onLegacyLayer.length,1);
+
+const official = JSON.parse(readFileSync(new URL('../../../public/data/default-local-data.json', import.meta.url), 'utf8'));
+const typhoea = official.storage.local['def.operator-editor.library.v1'].tifeng.buffs;
+const hunter = typhoea.talent.effects['tifuluosi-hunter-arrow-multiplier'];
+const airbornePotential = typhoea.potential.effects['tifuluosi-p1-aerial-normal-multiplier'];
+const airborneHit: ResolvedHitTemplate = { ...hit, multiplier: 0.65, element: 'nature', skillType: 'A' };
+const hunterCard = card(hunter.effectId, 'tifeng', hunter.manualEffects);
+const airbornePotentialCard = card(airbornePotential.effectId, 'tifeng', airbornePotential.manualEffects);
+assert.equal(manualHit(airborneHit, 'tifeng', 'skill-A-5', [hunterCard]).multiplier, 1.04);
+assert.equal(manualHit(airborneHit, 'tifeng', 'skill-A-5', [hunterCard, airbornePotentialCard]).multiplier, 1.248);
+assert.equal(manualHit(airborneHit, 'tifeng', 'skill-A-1', [hunterCard, airbornePotentialCard]).multiplier, 0.65);
+assert.equal(manualHit(airborneHit, 'ally', 'skill-A-5', [hunterCard, airbornePotentialCard]).multiplier, 0.65);
+assert.ok(projectManualOperatorBuffs([hunterCard, airbornePotentialCard], 'tifeng', () => undefined)
+  .every(buff => buff.type === undefined && buff.multiplier === undefined));
+const arrowfield = typhoea.skill.effects['tifuluosi-arrowfield-additional-ticks'];
+assert.equal(arrowfield.maxStacks, 17);
+assert.equal(arrowfield.extraHitConfig.skillType, 'E');
+const arrowfieldBaseHit = official.storage.local['def.operator-editor.library.v1'].tifeng.skills['skill-E-1'].hitMeta.hit2;
+assert.equal(Object.keys(arrowfield.levels).length, 12);
+for (const [rank, multiplier] of Object.entries(arrowfield.levels)) {
+  assert.ok(Math.abs(Number(multiplier) - arrowfieldBaseHit.levels[rank]) < 1e-7);
+}
 
 const main: SkillButtonBuff = {...card('minghe-thunder',minghe),type:undefined,effectKind:'extraHit',extraHitConfig:{
   key:'minghe-thunder',damageType:'electric',skillType:'',baseMultiplier:3.3,imbalanceValue:0,cooldownSeconds:0,

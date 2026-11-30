@@ -6,6 +6,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { auditLegacyMcp } from './lib/audit-ake-legacy-mcp.mjs';
 import { auditOperatorValues, readAkeJson } from './lib/audit-ake-operator-values.mjs';
 import { applyBasicAttackCorrections } from './lib/ake-legacy-skill-stages.mjs';
+import { applyTyphoeaArrowfieldCorrection, applyTyphoeaMultiplierCorrections, typhoeaArrowfieldEffectId, typhoeaMultiplierFields } from './lib/ake-typhoea-multiplier-corrections.mjs';
 import { mingheSprint, sourceValues, skillRanks } from './lib/ake-workbench-effect-audit.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -14,7 +15,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const parseJson = bytes => JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
 
-function auditApprovedChanges(changes, comparison, legacy, published, ake) {
+function auditApprovedChanges(changes, comparison, legacy, candidate, published, ake, execution) {
   const approval = changes?.pipelineApproval;
   if (!approval || !Array.isArray(approval.dataDifferences) || !Array.isArray(approval.timelineDifferences)) {
     return ['changes.json 缺少 pipelineApproval、dataDifferences 或 timelineDifferences'];
@@ -60,6 +61,34 @@ function auditApprovedChanges(changes, comparison, legacy, published, ake) {
     match('裂天原表单次冲刺系数', JSON.parse(JSON.stringify(projected)), sprintChanges);
     projectedChanges.push(...projected);
   }
+  const typhoeaFields = [...typhoeaMultiplierFields, ['skill', typhoeaArrowfieldEffectId]].map(([group, id]) =>
+    ['storage', 'local', operatorLibrary, 'tifeng', 'buffs', group, 'effects', id]);
+  const arrowfieldLevelField = ['storage', 'local', operatorLibrary, 'tifeng', 'skills', 'skill-E-1', 'hitMeta', 'hit2', 'levels', 'L5'];
+  typhoeaFields.push(arrowfieldLevelField);
+  const typhoeaChanges = comparison.differences.filter(entry =>
+    typhoeaFields.some(field => isDeepStrictEqual(entry.field.slice(0, field.length), field)));
+  if (typhoeaChanges.length) {
+    const projected = structuredClone(published.archive);
+    const raw = readAkeJson(path.join(ake, 'PotentialTalentEffectTable.json'));
+    applyTyphoeaMultiplierCorrections(projected, raw);
+    if (typhoeaChanges.some(entry => entry.field.includes(typhoeaArrowfieldEffectId) || isDeepStrictEqual(entry.field, arrowfieldLevelField))) {
+      if (!execution) throw new Error('审计野棘丛生箭阵追加跳数需要 --execution。');
+      const skillPatches = readAkeJson(path.join(ake, 'SkillPatchTable.json'));
+      const arrowfield = readAkeJson(path.join(execution, 'SkillData', 'chr_0034_typhoea_combo_persistentdamage.json'));
+      applyTyphoeaArrowfieldCorrection(projected, skillPatches, arrowfield);
+    }
+    const changes = [];
+    compareValues(projected, published.archive, [], changes);
+    match('提弗洛斯原表技能倍率', JSON.parse(JSON.stringify(changes)), typhoeaChanges);
+    const readField = (archive, field) => field.reduce((entry, key) => entry?.[key], archive);
+    for (const field of typhoeaFields.filter(field => typhoeaChanges.some(entry =>
+      isDeepStrictEqual(entry.field.slice(0, field.length), field)))) {
+      if (!isDeepStrictEqual(readField(candidate.archive, field), readField(projected, field))) {
+        issues.push({ message: '提弗洛斯候选效果与从原表重建的效果不一致', field });
+      }
+    }
+    projectedChanges.push(...changes);
+  }
   for (const entry of comparison.differences) {
     if (entry.field[2] === operatorLibrary && !imported.has(entry.field[3])
         && !projectedChanges.some(row => isDeepStrictEqual(row, entry))) issues.push({ message: '干员差异缺少对应的原表校验', ...entry });
@@ -69,7 +98,7 @@ function auditApprovedChanges(changes, comparison, legacy, published, ake) {
 
 const help = `npm run data:ake-audit -- --ake <原表目录> --candidate <ShareData.json|物化目录>
   --published <正式ShareData.json|正式物化目录> --timeline-baseline-root <正式结算代码的 checkout>
-  [--public-pages <公开技能页快照目录>] [--changes <导入环节 changes.json>]
+  [--public-pages <公开技能页快照目录>] [--changes <导入环节 changes.json>] [--execution <机制执行数据>]
   [--timeline-baseline <单独的老排轴基线 JSON>] [--timeline-fixtures-root <旧排轴样本仓库>]
   [--report <JSON 结果文件>] [--rehearsal]
 
@@ -181,7 +210,7 @@ function importedOperatorIds(changesPath) {
 
 async function main() {
   const { values: options } = parseArgs({ options: {
-    ake: { type: 'string' }, candidate: { type: 'string' }, published: { type: 'string' },
+    ake: { type: 'string' }, execution: { type: 'string' }, candidate: { type: 'string' }, published: { type: 'string' },
     'public-pages': { type: 'string' }, changes: { type: 'string' }, report: { type: 'string' },
     'timeline-baseline-root': { type: 'string' }, 'timeline-baseline': { type: 'string' }, 'timeline-fixtures-root': { type: 'string' },
     rehearsal: { type: 'boolean' }, 'approved-release': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -218,7 +247,7 @@ async function main() {
         timelineFixturesRoot: options['timeline-fixtures-root'] ? path.resolve(options['timeline-fixtures-root']) : repoRoot });
     }),
   ]);
-  const approvalIssues = approvedRelease ? auditApprovedChanges(changeDocument, comparison, legacyTimelines, published, options.ake) : [];
+  const approvalIssues = approvedRelease ? auditApprovedChanges(changeDocument, comparison, legacyTimelines, candidate, published, options.ake, options.execution) : [];
   const timelineIssues = (options.rehearsal || approvedRelease) && !legacyTimelines.executionFailed
     ? legacyTimelines.structuralIssues ?? legacyTimelines.issues : legacyTimelines.issues;
   const passed = Boolean((comparison.identical || options.rehearsal || approvedRelease) && !approvalIssues.length && !operatorValues.issues.length && !legacyMcp.issues.length

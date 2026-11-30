@@ -23,6 +23,7 @@ import { normalizeAssetUrl } from '../utils/assetResolver';
 import { setTimelineSessionWorkingPayload } from '../agentKernel/timelineRepository/timelineSession';
 import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier } from '../core/domain/buff';
 import { DEFAULT_WEAPON_SKILL_LEVELS } from '../core/services/operatorConfigSnapshotRefreshService';
+import { normalizeWeaponType } from './operatorDraftPageModel';
 import {
   buildOperatorEquipmentSetBuffs,
   findOperatorEquipmentItem,
@@ -176,10 +177,6 @@ function resolveStoredImageUrl(path?: string): string {
 function resolveWeaponImageUrl(weaponName?: string): string {
   if (!weaponName) return '';
   return normalizeAssetUrl(`user-images/${weaponName}.png`);
-}
-
-function normalizeWeaponType(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
 }
 
 function readLocalStorageJson<T>(key: string, fallback: T): T {

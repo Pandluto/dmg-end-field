@@ -447,7 +447,7 @@ function calculateMobileSlot(
     disabledHitKeys: action.disabledHitKeys,
     getEffectiveCharacterSourceSkillBoost: (characterId, buffs = []) => (
       (characterId ? operatorSnapshots[characterId]?.panel.display.sourceSkill ?? 0 : 0)
-      + calculateBuffTotals(buffs).sourceSkillBoost
+      + calculateBuffTotals(buffs, action.buffStackCounts).sourceSkillBoost
     ),
   });
   const specialExpected = specialSegments.reduce((sum, segment) => sum + segment.expectedValue, 0);

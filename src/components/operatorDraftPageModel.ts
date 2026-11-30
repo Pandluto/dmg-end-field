@@ -6,6 +6,10 @@ import * as draftBuffModel from './operatorDraftBuffModel';
 export const RARITY_OPTIONS = [4, 5, 6] as const;
 export const PROFESSION_OPTIONS = ['突击', '重装', '近卫', '辅助', '先锋', '术师'] as const;
 export const WEAPON_OPTIONS = ['手铳', '双手剑', '长柄武器', '法术单元', '单手剑'] as const;
+export function normalizeWeaponType(value: unknown): string {
+  const label = typeof value === 'string' ? value.trim() : '';
+  return label === '施术单元' ? '法术单元' : label;
+}
 export const ABILITY_OPTIONS = ['力量', '敏捷', '智识', '意志'] as const;
 export const ELEMENT_OPTIONS = ['physical', 'fire', 'ice', 'electric', 'nature'] as const;
 export const SKILL_LEVEL_KEYS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'M1', 'M2', 'M3'] as const;

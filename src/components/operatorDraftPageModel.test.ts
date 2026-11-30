@@ -18,6 +18,7 @@ import {
   normalizeAttributeLevels,
   normalizeBuffs,
   normalizeDraft,
+  normalizeWeaponType,
   parseImportedDraft,
   reorderDraftStructure,
   syncHitCount,
@@ -29,6 +30,10 @@ import {
   type OperatorDraft,
   type SkillDraft,
 } from './operatorDraftPageModel';
+
+assert.equal(normalizeWeaponType('法术单元'), normalizeWeaponType(' 施术单元 '));
+assert.notEqual(normalizeWeaponType('手铳'), normalizeWeaponType('施术单元'));
+assert.equal(normalizeWeaponType(undefined), '');
 
 function makeHit(overrides: Partial<HitMetaDraft> = {}): HitMetaDraft {
   return {

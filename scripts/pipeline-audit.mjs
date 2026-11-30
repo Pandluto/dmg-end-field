@@ -147,7 +147,7 @@ async function main() {
     const detail = path.join(directory, '01-import.json');
     row.files.push(path.basename(detail));
     try {
-      await npmRun('data:ake-audit', [...optional('ake'), '--candidate', catalog, ...optional('published'), ...optional('changes'),
+      await npmRun('data:ake-audit', [...optional('ake'), ...optional('execution'), '--candidate', catalog, ...optional('published'), ...optional('changes'),
         ...optional('timeline-baseline-root'), ...optional('timeline-baseline'), ...optional('timeline-fixtures-root'),
         ...optional('public-pages'), '--approved-release', '--report', detail]);
     } catch (error) {
