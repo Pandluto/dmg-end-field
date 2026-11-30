@@ -31,4 +31,8 @@ assert.doesNotMatch(
 );
 assert.doesNotMatch(saveHandler, /location\.reload/, 'a failed manual save must never reload the page');
 
+const promotionHandler = source.slice(source.indexOf('async function promoteTemporaryTimeline'), source.indexOf('function requestTimelineName'));
+assert.match(promotionHandler, /setSessionWorkingPayload\(livePayload, 'runtime'\)[\s\S]*await flushUserWorkspaceState\(\)[\s\S]*setActiveTimelineDocument\(document\)/);
+assert.doesNotMatch(promotionHandler, /activateTimeline\(/, 'naming the work area must not reopen its original checkout');
+
 console.log('Timeline Work Node save data-safety contract: PASS');

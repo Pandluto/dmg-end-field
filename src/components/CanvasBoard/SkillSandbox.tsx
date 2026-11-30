@@ -251,6 +251,7 @@ export function SkillSandbox({
             aria-label="Work node 节点树"
             title="Work node 节点树"
             onClick={onOpenWorkNodePanel}
+            disabled={savePending}
           >
             <WorkNodeTreeIcon className="sandbox-reserved-action-icon" />
           </button>
