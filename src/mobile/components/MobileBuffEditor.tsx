@@ -15,6 +15,7 @@ import {
   isSingleHitMultiplierBonusBuff,
   resolveSingleHitMultiplierBonusTargets,
 } from '../../core/services/singleHitMultiplierBonus';
+import { appliesToNatureBurstScope, targetArrowfieldFragility } from '../../core/services/natureBurstBuff';
 import { MobileBuffCatalogSheet } from './MobileBuffCatalogSheet';
 import './MobileBuffEditor.css';
 
@@ -122,6 +123,7 @@ function isCountable(buff: SkillButtonBuff): boolean {
 function isBuffApplicableToHit(buff: SkillButtonBuff, hit: HitCalcResult): boolean {
   const target = buff.target;
   if (!target || target.mode === 'all') return true;
+  if (target.mode === 'natureBurst') return false;
   if (target.mode === 'damageKey') return target.key === hit.hit.key;
   if (target.mode === 'skillType') return target.skillType === hit.hit.skillType;
   return target.element === hit.hit.element;
@@ -396,7 +398,7 @@ export function MobileBuffEditor({
     const maxStacks = getMaxStacks(buff);
     updateAction({
       ...action,
-      buffs: [...buffs, { ...buff, refCount: Number.isFinite(buff.refCount) ? buff.refCount : 0 }],
+      buffs: [...buffs, targetArrowfieldFragility({ ...buff, refCount: Number.isFinite(buff.refCount) ? buff.refCount : 0 })],
       buffStackCounts: {
         ...(action.buffStackCounts ?? {}),
         ...(isCountable(buff) ? { [buff.id]: maxStacks } : {}),
@@ -413,7 +415,7 @@ export function MobileBuffEditor({
   };
 
   const activeSegmentBuffs = activeSpecialSegment
-    ? modifierBuffs
+    ? modifierBuffs.filter((buff) => appliesToNatureBurstScope(buff, Boolean(activeSpecialSegment.isNatureBurst)))
     : activeHit
       ? modifierBuffs.filter((buff) => isBuffApplicableToHit(buff, activeHit))
       : [];

@@ -22,6 +22,8 @@ export function doesBuffApplyToResolvedHit(
   const target = buff.target;
   if (!target || target.mode === 'all') return true;
   switch (target.mode) {
+    case 'natureBurst':
+      return false;
     case 'damageKey':
       return target.key === hit.key;
     case 'skillType':

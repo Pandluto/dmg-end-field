@@ -375,6 +375,35 @@
   transform: none;
 }
 
+.operator-config-page-potential-select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.operator-config-page-potential-indicator {
+  position: absolute;
+  z-index: 1;
+  right: 3px;
+  bottom: 3px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #232323;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.operator-config-page-level-badge-box:has(.operator-config-page-potential-select:focus-visible),
+.operator-config-page-weapon-star-square-box:has(.operator-config-page-potential-select:focus-visible) {
+  outline: 2px solid currentColor !important;
+  outline-offset: 2px;
+}
+
 .operator-config-page-weapon-star-square-box:hover,
 .operator-config-page-weapon-star-square-box:active,
 .operator-config-page-weapon-star-square-box:focus,

@@ -50,6 +50,7 @@ export interface AnomalyDamageSegmentView {
   baseDamageFormulaText?: string;
   key: string;
   sourceKind: 'anomaly' | 'buff-extra-hit';
+  isNatureBurst?: boolean;
   isDisabled?: boolean;
   title: string;
   sequenceTitle: string;

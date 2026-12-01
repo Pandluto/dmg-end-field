@@ -240,6 +240,7 @@ export type SkillButtonBuffTarget =
   | { mode: 'all' }                                    // 作用于所有 hit
   | { mode: 'damageKey'; key: string }                 // 作用于特定 hit，如 'hit2'
   | { mode: 'skillType'; skillType: HitSkillType }     // 作用于特定 hit 伤害类型
+  | { mode: 'natureBurst' }                           // 只作用于自然爆发段
   | { mode: 'element'; element: ElementType };         // 作用于特定元素
 
 /**

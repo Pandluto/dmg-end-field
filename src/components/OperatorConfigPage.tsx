@@ -695,6 +695,30 @@ function countToPotential(count: number): string {
   return `${Math.max(0, count - 1)}潜`;
 }
 
+const potentialRanks = [0, 1, 2, 3, 4, 5];
+
+function PotentialSelect({ label, count, onChange }: {
+  label: '干员潜能' | '武器潜能';
+  count: number;
+  onChange: (count: number) => void;
+}) {
+  const rank = Math.max(0, count - 1);
+  return (
+    <>
+      <span className="operator-config-page-potential-indicator" aria-hidden="true">{rank} ▾</span>
+      <select
+        className="operator-config-page-potential-select"
+        aria-label={`${label}，当前 ${rank} 潜`}
+        title={`选择${label}（0–5 潜）`}
+        value={rank}
+        onChange={(event) => onChange(Number(event.currentTarget.value) + 1)}
+      >
+        {potentialRanks.map((option) => <option key={option} value={option}>{option} 潜</option>)}
+      </select>
+    </>
+  );
+}
+
 function getWeaponSkill3PotentialBonus(weaponPotentialCount: number): number {
   return Math.max(0, Math.min(5, weaponPotentialCount - 1));
 }
@@ -1873,31 +1897,24 @@ export function OperatorConfigPage() {
                               />
                             </label>
                           </div>
-                          <button
-                            type="button"
+                          <div
                             className={`operator-config-page-level-badge-box${characterPotentialCount > 0 ? ' is-active' : ''}${characterPotentialCount === 6 ? ' is-max' : ''}`}
-                            aria-label={`潜能 ${Math.max(0, characterPotentialCount - 1)}`}
-                            aria-pressed={characterPotentialCount > 0}
-                            onClick={(event) => {
-                              updateCurrentConfig((prev) => ({
-                                ...prev,
-                                character: {
-                                  ...prev.character,
-                                  config: {
-                                    ...prev.character.config,
-                                    potential: countToPotential(characterPotentialCount >= 6 ? 1 : characterPotentialCount + 1),
-                                  },
-                                },
-                              }));
-                              event.currentTarget.blur();
-                            }}
                           >
                             <WeaponStarGlyph
                               className="operator-config-page-level-badge-svg"
                               count={characterPotentialCount}
                               viewBox="-24 -26 126 122"
                             />
-                          </button>
+                            <PotentialSelect label="干员潜能" count={characterPotentialCount} onChange={(count) => {
+                              updateCurrentConfig((prev) => ({
+                                ...prev,
+                                character: {
+                                  ...prev.character,
+                                  config: { ...prev.character.config, potential: countToPotential(count) },
+                                },
+                              }));
+                            }} />
+                          </div>
                         </div>
                         <div className="operator-config-page-role-meta">
                           <div className="operator-config-page-role-meta-box operator-config-page-role-level-box">
@@ -1956,36 +1973,32 @@ export function OperatorConfigPage() {
                       </div>
                     </div>
                     <div className="operator-config-page-weapon-star-showcase">
-                      <button
-                        type="button"
+                      <div
                         className={`operator-config-page-weapon-star-square-box${weaponPotentialCount === 0 ? ' is-zero' : ''}${weaponPotentialCount > 0 ? ' is-active' : ''}${weaponPotentialCount === 6 ? ' is-max' : ''}`}
-                        aria-label={`武器潜能 ${Math.max(0, weaponPotentialCount - 1)}`}
-                        aria-pressed={weaponPotentialCount > 0}
-                        onClick={(event) => {
-                          const nextWeaponPotentialCount = weaponPotentialCount >= 6 ? 1 : weaponPotentialCount + 1;
-                          updateCurrentConfig((prev) => ({
-                            ...prev,
-                            weapon: {
-                              ...prev.weapon,
-                              config: {
-                                ...prev.weapon.config,
-                                potential: countToPotential(nextWeaponPotentialCount),
-                                skillLevels: {
-                                  ...prev.weapon.config.skillLevels,
-                                  skill3: getWeaponSkill3EffectiveLevel(weaponSkill3ManualLevel, nextWeaponPotentialCount),
-                                },
-                              },
-                            },
-                          }));
-                          event.currentTarget.blur();
-                        }}
                       >
                         <WeaponStarGlyph
                           className="operator-config-page-weapon-star-svg operator-config-page-weapon-star-svg--full"
                           count={weaponPotentialCount}
                           viewBox="-24 -26 126 122"
                         />
-                      </button>
+                        <PotentialSelect label="武器潜能" count={weaponPotentialCount} onChange={(count) => {
+                          updateCurrentConfig((prev) => {
+                            const { config } = prev.weapon;
+                            const manualLevel = getWeaponSkill3ManualLevel(config.skillLevels.skill3, parsePotentialToCount(config.potential));
+                            return {
+                              ...prev,
+                              weapon: {
+                                ...prev.weapon,
+                                config: {
+                                  ...config,
+                                  potential: countToPotential(count),
+                                  skillLevels: { ...config.skillLevels, skill3: getWeaponSkill3EffectiveLevel(manualLevel, count) },
+                                },
+                              },
+                            };
+                          });
+                        }} />
+                      </div>
                     </div>
                     {/*config-weapon-config 相对位置就应该在这里，不允许改 */}
                     <div className="config-weapon-config">

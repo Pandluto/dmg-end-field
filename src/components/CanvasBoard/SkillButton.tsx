@@ -83,6 +83,7 @@ import {
 } from './SkillButtonAnomalyPanels';
 import { useSkillButtonAnomaly } from './useSkillButtonAnomaly';
 import { buildAnomalyDamageSegments } from './skillButtonAnomalyDamage';
+import { appliesToNatureBurstScope, isNatureBurstAnomaly, isNatureBurstExtraHit } from '../../core/services/natureBurstBuff';
 import { TimelineSkillDetailWorkbench } from './TimelineSkillDetailWorkbench';
 import { InkSettlementDetail } from '../InkWindowView';
 import { isInkSettlement, normalizeCombatFacts, targetLayerMarkerLabels, type TargetLayerMarker, type TimelineCombatFacts } from '../../core/calculators/timelineMechanics';
@@ -1232,15 +1233,17 @@ export function SkillButtonComponent({
       const appliedBuffs = card.selectedBuffIds.length === 0
         ? [...fullCombinedModifierBuffList]
         : [...fullCombinedModifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id) || buff.source === 'anomaly_state')];
-      nextMap[card.id] = new Set(appliedBuffs.map((buff) => buff.id));
+      const isNatureBurst = isNatureBurstAnomaly(card.key, element ?? '');
+      nextMap[card.id] = new Set(appliedBuffs.filter((buff) => appliesToNatureBurstScope(buff, isNatureBurst)).map((buff) => buff.id));
     });
 
     extraHitBuffList.forEach((buff) => {
-      nextMap[`buff-extra-hit-${buff.id}`] = new Set(fullCombinedModifierBuffList.map((item) => item.id));
+      const isNatureBurst = isNatureBurstExtraHit(buff.extraHitConfig);
+      nextMap[`buff-extra-hit-${buff.id}`] = new Set(fullCombinedModifierBuffList.filter((item) => appliesToNatureBurstScope(item, isNatureBurst)).map((item) => item.id));
     });
 
     return nextMap;
-  }, [extraHitBuffList, fullCombinedModifierBuffList, fullDamageResult, selectedAnomalyDamages]);
+  }, [element, extraHitBuffList, fullCombinedModifierBuffList, fullDamageResult, selectedAnomalyDamages]);
 
   useEffect(() => {
     setManuallyDisabledBuffIdsBySegmentKey((prev) => {
@@ -2330,7 +2333,7 @@ export function SkillButtonComponent({
                   title: segment.title,
                   stats: [],
                   buffs: buildAppliedBuffTags(
-                    fullCombinedModifierBuffList,
+                    fullCombinedModifierBuffList.filter((buff) => appliesToNatureBurstScope(buff, Boolean(segment.isNatureBurst))),
                     getEffectiveSegmentStackCounts(buffScopeKey)
                   ),
                   segmentKey: buffScopeKey,

@@ -20,6 +20,7 @@ import { getCharacterComputed } from '../../utils/storage';
 import { normalizeBuffMultiplier } from '../domain/buffMultiplier';
 import { detachBuffFromSkillButton } from './skillButtonPanelConfig';
 import { normalizeExtraHitConfig } from './buffExtraHit';
+import { isLegacyArrowfieldFragility, targetArrowfieldFragility } from './natureBurstBuff';
 
 // 运行时缓存（用于快速访问）
 let buffCache: Record<string, SkillButtonBuff> = {};
@@ -179,28 +180,26 @@ export function addBuffToButton(
 
   // 2. 检查是否已存在相同内容的 Buff（当前按钮内），用 getBuffIdentityKey 统一判重
   const normalizedCategory = normalizeBuffCategory(buff.category, buff.effectKind);
-  const normalizedBuff = {
+  const normalizedBuff = targetArrowfieldFragility({
     ...buff,
     category: normalizedCategory,
     maxStacks: normalizedCategory === 'countable' ? normalizeMaxStacks(buff.maxStacks) : undefined,
     multiplier: buff.effectKind === 'extraHit' ? undefined : normalizeBuffMultiplier(buff.multiplier),
     extraHitConfig: buff.effectKind === 'extraHit' ? normalizeExtraHitConfig(buff.extraHitConfig) : undefined,
-  };
+  });
   const targetKey = getBuffIdentityKey(normalizedBuff);
-  const existsInButton = currentSelectedBuff.some(id => {
+  const existingBuffIdOnButton = currentSelectedBuff.find(id => {
     const existingBuff = getBuffFromCache(id) || getBuffById(id);
-    return existingBuff ? getBuffIdentityKey(existingBuff) === targetKey : false;
+    if (!existingBuff) return false;
+    const comparable = isLegacyArrowfieldFragility(existingBuff) ? targetArrowfieldFragility(existingBuff) : existingBuff;
+    return getBuffIdentityKey(comparable) === targetKey;
   });
 
-  if (existsInButton) {
-    const existingBuffId = currentSelectedBuff.find(id => {
-      const existingBuff = getBuffFromCache(id) || getBuffById(id);
-      return existingBuff ? getBuffIdentityKey(existingBuff) === targetKey : false;
-    });
-    const existingBuff = existingBuffId ? getBuffFromCache(existingBuffId) || getBuffById(existingBuffId) : null;
-    if (existingBuffId && existingBuff && normalizeBuffCategory(existingBuff.category, existingBuff.effectKind) === 'countable') {
-      const currentCount = readButtonBuffStackCount(button, existingBuffId, existingBuff);
-      const nextStackCounts = withBuffStackCount(button, existingBuffId, existingBuff, currentCount + 1);
+  if (existingBuffIdOnButton) {
+    const existingBuff = getBuffFromCache(existingBuffIdOnButton) || getBuffById(existingBuffIdOnButton);
+    if (existingBuff && normalizeBuffCategory(existingBuff.category, existingBuff.effectKind) === 'countable') {
+      const currentCount = readButtonBuffStackCount(button, existingBuffIdOnButton, existingBuff);
+      const nextStackCounts = withBuffStackCount(button, existingBuffIdOnButton, existingBuff, currentCount + 1);
       upsertSkillButton({
         ...button,
         buffStackCounts: nextStackCounts,
@@ -211,7 +210,7 @@ export function addBuffToButton(
         updatedAt: Date.now(),
       });
       recomputeSkillButtonPanel(buttonId);
-      return { success: true, buffId: existingBuffId, isDuplicate: false };
+      return { success: true, buffId: existingBuffIdOnButton, isDuplicate: false };
     }
     return { success: true, buffId: undefined, isDuplicate: true };
   }
@@ -230,7 +229,9 @@ export function addBuffToButton(
     }
   } else {
     // 生成新 buffId，refCount = 1
-    buffId = buff.id || `buff-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const previous = buff.id ? getBuffById(buff.id) : undefined;
+    const preservesLegacy = previous && isLegacyArrowfieldFragility(previous) && normalizedBuff.target?.mode === 'natureBurst';
+    buffId = buff.id && !preservesLegacy ? buff.id : `buff-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const newBuff: SkillButtonBuff = {
       ...buff,
       ...normalizedBuff,

@@ -1,4 +1,5 @@
 import { forcedBurnCards } from '../../core/services/forcedCombustion';
+import { appliesToNatureBurstScope, isNatureBurstAnomaly, isNatureBurstExtraHit } from '../../core/services/natureBurstBuff';
 import {
   calculateBuffTotals,
   calculateResistanceZone,
@@ -338,12 +339,14 @@ export function buildAnomalyDamageSegments({
     const baseMultiplierPercent = resolveBaseMultiplierPercent(card);
     const levelCoefficient = resolveLevelCoefficient(card, currentOperatorLevel);
     const elementKey = resolveElementKey(card, element);
+    const isNatureBurst = isNatureBurstAnomaly(card.key, elementKey);
     const disabledBuffIds = new Set(manuallyDisabledBuffIdsBySegmentKey[card.id] ?? []);
     const disabledHitKeySet = new Set(disabledHitKeys);
     const baseAppliedBuffs = card.selectedBuffIds.length === 0
       ? [...fullCombinedModifierBuffList]
       : [...fullCombinedModifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id) || buff.source === 'anomaly_state')];
-    const appliedBuffs = baseAppliedBuffs.filter((buff) => !isMingheSmashBonus(buff) || card.key === 'smash').filter((buff) => (
+    const appliedBuffs = baseAppliedBuffs.filter((buff) =>
+      appliesToNatureBurstScope(buff, isNatureBurst) && (!isMingheSmashBonus(buff) || card.key === 'smash')).filter((buff) => (
       isSingleHitMultiplierBonusBuff(buff)
         ? singleHitBuffTargetByBuffId[buff.id] === card.id
         : !disabledBuffIds.has(buff.id)
@@ -432,6 +435,7 @@ export function buildAnomalyDamageSegments({
     const initialSegment: AnomalyDamageSegmentView = {
       key: card.id,
       sourceKind: 'anomaly',
+      isNatureBurst,
       title: `${sequenceNumber}段 · ${card.label}`,
       sequenceTitle: `异常伤害 · ${card.label}`,
       compactTitle: `${card.label}`,
@@ -549,6 +553,7 @@ export function buildAnomalyDamageSegments({
     const ownerPanel = owner ? extraHitOwnerPanels[owner] : undefined;
     if (owner && !ownerPanel) return [];
     const elementKey = extraHitConfig.damageType;
+    const isNatureBurst = isNatureBurstExtraHit(extraHitConfig);
     const stackCount = normalizeExtraHitStackCount(buff, buffStackCounts);
     const actorAttack = extraHitConfig.mingheThunder && buttonCharacterId === MINGHE_ID && panelBase
       ? buildPanelFromBase(panelBase, panelData, fullCombinedModifierBuffList, buffStackCounts)?.atk : undefined;
@@ -572,7 +577,7 @@ export function buildAnomalyDamageSegments({
         ...(manuallyDisabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(manuallyDisabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => !isMingheSmashBonus(item)
+      const combinedAppliedBuffs = fullCombinedModifierBuffList.filter((item) => appliesToNatureBurstScope(item, isNatureBurst) && !isMingheSmashBonus(item)
         && (!thunder || appliesToThunder(item, buttonCharacterId)) && (!ownerPanel || affectsIndependentOwnerHit(item))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
@@ -633,6 +638,7 @@ export function buildAnomalyDamageSegments({
       const segment: AnomalyDamageSegmentView = {
         key: segmentKey,
         sourceKind: 'buff-extra-hit',
+        isNatureBurst,
         isDisabled,
         title: `${sequenceNumber}段 · ${buff.displayName}${thunder ? ' · '+thunder.count+'层' : layerSuffix}`,
         sequenceTitle: `额外伤害 · ${buff.displayName}${layerSuffix}`,

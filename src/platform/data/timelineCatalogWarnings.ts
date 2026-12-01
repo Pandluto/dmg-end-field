@@ -5,6 +5,7 @@ import { buildRuntimeOperatorTemplateFromDraft } from '../../core/services/opera
 import { configuredSkill, resolveCatalogSkillDamage, resolveRuntimeTemplateSkill } from '../../core/services/skillDamageTemplateResolver';
 import { isLegacyOperatorConditionalSkill, resolveOperatorActionBuffs } from '../../core/calculators/operatorConditionalMultiplier';
 import { manualHit } from '../../core/calculators/manualOperatorBuffs';
+import { isLegacyArrowfieldFragility } from '../../core/services/natureBurstBuff';
 import { OFFICIAL_LIBRARY_KEYS } from '../resources/resourceReleaseCore';
 import { AVAILABLE_CATALOG, type CatalogSelection, hasCatalog, latestCatalogVersion, readCatalogItem } from './officialCatalog';
 
@@ -61,18 +62,22 @@ type TimelineCatalogInputs = Pick<TimelineSnapshotPayload, 'officialDataVersion'
   | 'skillButtonTable' | 'characterInputMap' | 'operatorConfigPageCache' | 'allBuffList'>;
 
 export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[] {
+  const buttons = Object.values(payload.skillButtonTable);
+  const usedBuffs = new Set(buttons.flatMap(button => button.selectedBuff || []));
+  const warnings = new Set<string>();
+  if (payload.allBuffList.some(buff => usedBuffs.has(buff.id) && isLegacyArrowfieldFragility(buff))) {
+    warnings.add('箭阵自然爆发易伤沿用旧存档的计算范围。移除后重新挂载的易伤只作用于自然爆发。');
+  }
   const latest = latestCatalogVersion();
   const pinned = payload.officialDataVersion || '';
-  if (!latest) return [];
+  if (!latest) return [...warnings];
   const missingCatalog = Boolean(pinned && !hasCatalog(pinned));
-  if (!missingCatalog && OFFICIAL_LIBRARY_KEYS.every(key => readCatalogItem(key, pinned) === readCatalogItem(key, AVAILABLE_CATALOG))) return [];
-  const warnings = new Set<string>();
+  if (!missingCatalog && OFFICIAL_LIBRARY_KEYS.every(key => readCatalogItem(key, pinned) === readCatalogItem(key, AVAILABLE_CATALOG))) return [...warnings];
   if (missingCatalog) warnings.add('本机缺少这条排轴使用的官方资料版本，部分原值无法核对。');
   const [operators, weapons, equipment, buffs] = OFFICIAL_LIBRARY_KEYS.map(key =>
     ({ old: library(key, pinned, 'old'), next: library(key, AVAILABLE_CATALOG, 'next') }));
   const oldGear = equipmentIndex(equipment.old);
   const newGear = equipmentIndex(equipment.next);
-  const buttons = Object.values(payload.skillButtonTable);
   for (const id of payload.selectedCharacters) {
     const old = row(operators.old[id]);
     const next = row(operators.next[id]);
@@ -136,7 +141,6 @@ export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[
       }
     }
   }
-  const usedBuffs = new Set(buttons.flatMap(button => button.selectedBuff || []));
   const oldEffects = effectIndex(buffs.old);
   const newEffects = effectIndex(buffs.next);
   for (const buff of payload.allBuffList.filter(buff => usedBuffs.has(buff.id))) {

@@ -8,6 +8,7 @@ import { getSelectedCharacterIds } from '../../utils/storage';
 import { getCandidateBuffList } from '../repositories/candidateBuffRepository';
 import { getOperatorConfigPageCache } from '../repositories/operatorConfigRepository';
 import { forcedBurnCards } from './forcedCombustion';
+import { appliesToNatureBurstScope, isNatureBurstAnomaly, isNatureBurstExtraHit } from './natureBurstBuff';
 import {
   buffApplicationKeyOf,
   buildRdpsResolutionContext,
@@ -799,11 +800,12 @@ function buildAnomalyReportHits(
     const baseMultiplierPercent = resolveAnomalyBaseMultiplierPercent(card);
     const levelCoefficient = resolveAnomalyLevelCoefficient(card);
     const elementKey = resolveAnomalyElementKey(card, fallbackElement);
+    const isNatureBurst = isNatureBurstAnomaly(card.key, elementKey);
     const disabledBuffIds = new Set(disabledBuffIdsBySegmentKey[card.id] ?? []);
     const appliedBuffs = ((card.selectedBuffIds?.length ?? 0) === 0
       ? modifierBuffList
       : modifierBuffList.filter((buff) => card.selectedBuffIds.includes(buff.id)))
-      .filter((buff)=>!isMingheSmashBonus(buff)||card.key==='smash')
+      .filter((buff) => appliesToNatureBurstScope(buff, isNatureBurst) && (!isMingheSmashBonus(buff) || card.key === 'smash'))
       .filter((buff) => (
         isSingleHitMultiplierBonusBuff(buff)
           ? singleHitBuffTargetByBuffId[buff.id] === card.id
@@ -900,6 +902,7 @@ function buildAnomalyReportHits(
     const config = buff.extraHitConfig;
     if (buff.extraHitConfig.trigger === 'forcedCombustion') return [];
     const elementKey = config.damageType;
+    const isNatureBurst = isNatureBurstExtraHit(config);
     const stackCount = readExtraHitStackCount(buff, stackCounts);
     const actor = button.characterId ?? '';
     const owner = extraHitPanelOwner(buff, actor);
@@ -919,7 +922,7 @@ function buildAnomalyReportHits(
         ...(disabledBuffIdsBySegmentKey[baseSegmentKey] ?? []),
         ...(disabledBuffIdsBySegmentKey[segmentKey] ?? []),
       ]);
-      const appliedBuffs = modifierBuffList.filter((item) => !isMingheSmashBonus(item)
+      const appliedBuffs = modifierBuffList.filter((item) => appliesToNatureBurstScope(item, isNatureBurst) && !isMingheSmashBonus(item)
         && (!thunder || appliesToThunder(item, actor)) && (!ownerPanel || affectsIndependentOwnerHit(item))).filter((item) => (
         isSingleHitMultiplierBonusBuff(item)
           ? singleHitBuffTargetByBuffId[item.id] === segmentKey
