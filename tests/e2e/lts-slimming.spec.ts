@@ -1229,6 +1229,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await expect(page.getByRole('status')).toHaveText('导入成功');
 
     await openRoute(page, '/data/operators', '基础数据');
+    const draftDocument = await page.evaluate(() => performance.timeOrigin);
     await page.getByRole('button', { name: '新建', exact: true }).click();
     const basicFields = page.locator('.operator-draft-basic-grid');
     await basicFields.getByLabel('名称', { exact: true }).fill('Slim E2E Operator');
@@ -1291,6 +1292,8 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await buffDrawer.getByRole('button', { name: '完成', exact: true }).click();
     await expect(buffPanel.locator('.operator-draft-buff-item').first()).toContainText('Slim E2E Operator Buff');
 
+    expect(await page.evaluate(() => performance.timeOrigin), 'The editor reloaded before the draft was saved').toBe(draftDocument);
+    await expect(basicFields.getByLabel('ID', { exact: true })).toHaveValue('slim-e2e-operator');
     await page.getByRole('button', { name: '保存到本地', exact: true }).click();
 
     const localDrafts = page.getByRole('combobox', { name: '载入本地草稿', exact: true });
