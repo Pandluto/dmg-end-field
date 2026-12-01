@@ -15,7 +15,7 @@ import type {
   MobileRuntimeState,
   MobileTimelineAction,
 } from './model';
-import { buildMobileRuntimeState } from './mobileRuntime';
+import { buildMobileRuntimeState, initializeMobileSkillBuffs } from './mobileRuntime';
 
 const EMPTY_RUNTIME: MobileRuntimeState = {
   operatorSnapshots: {},
@@ -170,11 +170,12 @@ export function useMobileWorkbench(catalog: MobileCatalog) {
   }, []);
 
   const setSlotAction = useCallback((slotId: string, action: MobileTimelineAction) => {
+    const placed = initializeMobileSkillBuffs(action, runtimeResult.state.operatorSnapshots[action.operatorId]);
     setDraft((current) => {
-      const slots=current.slots.map((slot) => slot.id === slotId ? { ...slot, action } : slot);
-      return {...current,slots,updatedAt:Date.now()};
+      const slots = current.slots.map((slot) => slot.id === slotId ? { ...slot, action: placed } : slot);
+      return { ...current, slots, updatedAt: Date.now() };
     });
-  }, []);
+  }, [runtimeResult.state.operatorSnapshots]);
 
   const deleteSlotAction = useCallback((slotId: string) => {
     setDraft((current) => ({

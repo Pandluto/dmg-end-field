@@ -43,6 +43,7 @@ export function storedOperatorBuffMetadata(effect: StoredOperatorBuffMetadata): 
 
 export interface OperatorBuffMetadata extends StoredOperatorBuffMetadata {
   condition?: string;
+  defaultForSkillId?: string;
   levelSourceSkill?: 'A' | 'B' | 'E' | 'Q';
   levels?: Record<string, number>;
 }
@@ -58,6 +59,7 @@ export function normalizeOperatorBuffMetadata(raw: Record<string, unknown>): Ope
   }
   if (raw.manualOperatorCard === true) metadata.manualOperatorCard = true;
   if (typeof raw.condition === 'string' && raw.condition) metadata.condition = raw.condition;
+  if (typeof raw.defaultForSkillId === 'string' && raw.defaultForSkillId.trim()) metadata.defaultForSkillId = raw.defaultForSkillId;
   if (Array.isArray(raw.manualEffects)) {
     const fields = ['multiplier','value','extraHitMultiplier','inkRate','thunderArtsPerPoint','thunderNearbyFactor','smashMultiplier'];
     const rules = raw.manualEffects.filter((rule): rule is ManualOperatorEffect => rule && typeof rule === 'object'

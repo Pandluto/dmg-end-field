@@ -49,13 +49,13 @@ assert.equal(manualHit(airborneHit, 'tifeng', 'skill-A-1', [hunterCard, airborne
 assert.equal(manualHit(airborneHit, 'ally', 'skill-A-5', [hunterCard, airbornePotentialCard]).multiplier, 0.65);
 assert.ok(projectManualOperatorBuffs([hunterCard, airbornePotentialCard], 'tifeng', () => undefined)
   .every(buff => buff.type === undefined && buff.multiplier === undefined));
-const arrowfield = typhoea.skill.effects['tifuluosi-arrowfield-additional-ticks'];
+const arrowfield = typhoea.skill.effects['tifuluosi-arrowfield-ticks-per-hit'];
 assert.equal(arrowfield.maxStacks, 17);
 assert.equal(arrowfield.extraHitConfig.skillType, 'E');
 const arrowfieldBaseHit = official.storage.local['def.operator-editor.library.v1'].tifeng.skills['skill-E-1'].hitMeta.hit2;
 assert.equal(Object.keys(arrowfield.levels).length, 12);
 for (const [rank, multiplier] of Object.entries(arrowfield.levels)) {
-  assert.ok(Math.abs(Number(multiplier) - arrowfieldBaseHit.levels[rank]) < 1e-7);
+  assert.equal(multiplier, arrowfieldBaseHit.perHitLevels[rank]);
 }
 
 const main: SkillButtonBuff = {...card('minghe-thunder',minghe),type:undefined,effectKind:'extraHit',extraHitConfig:{

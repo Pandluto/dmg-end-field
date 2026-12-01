@@ -6,7 +6,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { auditLegacyMcp } from './lib/audit-ake-legacy-mcp.mjs';
 import { auditOperatorValues, readAkeJson } from './lib/audit-ake-operator-values.mjs';
 import { applyBasicAttackCorrections } from './lib/ake-legacy-skill-stages.mjs';
-import { applyTyphoeaArrowfieldCorrection, applyTyphoeaMultiplierCorrections, typhoeaArrowfieldEffectId, typhoeaMultiplierFields } from './lib/ake-typhoea-multiplier-corrections.mjs';
+import { applyTyphoeaArrowfieldCorrection, applyTyphoeaMultiplierCorrections, typhoeaArrowfield, typhoeaMultiplierFields } from './lib/ake-typhoea-multiplier-corrections.mjs';
 import { mingheSprint, sourceValues, skillRanks } from './lib/ake-workbench-effect-audit.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -61,20 +61,23 @@ function auditApprovedChanges(changes, comparison, legacy, candidate, published,
     match('裂天原表单次冲刺系数', JSON.parse(JSON.stringify(projected)), sprintChanges);
     projectedChanges.push(...projected);
   }
-  const typhoeaFields = [...typhoeaMultiplierFields, ['skill', typhoeaArrowfieldEffectId]].map(([group, id]) =>
-    ['storage', 'local', operatorLibrary, 'tifeng', 'buffs', group, 'effects', id]);
-  const arrowfieldLevelField = ['storage', 'local', operatorLibrary, 'tifeng', 'skills', 'skill-E-1', 'hitMeta', 'hit2', 'levels', 'L5'];
-  typhoeaFields.push(arrowfieldLevelField);
+  const { operator: tif, skill: combo, hit: tick, legacyEffect, effect, execution: asset } = typhoeaArrowfield;
+  const typhoeaFields = [...typhoeaMultiplierFields, ['skill', legacyEffect], ['skill', effect]].map(([group, id]) =>
+    ['storage', 'local', operatorLibrary, tif, 'buffs', group, 'effects', id]);
+  const arrowfieldFields = ['levels', 'perHitLevels'].map(key =>
+    ['storage', 'local', operatorLibrary, tif, 'skills', combo, 'hitMeta', tick, key]);
+  typhoeaFields.push(...arrowfieldFields);
   const typhoeaChanges = comparison.differences.filter(entry =>
     typhoeaFields.some(field => isDeepStrictEqual(entry.field.slice(0, field.length), field)));
   if (typhoeaChanges.length) {
     const projected = structuredClone(published.archive);
     const raw = readAkeJson(path.join(ake, 'PotentialTalentEffectTable.json'));
     applyTyphoeaMultiplierCorrections(projected, raw);
-    if (typhoeaChanges.some(entry => entry.field.includes(typhoeaArrowfieldEffectId) || isDeepStrictEqual(entry.field, arrowfieldLevelField))) {
+    if (typhoeaChanges.some(entry => entry.field.includes(effect) || entry.field.includes(legacyEffect) ||
+        arrowfieldFields.some(field => isDeepStrictEqual(entry.field.slice(0, field.length), field)))) {
       if (!execution) throw new Error('审计野棘丛生箭阵追加跳数需要 --execution。');
       const skillPatches = readAkeJson(path.join(ake, 'SkillPatchTable.json'));
-      const arrowfield = readAkeJson(path.join(execution, 'SkillData', 'chr_0034_typhoea_combo_persistentdamage.json'));
+      const arrowfield = readAkeJson(path.join(execution, 'SkillData', `${asset}.json`));
       applyTyphoeaArrowfieldCorrection(projected, skillPatches, arrowfield);
     }
     const changes = [];

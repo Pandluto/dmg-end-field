@@ -632,6 +632,7 @@ test('candidate browser behavior regression', async ({ context, page }) => {
     await expect(importedEntry).toBeVisible();
     await page.reload();
     await expect(importedEntry).toBeVisible();
+    await expect(savedGroupRow).toBeVisible();
 
     const importedGroupRow = page.locator('.buff-sheet-explorer-row').filter({ hasText: 'Slim Imported Buff' });
     const cancelBox = await savedGroupRow.boundingBox();

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "packageId": "dmg-end-field-image-pack",
-  "version": "20261201.011705.1fbea819a3b4",
-  "releaseVersion": "20261201.011705.7ec4ad984083",
-  "generatedAt": "2026-11-30T17:17:05.930Z",
-  "releaseTag": "20261201.011705.7ec4ad984083",
+  "version": "20261201.121118.1fbea819a3b4",
+  "releaseVersion": "20261201.121118.2bb197a2edf2",
+  "generatedAt": "2026-12-01T04:11:18.964Z",
+  "releaseTag": "20261201.121118.2bb197a2edf2",
   "publicBasePath": "assets/images",
   "files": [
     {
@@ -3050,46 +3050,46 @@
   ],
   "totalBytes": 48015014,
   "archive": {
-    "path": "resources/releases/20261201.011705.7ec4ad984083/images/assets-20261201.011705.1fbea819a3b4-full.zip",
-    "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip",
+    "path": "resources/releases/20261201.121118.2bb197a2edf2/images/assets-20261201.121118.1fbea819a3b4-full.zip",
+    "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip",
     "sha256": "c9b3f4a1174561b723a03d595cb15807e8b65a512ef6701ddc9e09d0443eaf09",
     "size": 21250580,
     "parts": [
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-001",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-001",
         "sha256": "fd6d89fc96e9b2634b96a1486c653c8e31230a0b17d0a9db4531111d6062dfea",
         "size": 4194304,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-001"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-001"
       },
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-002",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-002",
         "sha256": "9856e2a0401928239f0dd1d9523e02282211e472deccffdced8a23ac961bd971",
         "size": 4194304,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-002"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-002"
       },
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-003",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-003",
         "sha256": "868c6041d8b6cebda55c575fad79055c8e8ee218b2251083c67b5fcf5493c6c2",
         "size": 4194304,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-003"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-003"
       },
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-004",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-004",
         "sha256": "6f06fbeb612a1d791d7fb99d17987b34342549a31fd27456ecec55acf5124ed3",
         "size": 4194304,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-004"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-004"
       },
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-005",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-005",
         "sha256": "09ecff74031d181f1abdc905c411c398229a1175dfd5c136fea31fa186125239",
         "size": 4194304,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-005"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-005"
       },
       {
-        "path": "resources/releases/20261201.011705.7ec4ad984083/packages/assets-20261201.011705.1fbea819a3b4-full.zip.part-006",
+        "path": "resources/releases/20261201.121118.2bb197a2edf2/packages/assets-20261201.121118.1fbea819a3b4-full.zip.part-006",
         "sha256": "4a40a1f3737d0656f95463876b2cb82663d9da27b2889cc75b9bdcff3008617c",
         "size": 279060,
-        "fileName": "assets-20261201.011705.1fbea819a3b4-full.zip.part-006"
+        "fileName": "assets-20261201.121118.1fbea819a3b4-full.zip.part-006"
       }
     ]
   }

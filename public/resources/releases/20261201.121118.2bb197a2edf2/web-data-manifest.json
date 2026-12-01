@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "packageId": "dmg-end-field-core-data",
+  "version": "20261201.121118.47e89be0",
+  "releaseVersion": "20261201.121118.2bb197a2edf2",
+  "generatedAt": "2026-12-01T04:11:18.964Z",
+  "summary": {
+    "operators": 36,
+    "weapons": 86,
+    "images": 608
+  },
+  "files": [
+    {
+      "path": "data/default-local-data.json",
+      "sha256": "47e89be09de18306b7902986621cf1964cb0cb27b034036703b8a6d90a778d1f",
+      "size": 6971660,
+      "downloadPath": "resources/releases/20261201.121118.2bb197a2edf2/data/default-local-data.json"
+    }
+  ],
+  "totalBytes": 6971660
+}

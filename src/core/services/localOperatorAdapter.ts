@@ -197,6 +197,7 @@ export function adaptRuntimeTemplateToLegacyCharacter(
       displayName: hit.displayName,
       multiplier: hit.multiplier,
       levels: hit.levels,
+      perHitLevels: hit.perHitLevels,
       levelSourceType: hit.levelSourceType,
       element: hit.element,
       skillType: hit.skillType,

@@ -743,7 +743,8 @@ export function SkillButtonComponent({
   const loadResolvedTemplate = useCallback(() => {
     const facts = getSkillButtonById(button.id)?.combatFacts;
     const manualAction = Boolean(facts?.manualOperatorBuffs || activeManualCard);
-    const template = resolveSkillDamageTemplate(button, facts?.mingheSprintHits, legacyConditionalActionPresent, manualAction);
+    const template = resolveSkillDamageTemplate(button, facts?.mingheSprintHits, legacyConditionalActionPresent,
+      manualAction, facts?.currentPeriodicDamage);
     if (!template) {
       setResolvedTemplate(null);
       return;

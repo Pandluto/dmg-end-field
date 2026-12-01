@@ -2,11 +2,11 @@
   "type": "dmg.resource-channel.v1",
   "schemaVersion": 1,
   "channel": "stable",
-  "releaseVersion": "20261201.011705.7ec4ad984083",
-  "publishedAt": "2026-11-30T17:17:05.930Z",
+  "releaseVersion": "20261201.121118.2bb197a2edf2",
+  "publishedAt": "2026-12-01T04:11:18.964Z",
   "releaseManifest": {
-    "path": "resources/releases/20261201.011705.7ec4ad984083/resource-release-manifest.json",
-    "sha256": "4e56b329d680b2b267fd5689cef0a18d2fe227aded2e2247fc78865b446bb614",
+    "path": "resources/releases/20261201.121118.2bb197a2edf2/resource-release-manifest.json",
+    "sha256": "0ceb2efcffafd61f5ead4b07157d82d7856d3d7e0d95269943d680436c2f9ac0",
     "size": 124476
   }
 }

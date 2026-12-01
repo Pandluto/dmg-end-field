@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reconcileRelease } from './lib/pipeline-reconcile.mjs';
+import { auditArrowfieldTicks, reconcileRelease } from './lib/pipeline-reconcile.mjs';
+import { applyTyphoeaArrowfieldCorrection, readTyphoeaArrowfield, typhoeaArrowfield } from './lib/ake-typhoea-multiplier-corrections.mjs';
 import { evaluateTerms, sourceValues } from './lib/ake-workbench-effect-audit.mjs';
 import { weaponEffectMappings } from './data/ake-workbench-effect-mappings.mjs';
 
@@ -37,6 +38,37 @@ test('wrong reference release fails even when resource IDs match', async () => {
   const result = await reconcileRelease({ version, archive, generated, published });
   assert.equal(result.ok, false);
   assert.equal(result.issues[0].code, 'reference-version');
+});
+
+test('periodic damage uses the execution divisor and blocks the old full multiplier on each tick', () => {
+  const { operator, source, field, skill, hit, effect, legacyEffect } = typhoeaArrowfield;
+  const patches = { [source]: { SkillPatchDataBundle: Array.from({ length: 12 }, (_, i) => ({
+    level: i + 1, blackboard: [{ key: field, value: (i + 1) / 12 }],
+  })) } };
+  const execution = { actionGroupData: { timelineActions: [{ _sequenceActionData: { actionData: [
+    { isEnable: true, $type: 'SimpleCalcBBAction', key: field, operation: 'Divide',
+      value1: { useBlackboardKey: true, blackboardKey: field }, value2: { useBlackboardKey: false, value: 18 } },
+    { isEnable: true, $type: 'ChannelingAction', maxCountPerTarget: 18, triggerInterval: 1 / 3,
+      actionOnTick: { actionData: [{ isEnable: true, damageUnits: [{ atkScale: { useBlackboardKey: true, blackboardKey: field } }] }] } },
+  ] } }] } };
+  const row = { name: '提弗洛斯', skills: { [skill]: { hitMeta: { [hit]: { levels: { M3: 1 } } } } },
+    buffs: { skill: { effects: { [legacyEffect]: {} } } } };
+  const candidate = { storage: { local: { 'def.operator-editor.library.v1': { [operator]: row } } } };
+  assert.ok(auditArrowfieldTicks(row, patches, execution).issues.some(issue => issue.code === 'periodic-tick-total'));
+  applyTyphoeaArrowfieldCorrection(candidate, patches, execution);
+  assert.deepEqual(auditArrowfieldTicks(row, patches, execution), { ranks: 12, issues: [] });
+  assert.equal(row.buffs.skill.effects[legacyEffect], undefined);
+  assert.equal(row.buffs.skill.effects[effect].maxStacks, 17);
+  const first = row.skills[skill].hitMeta[hit];
+  first.perHitLevels = { ...first.perHitLevels, M3: 1 };
+  assert.deepEqual(auditArrowfieldTicks(row, patches, execution).issues, [{
+    code: 'periodic-tick-total', item: row.name, field: '野棘丛生 / M3', publicValue: 1, packageValue: { firstTotal: 18, addedTotal: 1 },
+  }]);
+  const actions = execution.actionGroupData.timelineActions[0]._sequenceActionData.actionData;
+  actions[0].value2.value = actions[1].maxCountPerTarget = 12;
+  assert.equal(readTyphoeaArrowfield(patches, execution).levels.M3, 1 / 12);
+  actions[0].value2.useBlackboardKey = true;
+  assert.throws(() => readTyphoeaArrowfield(patches, execution), /单跳除数/);
 });
 
 test('changed public multiplier reports the exact item and both values', async () => {

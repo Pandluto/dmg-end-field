@@ -17,13 +17,15 @@ import { synchronizeTimelineButtonBuffMirrors } from '../domain/timelineButtonBu
 import {
   getSkillButtonById,
   getSkillButtonTable,
+  getBuffById,
   setSkillButtonTable,
   upsertSkillButton,
   removeSkillButtonById,
   saveTimelineData as saveTimelineRepo,
   loadTimelineData as loadTimelineRepo,
 } from '../repositories';
-import { cleanupBuffsOnButtonRemove, recomputeSkillButtonPanel } from './buffService';
+import { addBuffToButton, cleanupBuffsOnButtonRemove, recomputeSkillButtonPanel } from './buffService';
+import { buildDefaultSkillBuffCandidates } from './operatorConfigCandidateBuffService';
 import { isMigratedUltimate } from './legacyRotationNotice';
 
 /**
@@ -299,6 +301,21 @@ export function ensureTimelineDataConsistency(
   return normalizedTimelineData;
 }
 
+function mountDefaultSkillBuffs(button: PersistedSkillButton): PersistedSkillButton {
+  const candidates = buildDefaultSkillBuffCandidates(button.characterId || button.characterName, button.runtimeSkillId);
+  if (candidates.length && !button.combatFacts?.currentPeriodicDamage) {
+    upsertSkillButton({ ...button, combatFacts: { ...button.combatFacts, currentPeriodicDamage: true } });
+  }
+  const existing = new Set(button.selectedBuff.map(id => getBuffById(id)?.name));
+  const defaults = candidates.filter(candidate => !existing.has(candidate.name));
+  if (!defaults.length) {
+    recomputeSkillButtonPanel(button.id);
+    return getSkillButtonById(button.id) ?? button;
+  }
+  for (const candidate of defaults) addBuffToButton(button.id, { ...candidate, refCount: 1 });
+  return getSkillButtonById(button.id) ?? button;
+}
+
 /**
  * 添加技能按钮
  * 同时写入 timeline.data 和 skill-button 总表
@@ -339,7 +356,8 @@ export function addSkillButton(
     updatedAt: Date.now(),
   };
   upsertSkillButton(persistedButton);
-  recomputeSkillButtonPanel(buttonId);
+  const placed = mountDefaultSkillBuffs(persistedButton);
+  if (placed.selectedBuff.length) newButton.buffIds = placed.selectedBuff;
 
   // 更新 timelineData
   const newTimelineData: TimelineData = {
@@ -699,7 +717,11 @@ export function updateSkillButtonType(
       updatedAt: Date.now(),
     };
     upsertSkillButton(updatedPersistedButton);
-    recomputeSkillButtonPanel(buttonId);
+    if (existingPersistedButton.runtimeSkillId !== nextRuntimeSkillId) {
+      updatedPersistedButton = mountDefaultSkillBuffs(updatedPersistedButton);
+    } else {
+      recomputeSkillButtonPanel(buttonId);
+    }
   }
 
   // 3. 更新 timelineData
@@ -710,6 +732,7 @@ export function updateSkillButtonType(
     skillDisplayName: nextSkillDisplayName,
     skillIconUrl: nextSkillIconUrl,
     customHits: nextCustomHits,
+    ...(updatedPersistedButton && { buffIds: updatedPersistedButton.selectedBuff }),
   };
 
   const newTimelineData: TimelineData = {

@@ -1015,7 +1015,8 @@ function resolveButtonInputs(
   const rawCards = getButtonBuffs(button);
   const activeCards = rawCards.filter((card) => !disabledIds.has(card.id));
   const manualAction = Boolean(button.combatFacts?.manualOperatorBuffs || activeCards.some((card) => card.manualOperatorCard));
-  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton, button.combatFacts?.mingheSprintHits, legacyConditionalActionPresent, manualAction);
+  const resolvedTemplate = resolveSkillDamageTemplate(runtimeButton, button.combatFacts?.mingheSprintHits,
+    legacyConditionalActionPresent, manualAction, button.combatFacts?.currentPeriodicDamage);
   const characterConfig = getCharacterConfig(button.characterId || button.characterName);
   const damageBonus = characterConfig?.infoSnap ?? EMPTY_DAMAGE_BONUS;
   const snapshot = characterConfig?.panelSnapshot;

@@ -2,7 +2,11 @@ import { skillRanks, sourceValues } from './ake-workbench-effect-audit.mjs';
 
 const operatorLibrary = 'def.operator-editor.library.v1';
 const airborneSkills = ['skill-A-2', 'skill-A-5', 'skill-A-6'];
-export const typhoeaArrowfieldEffectId = 'tifuluosi-arrowfield-additional-ticks';
+export const typhoeaArrowfield = {
+  operator: 'tifeng', skill: 'skill-E-1', hit: 'hit2', source: 'chr_0034_typhoea_combo_skill',
+  execution: 'chr_0034_typhoea_combo_persistentdamage', field: 'atk_scale_persistent',
+  legacyEffect: 'tifuluosi-arrowfield-additional-ticks', effect: 'tifuluosi-arrowfield-ticks-per-hit',
+};
 
 export const typhoeaMultiplierFields = [
   ['talent', 'tifuluosi-hunter-arrow-multiplier', 'talent_1_3', 'atk_scale_enhence'],
@@ -28,29 +32,47 @@ export function applyTyphoeaMultiplierCorrections(archive, source) {
   }
 }
 
-export function applyTyphoeaArrowfieldCorrection(archive, skillPatches, execution) {
-  const channel = execution.actionGroupData.timelineActions.flatMap(group => group._sequenceActionData?.actionData ?? [])
-    .find(action => action.isEnable && action.$type?.includes('ChannelingAction') &&
-      action.actionOnTick?.actionData?.some(tick => tick.isEnable && tick.damageUnits?.some(unit =>
-        unit.atkScale?.blackboardKey === 'atk_scale_persistent')));
-  if (!Number.isInteger(channel?.maxCountPerTarget) || channel.maxCountPerTarget < 2) {
-    throw new Error('野棘丛生缺少箭阵持续伤害的单目标命中上限。');
+export function readTyphoeaArrowfield(skillPatches, execution) {
+  const { source, field } = typhoeaArrowfield;
+  const actions = (execution?.actionGroupData?.timelineActions ?? []).flatMap(group => group._sequenceActionData?.actionData ?? []);
+  const [channel, ...otherChannels] = actions.filter(action => action.isEnable && action.$type?.includes('ChannelingAction') &&
+    action.actionOnTick?.actionData?.some(tick => tick.isEnable && tick.damageUnits?.some(unit =>
+      unit.atkScale?.useBlackboardKey && unit.atkScale.blackboardKey === field)));
+  const previousActions = actions.slice(0, actions.indexOf(channel));
+  const [divide, ...otherWrites] = previousActions.filter(action => action.isEnable && action.key === field);
+  const divisor = divide?.value2?.value;
+  const maxTicks = channel?.maxCountPerTarget;
+  const interval = channel?.triggerInterval;
+  if (!divide?.$type?.includes('SimpleCalcBBAction') || divide.operation !== 'Divide' ||
+      !divide.value1?.useBlackboardKey || divide.value1.blackboardKey !== field || divide.value2?.useBlackboardKey !== false ||
+      otherWrites.length || otherChannels.length || !Number.isInteger(divisor) || divisor < 2 || divisor !== maxTicks ||
+      !Number.isFinite(interval) || interval <= 0) {
+    throw new Error('野棘丛生执行数据的单跳除数、命中上限或间隔无法确认。');
   }
-  const levels = Object.fromEntries(skillRanks.map((rank, index) => [rank,
-    sourceValues(skillPatches, 'chr_0034_typhoea_combo_skill', index + 1).atk_scale_persistent]));
-  if (!Object.values(levels).every(value => Number.isFinite(value) && value > 0)) {
+  const totals = Object.fromEntries(skillRanks.map((rank, index) => [rank, sourceValues(skillPatches, source, index + 1)[field]]));
+  if (!Object.values(totals).every(value => Number.isFinite(value) && value > 0)) {
     throw new Error('野棘丛生缺少箭阵持续伤害的逐档原表倍率。');
   }
-  const id = typhoeaArrowfieldEffectId;
+  const levels = Object.fromEntries(Object.entries(totals).map(([rank, total]) => [rank, total / divisor]));
+  return { divisor, maxTicks, interval, totals, levels };
+}
+
+export function applyTyphoeaArrowfieldCorrection(archive, skillPatches, execution) {
+  const { operator, skill, hit, legacyEffect, effect: id } = typhoeaArrowfield;
+  const { maxTicks, interval, totals, levels } = readTyphoeaArrowfield(skillPatches, execution);
   const effect = {
     effectId: id, name: '野棘丛生·箭阵追加跳数', schemaVersion: 2, type: '', effectKind: 'extraHit',
-    category: 'countable', valueMode: 'fixed', unit: 'multiplier', levelSourceSkill: 'E', levels,
-    maxStacks: channel.maxCountPerTarget - 1,
-    description: '箭阵对单目标每秒约命中三次，最多十八次。野棘丛生已有首跳，这个效果只计之后实际命中的跳数。',
+    category: 'countable', valueMode: 'fixed', unit: 'multiplier', levelSourceSkill: 'E', levels, defaultForSkillId: skill,
+    maxStacks: maxTicks - 1,
+    description: `箭阵对单目标约每 ${Number(interval.toFixed(3))} 秒一跳，最多 ${maxTicks} 跳。连携含首跳，追加跳数可按实际命中调整。`,
     extraHitConfig: { key: id, damageType: 'nature', skillType: 'E', baseMultiplier: levels.M3,
       imbalanceValue: 0, cooldownSeconds: 0, trigger: 'skillCast', formulaMode: 'inherited' },
   };
-  const operator = archive.storage.local[operatorLibrary].tifeng;
-  operator.buffs.skill.effects[id] = effect;
-  operator.skills['skill-E-1'].hitMeta.hit2.levels.L5 = Number(levels.L5.toFixed(7));
+  const draft = archive.storage.local[operatorLibrary][operator];
+  delete draft.buffs.skill.effects[legacyEffect];
+  draft.buffs.skill.effects[id] = effect;
+  const initialTick = draft.skills[skill].hitMeta[hit];
+  // Old cards used the full multiplier as their first line, including unversioned saves.
+  initialTick.levels.L5 = Number(totals.L5.toFixed(7));
+  initialTick.perHitLevels = levels;
 }

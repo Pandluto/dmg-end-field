@@ -34,6 +34,7 @@ function normalizeHits(
   }>,
   levels: CharacterInputConfig['skillLevels'] | undefined,
   description?: string,
+  usePeriodicTick = false,
 ): ResolvedSkillDamageTemplate {
   return {
     characterId: button.characterId,
@@ -47,7 +48,7 @@ function normalizeHits(
       return {
         key: hit.key,
         displayName: hit.displayName,
-        multiplier: resolveHitMultiplier(hit, level),
+        multiplier: (usePeriodicTick ? hit.perHitLevels?.[level] : undefined) ?? resolveHitMultiplier(hit, level),
         perHitMultiplier: hit.perHitLevels?.[level],
         element: (hit.element ?? button.element ?? 'physical') as ResolvedHitTemplate['element'],
         skillType: hit.skillType,
@@ -123,17 +124,18 @@ export function resolveSkillDamageTemplate(
   mingheSprintHits?: number,
   legacyConditionalActionPresent = false,
   manualAction = false,
+  usePeriodicTick = false,
 ): ResolvedSkillDamageTemplate | null {
   const version = timelineCatalogVersion();
   return resolveCatalogSkillDamage(button, getRuntimeOperatorTemplateById(button.characterId),
     getCharacterInput(button.characterId), Boolean(version && !hasCatalog(version)),
-    legacyConditionalActionPresent, manualAction, mingheSprintHits);
+    legacyConditionalActionPresent, manualAction, mingheSprintHits, usePeriodicTick);
 }
 
 // Calculation and compatibility checks must resolve the same aliases, levels and potential rules.
 export function resolveCatalogSkillDamage(button: DamageButton, template: RuntimeOperatorTemplate | null,
   input: CharacterInputConfig | null | undefined, missingCatalog: boolean,
-  legacyConditionalActionPresent: boolean, manualAction: boolean, mingheSprintHits?: number,
+  legacyConditionalActionPresent: boolean, manualAction: boolean, mingheSprintHits?: number, usePeriodicTick = false,
 ): ResolvedSkillDamageTemplate | null {
   const runtimeSkillId = button.runtimeSkillId ?? `${button.characterId}-${button.skillType}`;
   const displayName = button.skillDisplayName ?? button.skillType;
@@ -143,7 +145,7 @@ export function resolveCatalogSkillDamage(button: DamageButton, template: Runtim
     const hits = missingCatalog && saved?.length && saved.every(hit => hit.levels && Object.keys(hit.levels).length)
       ? saved : runtimeSkill.hits;
     const resolved = normalizeHits(button, runtimeSkill.id, runtimeSkill.displayName || displayName,
-      hits, input?.skillLevels, runtimeSkill.description);
+      hits, input?.skillLevels, runtimeSkill.description, usePeriodicTick);
     return {
       ...resolved,
       hits: resolveOperatorActionHits(resolved.hits, configuredSkill(button.characterId, runtimeSkill.id,
@@ -152,7 +154,7 @@ export function resolveCatalogSkillDamage(button: DamageButton, template: Runtim
   }
 
   if (button.customHits && button.customHits.length > 0) {
-    return normalizeHits(button, runtimeSkillId, displayName, button.customHits, input?.skillLevels);
+    return normalizeHits(button, runtimeSkillId, displayName, button.customHits, input?.skillLevels, undefined, usePeriodicTick);
   }
 
   console.warn(

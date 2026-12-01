@@ -5,6 +5,7 @@ import { findEffectBlocks } from '../effect-knowledge-format.mjs';
 import { equipmentAffixSource } from './ake-equipment-values.mjs';
 import { fixedGearEffectMappings, gearDescriptionEffects, weaponEffectMappings } from '../data/ake-workbench-effect-mappings.mjs';
 import { auditMappedEffects, mingheSprint, sourceValues, weaponRanks } from './ake-workbench-effect-audit.mjs';
+import { readTyphoeaArrowfield, typhoeaArrowfield } from './ake-typhoea-multiplier-corrections.mjs';
 
 const prefix = '/api/ai/v1/';
 const collections = {
@@ -58,7 +59,39 @@ async function sourceEffects(docs, group, name) {
   }));
 }
 
-export async function reconcileRelease({ version, archive, published, generated, docs, equipmentSources = new Map(), skillPatches }) {
+export function auditArrowfieldTicks(tifeng, skillPatches, arrowfieldExecution) {
+  const { skill: combo, hit: arrowfieldHit, effect: tickEffect } = typhoeaArrowfield;
+  const fieldEffect = tifeng?.buffs?.skill?.effects?.[tickEffect];
+  const issues = [];
+  let ranks = 0;
+  const diff = (code, item, field, publicValue, packageValue) => issues.push({ code, item, field, publicValue, packageValue });
+  if (tifeng && skillPatches) {
+    if (!arrowfieldExecution) {
+      diff('periodic-execution', tifeng.name, '野棘丛生', '箭阵执行数据', null);
+    } else {
+      const { totals, maxTicks } = readTyphoeaArrowfield(skillPatches, arrowfieldExecution);
+      const first = tifeng.skills?.[combo]?.hitMeta?.[arrowfieldHit]?.perHitLevels;
+      const added = fieldEffect?.levels;
+      const cap = fieldEffect?.maxStacks;
+      ranks = Object.keys(totals).length;
+      if (cap !== maxTicks - 1 || fieldEffect?.defaultForSkillId !== combo || fieldEffect?.levelSourceSkill !== 'E' ||
+          fieldEffect?.category !== 'countable' || fieldEffect?.effectKind !== 'extraHit' || !equal(fieldEffect?.extraHitConfig?.baseMultiplier, added?.M3)) {
+        diff('periodic-tick-config', tifeng.name, '野棘丛生 / 默认追加跳数', maxTicks - 1, cap ?? null);
+      }
+      for (const [rank, total] of Object.entries(totals)) {
+        const firstTotal = first?.[rank] * maxTicks;
+        const addedTotal = added?.[rank] * maxTicks;
+        if (!sameSourceRanks([total, total], [firstTotal, addedTotal])) {
+          diff('periodic-tick-total', tifeng.name, `野棘丛生 / ${rank}`, total,
+            { firstTotal: Number.isFinite(firstTotal) ? firstTotal : null, addedTotal: Number.isFinite(addedTotal) ? addedTotal : null });
+        }
+      }
+    }
+  }
+  return { ranks, issues };
+}
+
+export async function reconcileRelease({ version, archive, published, generated, docs, equipmentSources = new Map(), skillPatches, arrowfieldExecution }) {
   const issues = [];
   const coverage = { operators: 0, operatorSkillRows: 0, weapons: 0, weaponRankValues: 0, 'gear-sets': 0, equipmentPieces: 0, equipmentRankValues: 0, setEffects: 0 };
   const sourceOnly = [];
@@ -67,6 +100,12 @@ export async function reconcileRelease({ version, archive, published, generated,
   const descriptionOnly = (item, field, publicValue, packageValue, reason, sourceKey) =>
     sourceOnly.push({ kind: '说明项', item, field, publicValue, packageValue, reason, sourceKey });
   const diff = (code, item, field, publicValue, packageValue) => issues.push({ code, item, field, publicValue, packageValue });
+  const { operator: tif, skill: combo, hit: arrowfieldHit, effect: tickEffect } = typhoeaArrowfield;
+  const tifeng = archive.storage.local[collections.operators][tif];
+  const fieldEffect = tifeng?.buffs?.skill?.effects?.[tickEffect];
+  const periodic = auditArrowfieldTicks(tifeng, skillPatches, arrowfieldExecution);
+  if (periodic.ranks) coverage.periodicSkillRanks = periodic.ranks;
+  issues.push(...periodic.issues);
   const manifest = published.get(`${prefix}manifest.json`);
   if (manifest?.officialResourceVersion !== version) diff('reference-version', 'manifest.json', 'officialResourceVersion', manifest?.officialResourceVersion ?? null, version);
   const sameVersion = manifest?.officialResourceVersion === version;
@@ -107,7 +146,9 @@ export async function reconcileRelease({ version, archive, published, generated,
         for (const skill of publicItem.skills) {
           const type = /^[ABEQ]/.exec(skill.name)?.[0];
           const matching = Object.values(row.skills).filter(candidate => candidate.buttonType === type && skill.buttons.includes(candidate.displayName));
-          const options = matching.map(candidate => Object.values(candidate.hitMeta ?? {}).map(hit => hit.levels?.M3));
+          const options = matching.map(candidate => Object.entries(candidate.hitMeta ?? {}).map(([key, hit]) =>
+            id === tif && candidate === row.skills[combo] && key === arrowfieldHit && Number.isInteger(fieldEffect?.maxStacks)
+              ? hit.perHitLevels?.M3 * (fieldEffect.maxStacks + 1) : hit.levels?.M3));
           const [primary, ...additional] = skill.multipliers.split('；').map(numbers);
           coverage.operatorSkillRows++;
           const matchesPrimary = options.some(values => primary.length ? same(primary, values) : values.every(value => value === 0));

@@ -4,6 +4,7 @@ import type { BuffEffectKind, BuffExtraHitConfig, BuffMultiplier, CandidateBuff 
 import { getCandidateBuffList, getOperatorConfigPageCache, setCandidateBuffList } from '../repositories';
 import { resolvePublicPath } from '../../utils/assetResolver';
 import { readCatalogItem } from '../../platform/data/officialCatalog';
+import { getRuntimeOperatorTemplateById } from '../../utils/storage';
 import { normalizeExtraHitConfig } from './buffExtraHit';
 import { normalizeStoredBuffDefinition } from './buffStorageNormalization';
 
@@ -141,7 +142,7 @@ function buildSnapshotCandidateBase(snapshot: ConfigSnapshot): Pick<CandidateBuf
 }
 
 function buildOperatorBuffCandidate(
-  snapshot: ConfigSnapshot,
+  owner: Pick<ConfigSnapshot['operator'], 'id' | 'name'>,
   groupKey: 'talent' | 'potential' | 'skill',
   effectKey: string,
   effect: ConfigSnapshot['operator']['buffs'][typeof groupKey]['effects'][string]
@@ -158,15 +159,15 @@ function buildOperatorBuffCandidate(
   if (effectKind === 'modifier' && category === 'passive' && !normalizedEffect.multiplier) return null;
   const type = normalizeBuffTypeKey(normalizedEffect.type || '');
   if (effectKind === 'modifier' && !type) return null;
-  const sourceName = snapshot.operator.name || snapshot.operator.id;
+  const sourceName = owner.name || owner.id;
   return {
     origin: 'operatorStudio',
     ownerBuffDomain: 'operator',
-    ownerCharacterId: snapshot.operator.id,
+    ownerCharacterId: owner.id,
     ownerBuffGroup: groupKey,
     ...storedOperatorBuffMetadata(normalizedEffect),
     displayName: normalizedEffect.name || effectKey,
-    name: `operator-studio:${snapshot.operator.id}:${groupKey}:${normalizedEffect.effectId || effectKey}`,
+    name: `operator-studio:${owner.id}:${groupKey}:${normalizedEffect.effectId || effectKey}`,
     level: groupKey,
     value: effectKind === 'extraHit' ? undefined : normalizedEffect.value,
     type: effectKind === 'extraHit' ? undefined : type,
@@ -198,9 +199,20 @@ export function buildSnapshotOperatorCandidateBuffs(snapshot: ConfigSnapshot): C
   };
   return (['talent', 'potential', 'skill'] as const).flatMap((groupKey) => (
     Object.entries(buffs[groupKey]?.effects || {})
-      .map(([effectKey, effect]) => buildOperatorBuffCandidate(snapshot, groupKey, effectKey, effect))
+      .map(([effectKey, effect]) => buildOperatorBuffCandidate(snapshot.operator, groupKey, effectKey, effect))
       .filter((buff): buff is CandidateBuff => Boolean(buff))
   ));
+}
+
+export function buildDefaultSkillBuffCandidates(characterId: string, runtimeSkillId: string | undefined): CandidateBuff[] {
+  if (!runtimeSkillId) return [];
+  const owner = getRuntimeOperatorTemplateById(characterId);
+  if (!owner?.buffs) return [];
+  return Object.entries(owner.buffs.skill.effects).flatMap(([key, effect]) => {
+    if (effect.defaultForSkillId !== runtimeSkillId) return [];
+    const candidate = buildOperatorBuffCandidate(owner, 'skill', key, effect);
+    return candidate ? [candidate] : [];
+  });
 }
 
 function buildWeaponDetailCandidate(snapshot: ConfigSnapshot, detail: WeaponSkillDetail, index: number): CandidateBuff | null {

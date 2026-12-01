@@ -122,6 +122,7 @@ function normalizeCustomHits(value: unknown): SandboxSkillHit[] {
     displayName: String(hit.displayName),
     multiplier: Number(hit.multiplier),
     ...(isRecord(hit.levels) ? { levels: normalizeNumberMap(hit.levels) } : {}),
+    ...(isRecord(hit.perHitLevels) ? { perHitLevels: normalizeNumberMap(hit.perHitLevels) } : {}),
     ...(skillTypes.has(String(hit.levelSourceType)) ? { levelSourceType: hit.levelSourceType as SandboxSkillHit['skillType'] } : {}),
     element: hit.element as SandboxSkillHit['element'],
     skillType: hit.skillType as SandboxSkillHit['skillType'],

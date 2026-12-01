@@ -235,13 +235,14 @@ export function resolveMobileSkillTemplate(
   const levelKey = config.skillLevels[action.skillType] ?? 'M3';
   const hitDefinitions = action.customHits ?? sandboxSkill?.customHits;
   const legacySkill = legacySkillForType(character, action.skillType);
-  const hits = hitDefinitions?.map((hit) => ({
-    key: hit.key,
-    displayName: hit.displayName,
-    multiplier: hit.levels?.[config.skillLevels[hit.levelSourceType ?? hit.skillType] ?? levelKey] ?? hit.multiplier,
-    element: hit.element,
-    skillType: hit.skillType,
-  })) ?? buildLegacyHits(legacySkill, action.skillType, character, levelKey);
+  const hits = hitDefinitions?.map((hit) => {
+    const level = config.skillLevels[hit.levelSourceType ?? hit.skillType] ?? levelKey;
+    return {
+      key: hit.key, displayName: hit.displayName, element: hit.element, skillType: hit.skillType,
+      multiplier: (action.combatFacts?.currentPeriodicDamage ? hit.perHitLevels?.[level] : undefined)
+        ?? hit.levels?.[level] ?? hit.multiplier,
+    };
+  }) ?? buildLegacyHits(legacySkill, action.skillType, character, levelKey);
   const runtimeSkillId = action.runtimeSkillId || `${character.id}-${action.skillType}`;
 
   return {
@@ -604,10 +605,12 @@ function readRawDescription(raw: unknown): string | undefined {
 
 function buildMobileConfigCandidateBuffs(
   snapshots: Record<string, ConfigSnapshot>,
+  defaultForSkillId?: string,
 ): SkillButtonBuff[] {
   return Object.values(snapshots).flatMap((snapshot) => {
     const operatorBuffs = (['talent', 'potential', 'skill'] as const).flatMap((groupKey) => (
       Object.entries(snapshot.operator.buffs[groupKey]?.effects ?? {}).flatMap(([effectKey, effect]) => {
+        if (defaultForSkillId && (groupKey !== 'skill' || effect.defaultForSkillId !== defaultForSkillId)) return [];
         if (effect.category === 'passive' || effect.category === 'positive') return [];
         return [{
           schemaVersion: 2,
@@ -636,6 +639,8 @@ function buildMobileConfigCandidateBuffs(
         } satisfies SkillButtonBuff];
       })
     ));
+
+    if (defaultForSkillId) return operatorBuffs;
 
     const weaponBuffs = snapshot.weapon.skills.skill3.effects.flatMap((effect, index) => {
       if (effect.category === 'passive' || !snapshot.weapon.id) return [];
@@ -705,6 +710,20 @@ function buildAvailableBuffs(
     seen.add(buff.id);
     return true;
   });
+}
+
+export function initializeMobileSkillBuffs(action: MobileTimelineAction, snapshot: ConfigSnapshot | undefined): MobileTimelineAction {
+  if (!snapshot || !action.runtimeSkillId) return action;
+  const defaults = buildMobileConfigCandidateBuffs({ [action.operatorId]: snapshot }, action.runtimeSkillId)
+    .filter(buff => !action.buffs.some(existing => existing.id === buff.id));
+  if (!defaults.length) return action;
+  return {
+    ...action,
+    combatFacts: { ...action.combatFacts, currentPeriodicDamage: true },
+    buffs: [...action.buffs, ...defaults],
+    buffStackCounts: { ...action.buffStackCounts, ...Object.fromEntries(defaults
+      .filter(buff => buff.category === 'countable').map(buff => [buff.id, buff.maxStacks ?? 1])) },
+  };
 }
 
 function buildMobileRdpsResolution(

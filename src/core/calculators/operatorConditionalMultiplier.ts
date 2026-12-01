@@ -79,10 +79,11 @@ export function resolveOperatorActionBuffs(buffs: SkillButtonBuff[], scope: Conf
   const rules = ownerRules(scope.operatorId, scope);
   const prepared = buffs.flatMap((buff) => {
     const effectId = operatorEffectId(buff);
+    const effect = findOwnerEffect(scope, buff.ownerBuffGroup, effectId);
+    if (effect?.defaultForSkillId && effect.defaultForSkillId !== scope.runtimeSkillId) return [];
     const binding = actionBuffBindings.find((entry) => entry.effectId === effectId && (!buff.ownerCharacterId || entry.operator === buff.ownerCharacterId));
     if (!binding) return [buff];
     if (binding.operator !== scope.operatorId || binding.skill !== scope.runtimeSkillId) return [];
-    const effect = findOwnerEffect(scope, buff.ownerBuffGroup, effectId);
     const source = operatorBuffValueAtLevel(effect, scope.skillLevels) ?? scope.multiplierOf(binding.sourceSkill);
     if (binding.layer) {
       if (scope.legacyLayerActionPresent) return [];

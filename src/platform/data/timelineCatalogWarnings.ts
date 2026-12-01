@@ -71,6 +71,12 @@ export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[
   const latest = latestCatalogVersion();
   const pinned = payload.officialDataVersion || '';
   if (!latest) return [...warnings];
+  if (buttons.some(button => (button.characterId === 'tifeng' || button.characterName === '提弗洛斯')
+      && button.skillType === 'E' && !button.combatFacts?.currentPeriodicDamage)) {
+    const next = row(library(OFFICIAL_LIBRARY_KEYS[0], AVAILABLE_CATALOG, 'next').tifeng);
+    const nextTick = row(row(row(row(next.skills)['skill-E-1']).hitMeta).hit2).perHitLevels;
+    if (nextTick) warnings.add('「野棘丛生」已有单跳倍率。此排轴保留旧资料的倍率和跳数。');
+  }
   const missingCatalog = Boolean(pinned && !hasCatalog(pinned));
   if (!missingCatalog && OFFICIAL_LIBRARY_KEYS.every(key => readCatalogItem(key, pinned) === readCatalogItem(key, AVAILABLE_CATALOG))) return [...warnings];
   if (missingCatalog) warnings.add('本机缺少这条排轴使用的官方资料版本，部分原值无法核对。');
@@ -103,7 +109,7 @@ export function timelineCatalogWarnings(payload: TimelineCatalogInputs): string[
         const manual = Boolean(stored.combatFacts?.manualOperatorBuffs || cards.some(card => card.manualOperatorCard));
         const resolve = (template: typeof original, missing: boolean) => {
           const damage = resolveCatalogSkillDamage(button, template, input, missing, legacyLayer, manual,
-            stored.combatFacts?.mingheSprintHits);
+            stored.combatFacts?.mingheSprintHits, stored.combatFacts?.currentPeriodicDamage);
           if (!damage) return null;
           const scope = configuredSkill(id, damage.runtimeSkillId, legacyLayer, template, manual, input);
           const buffs = resolveOperatorActionBuffs(cards, scope);

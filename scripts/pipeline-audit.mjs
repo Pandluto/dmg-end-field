@@ -9,6 +9,7 @@ import { unzipSync } from 'fflate';
 import { buildAiTimelineRoutes } from '../server/ai-timeline-reference-server.mjs';
 import { readStaticReference, reconcileRelease } from './lib/pipeline-reconcile.mjs';
 import { readAkeJson } from './lib/audit-ake-operator-values.mjs';
+import { typhoeaArrowfield } from './lib/ake-typhoea-multiplier-corrections.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const docs = path.join(root, 'docs/agents/workbench-computer-use');
@@ -175,7 +176,8 @@ async function main() {
       return [translations[name.id] || name.text, source];
     }));
     const comparison = await reconcileRelease({ version: candidate.version, archive: candidate.archive, published, generated, docs,
-      equipmentSources, skillPatches: akeTable('SkillPatchTable') });
+      equipmentSources, skillPatches: akeTable('SkillPatchTable'),
+      arrowfieldExecution: values.execution && readAkeJson(path.join(values.execution, 'SkillData', `${typhoeaArrowfield.execution}.json`)) });
     await writeJson(path.join(directory, '03-reconcile.json'), comparison);
     row.files.push('03-reconcile.json');
     row.issues = comparison.issues;

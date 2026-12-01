@@ -26,6 +26,7 @@ export interface TimelineCombatFacts {
   atSeconds?: number;
   mingheSprintHits?: number;
   currentUltimateRotation?: true;
+  currentPeriodicDamage?: true;
   inkSelection?: InkHitRef[];
   inkExcludedActors?: string[];
   inkOverride?: number;
@@ -46,6 +47,7 @@ export function normalizeCombatFacts(raw: unknown): TimelineCombatFacts | undefi
   const result: TimelineCombatFacts = {};
   if (src.manualOperatorBuffs === true) result.manualOperatorBuffs = true;
   if (src.currentUltimateRotation === true) result.currentUltimateRotation = true;
+  if (src.currentPeriodicDamage === true) result.currentPeriodicDamage = true;
   const sprintHits = finite(src.mingheSprintHits);
   if (sprintHits !== undefined && Number.isSafeInteger(sprintHits) && sprintHits <= 7) {
     result.mingheSprintHits = sprintHits;

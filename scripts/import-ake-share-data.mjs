@@ -4,6 +4,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { addLegacyLayerBuffs, addOperatorBuffs } from './ake-new-operator-buffs.mjs';
 import { applyAke039OperatorBuffs } from './ake-039-buffs.mjs';
 import { applyLegacySkillStages } from './lib/ake-legacy-skill-stages.mjs';
+import { applyTyphoeaArrowfieldCorrection, typhoeaArrowfield } from './lib/ake-typhoea-multiplier-corrections.mjs';
 import { equipmentAffixSource } from './lib/ake-equipment-values.mjs';
 import {
   displayRows, displayedMultiplier, formatSkillDescription, inferredWeaponEffects, levels as levelKeys,
@@ -14,17 +15,18 @@ const { values: options, positionals } = parseArgs({ allowPositionals: true, opt
   'expect-version': { type: 'string' }, refresh: { type: 'string', multiple: true },
   exclude: { type: 'string' }, 'zero-damage-allowlist': { type: 'string' },
   'apply-legacy-skill-corrections': { type: 'boolean' },
+  execution: { type: 'string' },
 } });
 const [tableDirectory, baselinePath, outputDirectory, ...extraRefresh] = positionals;
 if (!tableDirectory || !baselinePath || !outputDirectory) {
-  throw new Error('Usage: node scripts/import-ake-share-data.mjs <table-dir> <baseline-share-data> <output-dir> [--expect-version id] [--refresh id ...]');
+  throw new Error('Usage: node scripts/import-ake-share-data.mjs <table-dir> <baseline-share-data> <output-dir> [--expect-version id] [--refresh id ...] [--execution <directory>]');
 }
 if (extraRefresh.length && !options.refresh?.length) throw new Error('Unexpected argument: ' + extraRefresh[0]);
 const refresh = new Set([...(options.refresh ?? []), ...extraRefresh].flatMap(value => value.split(',')).filter(Boolean));
 const refreshed = new Set();
 
 function readJson(file) {
-  return JSON.parse(fs.readFileSync(file, 'utf8'), (_key, value, context) => {
+  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''), (_key, value, context) => {
     if (typeof value === 'number' && !Number.isSafeInteger(value) && /^-?\d+$/.test(context.source)) {
       return context.source;
     }
@@ -738,6 +740,12 @@ if (newOverrides.length) {
 if (options['apply-legacy-skill-corrections']) {
   changes.legacySkills = applyLegacySkillStages(archive, skills);
   if (operators.luoxi) addLegacyLayerBuffs(operators);
+}
+const arrowfieldAsset = path.join(options.execution ?? path.join(tableDirectory, 'execution'), 'SkillData', `${typhoeaArrowfield.execution}.json`);
+if (operators[typhoeaArrowfield.operator] && (options.execution || fs.existsSync(arrowfieldAsset) ||
+    changes.operators.some(entry => entry.id === typhoeaArrowfield.operator))) {
+  applyTyphoeaArrowfieldCorrection(archive, skills, readJson(arrowfieldAsset));
+  changes.corrections.push({ id: typhoeaArrowfield.operator, effectId: typhoeaArrowfield.effect });
 }
 
 const corrections = readJson(new URL('./data/ake-corrections.json', import.meta.url));
